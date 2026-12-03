@@ -1,0 +1,61 @@
+# Domain 5 — Cost & Performance Optimization (15%)
+
+## 5.1 Managed tables + Predictive Optimization + Liquid Clustering
+
+- **UC managed tables**: Databricks manages files and lifecycle → enables Predictive Optimization, automatic cleanup after `DROP` (after retention), and future optimizations.
+- **Predictive Optimization** (managed tables only): automatically runs `OPTIMIZE`, `VACUUM`, `ANALYZE` (stats) when worthwhile.
+  `ALTER CATALOG|SCHEMA x ENABLE|DISABLE|INHERIT PREDICTIVE OPTIMIZATION`; history in `system.storage.predictive_optimization_operations_history`.
+- **Liquid Clustering**: `CLUSTER BY (cols)`; change keys with `ALTER TABLE … CLUSTER BY` without rewriting; `OPTIMIZE` clusters incrementally (`OPTIMIZE … FULL` reclusters everything).
+
+## 5.2 Choosing the technique
+
+| Access pattern | Technique |
+|---|---|
+| Frequent small UPDATE/DELETE/MERGE across big files | **Deletion vectors** (`delta.enableDeletionVectors = true`) — mark rows instead of rewriting files |
+| Known filter/join columns | **Liquid Clustering** on those columns (max 4 keys) |
+| Unknown / evolving patterns, managed table | **`CLUSTER BY AUTO`** (keys chosen by Predictive Optimization) |
+| Very large table with natural coarse grain + lifecycle by date | Partition by date (≥ ~1 TB table, ≥ ~1 GB per partition) — otherwise cluster |
+
+- Deleted rows with DVs stay in files until rewritten (`OPTIMIZE`, `REORG TABLE … APPLY (PURGE)`), then `VACUUM` removes old files.
+- Liquid Clustering is **incompatible** with partitioning and Z-ORDER on the same table.
+
+## 5.3 Caching
+
+| | Disk (Delta) cache | Spark cache (`df.cache()`, `CACHE TABLE`) |
+|---|---|---|
+| What | Copies of remote Parquet/Delta **files** on worker local SSD | Result of a specific **DataFrame plan** |
+| How | Automatic on cache-accelerated instance types, or `spark.databricks.io.cache.enabled` | Explicit, manual unpersist |
+| Staleness | Stays consistent (files are immutable; new files are read) | Can serve stale data until recomputed |
+
+SQL warehouses also have a **query result cache**: identical query + unchanged data = instant result.
+
+## 5.4 Change Data Feed
+
+```sql
+ALTER TABLE silver.orders SET TBLPROPERTIES (delta.enableChangeDataFeed = true);  -- not retroactive
+SELECT * FROM table_changes('silver.orders', 12, 20);                             -- versions or timestamps
+```
+```python
+spark.readStream.option("readChangeFeed", "true").option("startingVersion", 12).table("silver.orders")
+```
+Process only the changed rows downstream (MERGE into Gold) instead of rescanning the whole table.
+
+## 5.5 Query profile
+
+| Look at | Signal | Fix |
+|---|---|---|
+| Scan: files/bytes pruned vs read | Most files read for a selective filter | Cluster on the filter column, run OPTIMIZE, ensure stats |
+| Join node type | SortMergeJoin with a tiny side | Broadcast hint / fresh stats / AQE |
+| Shuffle bytes | Huge exchanges | Broadcast, pre-aggregate, filter earlier |
+| Spill | Memory pressure | More partitions/parallelism, fix skew, bigger workers |
+| Photon vs non-Photon operators | Fallback to non-Photon | Avoid unsupported UDFs/expressions |
+
+Serverless and SQL warehouses have **no Spark UI** → use query history + query profile.
+
+## 5.6 Liquid Clustering vs partitioning / Z-ORDER
+
+- New tables: **Liquid Clustering** (or `CLUSTER BY AUTO`).
+- Partition only very large tables on low-cardinality columns; never by high-cardinality IDs.
+- Over-partitioned small tables (e.g. 50 GB split by country × day) → tiny files, slow → remove partitioning, cluster instead.
+- Z-ORDER is a legacy `OPTIMIZE … ZORDER BY` option: not incremental; changing keys means rewriting.
+- Cost levers beyond layout: job compute vs all-purpose, serverless (no idle), autoscaling, spot instances, pools, right-sized SQL warehouses with auto-stop, Photon.

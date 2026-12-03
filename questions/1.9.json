@@ -1,0 +1,153 @@
+[
+  {
+    "pregunta": "Task `validate` sets `dbutils.jobs.taskValues.set(key='bad_rows', value=n)`. Task `publish` should only run if `bad_rows` is 0. How do you model this?",
+    "opciones": [
+      {
+        "texto_opcion": "Add an If/else condition task with `left: {{tasks.validate.values.bad_rows}}`, `op: EQUAL_TO`, `right: 0`, and make `publish` depend on its `true` outcome",
+        "es_correcta": true,
+        "explicacion": "Condition tasks evaluate dynamic value references (such as task values) and route execution to the true or false branch."
+      },
+      {
+        "texto_opcion": "Configure `publish` with `run_if: ALL_DONE`",
+        "es_correcta": false,
+        "explicacion": "`ALL_DONE` runs regardless of outcome; it does not test a value."
+      },
+      {
+        "texto_opcion": "Use a For each task over `bad_rows`",
+        "es_correcta": false,
+        "explicacion": "For each iterates over a list; it is not a conditional."
+      },
+      {
+        "texto_opcion": "Make `validate` throw an exception when rows are bad and set `publish` to `run_if: AT_LEAST_ONE_FAILED`",
+        "es_correcta": false,
+        "explicacion": "That inverts the logic and marks the run as failed for an expected condition."
+      }
+    ],
+    "tags": [
+      "1.9",
+      "Lakeflow Jobs",
+      "If/else",
+      "Task values"
+    ]
+  },
+  {
+    "pregunta": "A job must run the same ingestion notebook for 120 country codes, at most 10 at a time, and the list is computed by an upstream task. Which configuration fits?",
+    "opciones": [
+      {
+        "texto_opcion": "A file arrival trigger per country",
+        "es_correcta": false,
+        "explicacion": "Triggers start jobs; they do not fan out within a run."
+      },
+      {
+        "texto_opcion": "120 separate notebook tasks in the DAG",
+        "es_correcta": false,
+        "explicacion": "Hard to maintain and cannot adapt to a dynamic list."
+      },
+      {
+        "texto_opcion": "A `while` loop inside one notebook calling `dbutils.notebook.run`",
+        "es_correcta": false,
+        "explicacion": "Possible, but loses per-iteration visibility, retries and concurrency control provided natively."
+      },
+      {
+        "texto_opcion": "A For each task with `inputs: {{tasks.get_countries.values.countries}}`, `concurrency: 10`, and a nested notebook task that receives `{{input}}` as a parameter",
+        "es_correcta": true,
+        "explicacion": "For each iterates over a dynamic list, runs the nested task per element with bounded concurrency, and shows each iteration in the run UI."
+      }
+    ],
+    "tags": [
+      "1.9",
+      "Lakeflow Jobs",
+      "For each"
+    ]
+  },
+  {
+    "pregunta": "A `cleanup` task must run after tasks A and B regardless of whether they succeeded or failed. Which `run_if` setting is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "`ALL_SUCCESS`",
+        "es_correcta": false,
+        "explicacion": "Runs only if all dependencies succeed."
+      },
+      {
+        "texto_opcion": "`NONE_FAILED`",
+        "es_correcta": false,
+        "explicacion": "Skips cleanup when any dependency fails."
+      },
+      {
+        "texto_opcion": "`AT_LEAST_ONE_SUCCESS`",
+        "es_correcta": false,
+        "explicacion": "Skips cleanup if both fail."
+      },
+      {
+        "texto_opcion": "`ALL_DONE`",
+        "es_correcta": true,
+        "explicacion": "Runs once all dependencies have completed, whatever their result."
+      }
+    ],
+    "tags": [
+      "1.9",
+      "Lakeflow Jobs",
+      "Run if"
+    ]
+  },
+  {
+    "pregunta": "A notebook task should write to a path partitioned by the logical run date of the job. Which parameter value uses a supported dynamic value reference?",
+    "opciones": [
+      {
+        "texto_opcion": "`${job.start_time}`",
+        "es_correcta": false,
+        "explicacion": "`${...}` is bundle variable substitution syntax, resolved at deploy time, not at run time."
+      },
+      {
+        "texto_opcion": "`{{job.start_time.iso_date}}`",
+        "es_correcta": true,
+        "explicacion": "Double-curly dynamic value references are resolved at run time; `job.start_time.iso_date` yields the run's start date."
+      },
+      {
+        "texto_opcion": "`dbutils.jobs.start_date()`",
+        "es_correcta": false,
+        "explicacion": "There is no such function."
+      },
+      {
+        "texto_opcion": "`$(date +%F)`",
+        "es_correcta": false,
+        "explicacion": "Shell substitution is not evaluated in task parameters."
+      }
+    ],
+    "tags": [
+      "1.9",
+      "Lakeflow Jobs",
+      "Dynamic value references"
+    ]
+  },
+  {
+    "pregunta": "Which statement about task values is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "They are small JSON-serializable values set with `dbutils.jobs.taskValues.set` and read by downstream tasks with `taskValues.get(taskKey=..., key=...)` or `{{tasks.<key>.values.<name>}}`",
+        "es_correcta": true,
+        "explicacion": "Task values pass small metadata (counts, flags, lists) between tasks in the same run."
+      },
+      {
+        "texto_opcion": "They persist across different runs of the job",
+        "es_correcta": false,
+        "explicacion": "They are scoped to a single job run."
+      },
+      {
+        "texto_opcion": "They can store DataFrames to pass data between tasks",
+        "es_correcta": false,
+        "explicacion": "Task values are small JSON-serializable values, not datasets; share data through tables."
+      },
+      {
+        "texto_opcion": "They can only be read by the task immediately downstream",
+        "es_correcta": false,
+        "explicacion": "Any downstream task in the run can read them."
+      }
+    ],
+    "tags": [
+      "1.9",
+      "Lakeflow Jobs",
+      "Task values"
+    ]
+  }
+]

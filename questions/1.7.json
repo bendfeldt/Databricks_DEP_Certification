@@ -1,0 +1,153 @@
+[
+  {
+    "pregunta": "A CDC feed `customers_cdc` contains `customer_id`, `op` (`INSERT`/`UPDATE`/`DELETE`), `ts` and attributes. The target must keep full history. Which SQL is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "```sql\nCREATE OR REFRESH STREAMING TABLE dim_customers;\n\nCREATE FLOW customers_flow AS AUTO CDC INTO dim_customers\nFROM stream(customers_cdc)\nKEYS (customer_id)\nAPPLY AS DELETE WHEN op = 'DELETE'\nSEQUENCE BY ts\nCOLUMNS * EXCEPT (op)\nSTORED AS SCD TYPE 2;\n```",
+        "es_correcta": true,
+        "explicacion": "AUTO CDC needs a target streaming table, KEYS, a SEQUENCE BY column for ordering, optional delete handling, and `STORED AS SCD TYPE 2` to keep history with `__START_AT`/`__END_AT` columns."
+      },
+      {
+        "texto_opcion": "```sql\nCREATE FLOW f AS AUTO CDC INTO dim_customers FROM stream(customers_cdc)\nKEYS (customer_id) STORED AS SCD TYPE 2;\n```",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC requires `SEQUENCE BY` to order changes per key."
+      },
+      {
+        "texto_opcion": "```sql\nCREATE MATERIALIZED VIEW dim_customers AS\nSELECT * FROM customers_cdc QUALIFY row_number() OVER (PARTITION BY customer_id ORDER BY ts DESC) = 1;\n```",
+        "es_correcta": false,
+        "explicacion": "This keeps only the latest row (Type 1-like) and ignores deletes; no history is kept."
+      },
+      {
+        "texto_opcion": "```sql\nMERGE INTO dim_customers t USING customers_cdc s ON t.customer_id = s.customer_id\nWHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *;\n```",
+        "es_correcta": false,
+        "explicacion": "This overwrites rows (Type 1), ignores deletes and out-of-order events."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "SCD Type 2"
+    ]
+  },
+  {
+    "pregunta": "Change events for the same key can arrive out of order across micro-batches. How does AUTO CDC handle this?",
+    "opciones": [
+      {
+        "texto_opcion": "It uses the `SEQUENCE BY` column to determine the correct order, so a late, older event does not overwrite a newer state",
+        "es_correcta": true,
+        "explicacion": "Sequencing per key makes results deterministic regardless of arrival order."
+      },
+      {
+        "texto_opcion": "It discards all events older than the pipeline's start time",
+        "es_correcta": false,
+        "explicacion": "Events are not discarded based on pipeline start time."
+      },
+      {
+        "texto_opcion": "It applies events in arrival order, so late events overwrite newer ones",
+        "es_correcta": false,
+        "explicacion": "That is the problem a naive MERGE has; AUTO CDC avoids it."
+      },
+      {
+        "texto_opcion": "It fails the update whenever an older event arrives",
+        "es_correcta": false,
+        "explicacion": "Out-of-order events are expected and handled."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Out-of-order data"
+    ]
+  },
+  {
+    "pregunta": "Which Python call configures SCD Type 1 processing with deletes in a Lakeflow pipeline?",
+    "opciones": [
+      {
+        "texto_opcion": "```python\ndp.create_streaming_table(\"target\")\ndp.create_auto_cdc_flow(\n    target=\"target\", source=\"source\", keys=[\"id\"],\n    sequence_by=col(\"ts\"),\n    apply_as_deletes=expr(\"op = 'DELETE'\"),\n    except_column_list=[\"op\"],\n    stored_as_scd_type=1)\n```",
+        "es_correcta": true,
+        "explicacion": "`create_auto_cdc_flow` (successor of `apply_changes`) with keys, `sequence_by`, delete condition and `stored_as_scd_type=1` upserts in place and removes deleted keys."
+      },
+      {
+        "texto_opcion": "`dp.create_auto_cdc_flow(target='target', source='source', keys=['id'], stored_as_scd_type='3')`",
+        "es_correcta": false,
+        "explicacion": "SCD Type 3 is not a supported value, and `sequence_by` is missing."
+      },
+      {
+        "texto_opcion": "`spark.readStream.table('source').writeStream.format('delta').outputMode('update').toTable('target')`",
+        "es_correcta": false,
+        "explicacion": "Update output mode is for aggregations; it does not apply CDC semantics."
+      },
+      {
+        "texto_opcion": "`dp.apply_changes_to_table('target', 'source', primary_key='id')`",
+        "es_correcta": false,
+        "explicacion": "This is not a valid API."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Python API"
+    ]
+  },
+  {
+    "pregunta": "In an SCD Type 2 AUTO CDC flow, updates that only change `last_login_ts` create too many history rows. The business only cares about history for `address` and `tier`. What should be configured?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `last_login_ts` to `KEYS`",
+        "es_correcta": false,
+        "explicacion": "That would make every login a new entity, worsening the problem."
+      },
+      {
+        "texto_opcion": "Switch to SCD Type 1",
+        "es_correcta": false,
+        "explicacion": "Type 1 drops all history, including `address` and `tier`."
+      },
+      {
+        "texto_opcion": "Use `track_history_column_list` (SQL: `TRACK HISTORY ON address, tier`) so only changes to those columns create new versions",
+        "es_correcta": true,
+        "explicacion": "Changes to untracked columns update the current row in place instead of opening a new version."
+      },
+      {
+        "texto_opcion": "Use `except_column_list=['address','tier']`",
+        "es_correcta": false,
+        "explicacion": "That removes those columns from the target entirely."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "SCD Type 2",
+      "track_history"
+    ]
+  },
+  {
+    "pregunta": "A source system cannot produce a change feed; it only delivers a full daily snapshot of a table. Which AUTO CDC capability lets you derive SCD history from it?",
+    "opciones": [
+      {
+        "texto_opcion": "Change Data Feed on the source files",
+        "es_correcta": false,
+        "explicacion": "CDF is a Delta table feature; the source is not a Delta table producing changes."
+      },
+      {
+        "texto_opcion": "AUTO CDC FROM SNAPSHOT (Python `create_auto_cdc_from_snapshot_flow`), which compares consecutive snapshots to infer inserts, updates and deletes",
+        "es_correcta": true,
+        "explicacion": "Snapshot-based AUTO CDC computes the differences between snapshots and applies them as SCD Type 1 or 2."
+      },
+      {
+        "texto_opcion": "`COPY INTO` with `mergeSchema`",
+        "es_correcta": false,
+        "explicacion": "`COPY INTO` loads files idempotently; it does not compute changes between snapshots."
+      },
+      {
+        "texto_opcion": "A streaming table with `outputMode('complete')`",
+        "es_correcta": false,
+        "explicacion": "Complete output mode rewrites aggregates; it does not infer changes."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Snapshots"
+    ]
+  }
+]

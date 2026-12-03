@@ -1,0 +1,153 @@
+[
+  {
+    "pregunta": "A pipeline reads a Bronze table of CDC events and must maintain a Silver table that mirrors the source system (inserts, updates, deletes). What is the recommended declarative implementation?",
+    "opciones": [
+      {
+        "texto_opcion": "A streaming table with `outputMode('append')`",
+        "es_correcta": false,
+        "explicacion": "Appends every change event and never applies updates or deletes."
+      },
+      {
+        "texto_opcion": "A job that truncates and reloads Silver every hour",
+        "es_correcta": false,
+        "explicacion": "Full reloads are expensive and not incremental."
+      },
+      {
+        "texto_opcion": "A materialized view selecting the max timestamp per key",
+        "es_correcta": false,
+        "explicacion": "Ignores deletes and recomputes over the entire history."
+      },
+      {
+        "texto_opcion": "A target streaming table populated by an AUTO CDC flow keyed on the primary key and sequenced by the change timestamp/LSN, with `APPLY AS DELETE WHEN`",
+        "es_correcta": true,
+        "explicacion": "AUTO CDC applies inserts, updates and deletes in order and handles out-of-order events."
+      }
+    ],
+    "tags": [
+      "2.2",
+      "CDC",
+      "Lakeflow Pipelines"
+    ]
+  },
+  {
+    "pregunta": "A downstream Silver table must be updated incrementally from a Bronze Delta table that receives MERGE updates and deletes. How can the downstream stream read only row-level changes?",
+    "opciones": [
+      {
+        "texto_opcion": "Use `VACUUM` output to find changed files",
+        "es_correcta": false,
+        "explicacion": "VACUUM removes old files; it does not report changes."
+      },
+      {
+        "texto_opcion": "Enable Change Data Feed on Bronze and read with `spark.readStream.option('readChangeFeed', 'true').table('bronze')`",
+        "es_correcta": true,
+        "explicacion": "CDF exposes inserts, update pre/post images and deletes with `_change_type`, `_commit_version` and `_commit_timestamp`."
+      },
+      {
+        "texto_opcion": "Read Bronze with `readStream` normally; updates are emitted automatically",
+        "es_correcta": false,
+        "explicacion": "A plain Delta stream source fails (or must skip) on non-append commits."
+      },
+      {
+        "texto_opcion": "Use time travel to diff the whole table each run",
+        "es_correcta": false,
+        "explicacion": "Possible but expensive compared with CDF."
+      }
+    ],
+    "tags": [
+      "2.2",
+      "CDC",
+      "Change Data Feed"
+    ]
+  },
+  {
+    "pregunta": "A streaming query reads a Delta table that occasionally receives GDPR deletes. The stream fails with an error about a non-append change. The downstream table handles deletes separately. What option lets the stream continue?",
+    "opciones": [
+      {
+        "texto_opcion": "`ignoreDeletes = true` on the sink",
+        "es_correcta": false,
+        "explicacion": "Options are on the source, and `ignoreDeletes` only covers partition-level deletes."
+      },
+      {
+        "texto_opcion": "`.option('skipChangeCommits', 'true')` on the Delta stream source",
+        "es_correcta": true,
+        "explicacion": "It ignores commits that update or delete existing rows, so the stream continues; deletes must be propagated another way."
+      },
+      {
+        "texto_opcion": "Restart the stream with a new checkpoint each time",
+        "es_correcta": false,
+        "explicacion": "This reprocesses data and creates duplicates."
+      },
+      {
+        "texto_opcion": "`mergeSchema = true`",
+        "es_correcta": false,
+        "explicacion": "Unrelated to delete commits."
+      }
+    ],
+    "tags": [
+      "2.2",
+      "CDC",
+      "skipChangeCommits"
+    ]
+  },
+  {
+    "pregunta": "An AUTO CDC flow writes `STORED AS SCD TYPE 2`. How can a consumer select only the current version of each key from the target?",
+    "opciones": [
+      {
+        "texto_opcion": "`WHERE is_current = true`",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC does not add an `is_current` column."
+      },
+      {
+        "texto_opcion": "`WHERE __END_AT IS NULL`",
+        "es_correcta": true,
+        "explicacion": "SCD Type 2 targets get `__START_AT` and `__END_AT` columns (typed like the SEQUENCE BY column); the open, current version has a NULL `__END_AT`."
+      },
+      {
+        "texto_opcion": "`QUALIFY row_number() OVER (PARTITION BY key ORDER BY _commit_version) = 1`",
+        "es_correcta": false,
+        "explicacion": "`_commit_version` is a CDF column, and ordering ascending would return the oldest version."
+      },
+      {
+        "texto_opcion": "`WHERE _change_type = 'update_postimage'`",
+        "es_correcta": false,
+        "explicacion": "`_change_type` is a Change Data Feed column, not an SCD Type 2 column."
+      }
+    ],
+    "tags": [
+      "2.2",
+      "CDC",
+      "SCD Type 2",
+      "AUTO CDC"
+    ]
+  },
+  {
+    "pregunta": "CDC records from a database include an `lsn` (log sequence number) and a `commit_ts` with only second precision; several updates to the same key can share a timestamp. Which `SEQUENCE BY` choice is safest?",
+    "opciones": [
+      {
+        "texto_opcion": "No sequencing; AUTO CDC infers order from file names",
+        "es_correcta": false,
+        "explicacion": "`SEQUENCE BY` is required."
+      },
+      {
+        "texto_opcion": "`lsn` (or a struct like `struct(commit_ts, lsn)`)",
+        "es_correcta": true,
+        "explicacion": "A strictly increasing sequence such as the LSN gives a deterministic order per key."
+      },
+      {
+        "texto_opcion": "Ingestion time (`current_timestamp()`)",
+        "es_correcta": false,
+        "explicacion": "Arrival order can differ from commit order."
+      },
+      {
+        "texto_opcion": "`commit_ts`",
+        "es_correcta": false,
+        "explicacion": "Ties within the same second make the order ambiguous."
+      }
+    ],
+    "tags": [
+      "2.2",
+      "CDC",
+      "Sequencing"
+    ]
+  }
+]

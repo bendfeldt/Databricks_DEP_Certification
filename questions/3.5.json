@@ -1,0 +1,122 @@
+[
+  {
+    "pregunta": "A MERGE fails with `Cannot perform Merge as multiple source rows matched and attempted to modify the same target row`. What is the fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `WHEN NOT MATCHED BY SOURCE THEN DELETE`",
+        "es_correcta": false,
+        "explicacion": "Unrelated to duplicate source keys."
+      },
+      {
+        "texto_opcion": "Disable deletion vectors",
+        "es_correcta": false,
+        "explicacion": "Unrelated to the error."
+      },
+      {
+        "texto_opcion": "Deduplicate the source on the merge key first (e.g. keep the latest row per key with `row_number()`) before merging",
+        "es_correcta": true,
+        "explicacion": "Each target row may be modified by at most one source row."
+      },
+      {
+        "texto_opcion": "Run MERGE twice",
+        "es_correcta": false,
+        "explicacion": "It will fail again."
+      }
+    ],
+    "tags": [
+      "3.5",
+      "MERGE",
+      "Duplicates in source"
+    ]
+  },
+  {
+    "pregunta": "Events may be re-delivered. The target should only receive events whose `event_id` doesn't already exist, without updating existing rows. Which MERGE is the most efficient?",
+    "opciones": [
+      {
+        "texto_opcion": "```sql\nINSERT INTO events SELECT * FROM new_events\n```",
+        "es_correcta": false,
+        "explicacion": "Inserts duplicates."
+      },
+      {
+        "texto_opcion": "```sql\nMERGE INTO events t USING new_events s\nON t.event_id = s.event_id AND t.event_date >= current_date() - INTERVAL 7 DAYS\nWHEN NOT MATCHED THEN INSERT *\n```",
+        "es_correcta": true,
+        "explicacion": "An insert-only MERGE deduplicates against the target; adding a predicate limiting the target search window enables file pruning."
+      },
+      {
+        "texto_opcion": "```sql\nMERGE INTO events t USING new_events s ON t.event_id = s.event_id\nWHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *\n```",
+        "es_correcta": false,
+        "explicacion": "Rewrites matched rows unnecessarily."
+      },
+      {
+        "texto_opcion": "```sql\nINSERT OVERWRITE events SELECT DISTINCT * FROM (SELECT * FROM events UNION ALL SELECT * FROM new_events)\n```",
+        "es_correcta": false,
+        "explicacion": "Rewrites the whole table on every load."
+      }
+    ],
+    "tags": [
+      "3.5",
+      "MERGE",
+      "Insert-only dedup"
+    ]
+  },
+  {
+    "pregunta": "The source of a MERGE gains a new column `channel`. The target should add it automatically. What enables this?",
+    "opciones": [
+      {
+        "texto_opcion": "`MERGE WITH SCHEMA EVOLUTION INTO ...` (or `spark.databricks.delta.schema.autoMerge.enabled = true`) together with `UPDATE SET *` / `INSERT *`",
+        "es_correcta": true,
+        "explicacion": "Schema evolution in MERGE adds new source columns to the target."
+      },
+      {
+        "texto_opcion": "It happens automatically",
+        "es_correcta": false,
+        "explicacion": "Without schema evolution enabled, extra source columns are ignored or cause errors."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE ... SET TBLPROPERTIES ('delta.appendOnly' = 'true')`",
+        "es_correcta": false,
+        "explicacion": "Blocks updates and deletes; unrelated."
+      },
+      {
+        "texto_opcion": "`mergeSchema` option on `spark.read`",
+        "es_correcta": false,
+        "explicacion": "Applies to reading Parquet, not MERGE."
+      }
+    ],
+    "tags": [
+      "3.5",
+      "MERGE",
+      "Schema evolution"
+    ]
+  },
+  {
+    "pregunta": "A `foreachBatch` MERGE sometimes re-runs a micro-batch after a failure. How do you make the writes idempotent when you also append to a second table in the same function?",
+    "opciones": [
+      {
+        "texto_opcion": "Use Delta's idempotent writes with `txnAppId` (a stable query ID) and `txnVersion` (the `batch_id`) options on the append",
+        "es_correcta": true,
+        "explicacion": "Delta skips a write whose app ID/version pair was already committed, so replays don't duplicate data. MERGE on a key is naturally idempotent."
+      },
+      {
+        "texto_opcion": "Set `spark.sql.shuffle.partitions = 1`",
+        "es_correcta": false,
+        "explicacion": "No effect on idempotency."
+      },
+      {
+        "texto_opcion": "Add a random UUID column",
+        "es_correcta": false,
+        "explicacion": "Makes duplicates unique, not prevents them."
+      },
+      {
+        "texto_opcion": "Use `mode('overwrite')` for the second table",
+        "es_correcta": false,
+        "explicacion": "Destroys earlier data."
+      }
+    ],
+    "tags": [
+      "3.5",
+      "MERGE",
+      "Idempotency"
+    ]
+  }
+]

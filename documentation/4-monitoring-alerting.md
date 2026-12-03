@@ -1,0 +1,74 @@
+# Domain 4 — Monitoring and Alerting (10%)
+
+## 4.1 System tables
+
+| Table | Use |
+|---|---|
+| `system.billing.usage` | DBU usage per SKU, workspace, `usage_metadata` (job_id, pipeline_id, warehouse_id…), `custom_tags` |
+| `system.billing.list_prices` | List price per SKU over time → cost = `usage_quantity × pricing.default` |
+| `system.access.audit` | Who did what (GRANTs, logins, table access, job changes) |
+| `system.access.table_lineage` / `column_lineage` | Read/write lineage |
+| `system.compute.clusters`, `node_types`, `node_timeline` | Cluster config history; per-node CPU/memory utilization |
+| `system.lakeflow.jobs`, `job_tasks`, `job_run_timeline`, `job_task_run_timeline`, `pipelines` | Job/pipeline metadata and run history (long-term) |
+| `system.query.history` | SQL warehouse / serverless query metrics (duration, queue time, bytes read) |
+| `system.storage.predictive_optimization_operations_history` | What Predictive Optimization ran |
+
+```sql
+SELECT u.usage_metadata.job_id, SUM(u.usage_quantity * p.pricing.default) AS usd
+FROM system.billing.usage u
+JOIN system.billing.list_prices p
+  ON u.sku_name = p.sku_name
+ AND u.usage_start_time >= p.price_start_time
+ AND (p.price_end_time IS NULL OR u.usage_start_time < p.price_end_time)
+WHERE u.usage_date >= date_trunc('month', add_months(current_date(), -1))
+  AND u.usage_date <  date_trunc('month', current_date())
+  AND u.usage_metadata.job_id IS NOT NULL
+GROUP BY 1 ORDER BY usd DESC;
+```
+
+## 4.2 REST API, CLI, SDK
+
+```python
+from databricks.sdk import WorkspaceClient
+w = WorkspaceClient()                                   # auth from env / config profile
+for r in w.jobs.list_runs(job_id=4711, limit=25):
+    print(r.run_id, r.state.life_cycle_state, r.state.result_state)
+for e in w.pipelines.list_pipeline_events(pipeline_id="..."):
+    print(e.timestamp, e.event_type, e.message)
+```
+
+- CLI: `databricks jobs list-runs --job-id 4711 -o json | jq ...`; `-o json` for scripting.
+- Automation should authenticate as a **service principal with OAuth M2M**, not a personal token.
+
+## 4.3 Pipeline event log
+
+```sql
+SELECT timestamp,
+       details:flow_progress.data_quality.expectations AS expectations
+FROM event_log(TABLE(main.sales.silver_orders))          -- or event_log('<pipeline-id>')
+WHERE event_type = 'flow_progress';
+```
+
+| `event_type` | Tells you |
+|---|---|
+| `update_progress` | Update state: QUEUED → RUNNING → COMPLETED / FAILED |
+| `flow_progress` | Per-flow status, rows, backlog, **expectation metrics** |
+| `planning_information` | MV refresh technique (incremental vs full recompute) and why |
+| `cluster_resources` | Autoscaling decisions |
+| `user_action` | Who started/edited/stopped the pipeline |
+
+- Publish the event log to a **Unity Catalog table** (pipeline settings) for dashboards/alerts across pipelines.
+
+## 4.4 Lakehouse alerts
+
+- A SQL **alert** = query + condition + schedule + notification destinations (email, Slack, Teams, webhook, PagerDuty).
+- Typical sources: business KPIs (gold tables, metric views), data quality (event log), cost (`system.billing`), query health (`system.query.history`), audit/security (`system.access.audit`), AI agent quality (agent evaluation/monitoring tables).
+- **Job branching**: run an alert as a job task, then an If/else condition task on its result to route to remediation.
+- Duration alerts for jobs: `health` rules (`RUN_DURATION_SECONDS > N`) + `on_duration_warning_threshold_exceeded` notifications (run continues). Timeouts cancel.
+
+## 4.5 Jobs UI and Jobs API
+
+- Jobs UI: runs matrix (task status/duration across runs), run timeline/Gantt, task output and logs, notifications.
+- Run history in UI/API is kept for **60 days**; use `system.lakeflow.*` for longer analysis.
+- `jobs/runs/list` (filter by time), `jobs/runs/get` (state, task runs), `jobs/runs/get-output` (error, trace, notebook exit value).
+- Streaming: `query.lastProgress` / `StreamingQueryListener`; backlog = Auto Loader `numFilesOutstanding`/`numBytesOutstanding`, Kafka offsets behind latest.

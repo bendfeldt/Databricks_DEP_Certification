@@ -1,0 +1,153 @@
+[
+  {
+    "pregunta": "A team keeps all job logic in one 3,000-line notebook. They want to unit test the logic locally, reuse it across three jobs, and deploy it to dev/staging/prod with a bundle. Which project layout best supports this?",
+    "opciones": [
+      {
+        "texto_opcion": "Store the code in DBFS and reference it with absolute `dbfs:/` paths from each job",
+        "es_correcta": false,
+        "explicacion": "DBFS paths are not version-controlled or environment-aware and are discouraged for code; bundles deploy code to the workspace per target."
+      },
+      {
+        "texto_opcion": "Put all job definitions and Python code inline in a single `databricks.yml`",
+        "es_correcta": false,
+        "explicacion": "`databricks.yml` holds bundle configuration, not Python code. Large projects split resources into `resources/*.yml` via `include`."
+      },
+      {
+        "texto_opcion": "A `src/<package>/` Python package with a `pyproject.toml`, thin notebooks or entry points that import it, `resources/*.yml` for job definitions, `tests/` for pytest, and a root `databricks.yml` that includes the resources",
+        "es_correcta": true,
+        "explicacion": "This is the standard bundle layout: logic lives in an importable, versioned package (built as a wheel), resource YAML is split per job/pipeline, and tests run in CI before `bundle deploy`."
+      },
+      {
+        "texto_opcion": "Keep the notebook and copy it into each job folder so every job owns its own version",
+        "es_correcta": false,
+        "explicacion": "Copies drift apart and cannot be unit tested as a package; this is the opposite of modular development."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Project structure"
+    ]
+  },
+  {
+    "pregunta": "A `databricks.yml` contains:\n\n```yaml\nbundle:\n  name: sales_etl\ninclude:\n  - resources/*.yml\ntargets:\n  dev:\n    mode: development\n    default: true\n  prod:\n    mode: production\n```\n\nWhat is the effect of the `include` mapping?",
+    "opciones": [
+      {
+        "texto_opcion": "It restricts deployment to resources defined in `resources/` and ignores the `targets` section",
+        "es_correcta": false,
+        "explicacion": "Targets still apply; `include` simply adds configuration files to the merge."
+      },
+      {
+        "texto_opcion": "It installs every YAML file as a Python dependency on the job cluster",
+        "es_correcta": false,
+        "explicacion": "`include` has nothing to do with libraries; it merges configuration files."
+      },
+      {
+        "texto_opcion": "It merges the resource definitions (jobs, pipelines, etc.) from every matching YAML file into the bundle configuration",
+        "es_correcta": true,
+        "explicacion": "`include` lets you split a large bundle into one file per job or pipeline; all matched files are merged into a single configuration at validate/deploy time."
+      },
+      {
+        "texto_opcion": "It uploads only the YAML files and skips the Python source code",
+        "es_correcta": false,
+        "explicacion": "Source files are synced by the bundle's `sync` behaviour, independent of `include`."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "include"
+    ]
+  },
+  {
+    "pregunta": "A bundle must build the project's Python package and attach it to a job task. Which configuration achieves this with the least manual work?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `%pip install .` as the first cell of every notebook",
+        "es_correcta": false,
+        "explicacion": "This installs from the notebook's working directory at runtime, is slow, and bypasses the bundle's artifact management."
+      },
+      {
+        "texto_opcion": "Build the wheel manually, upload it to a personal folder, and paste the absolute path into the job UI after each deploy",
+        "es_correcta": false,
+        "explicacion": "This is manual, error-prone and not reproducible across targets."
+      },
+      {
+        "texto_opcion": "Declare an `artifacts` entry (e.g. `type: whl`, `build: uv build --wheel` or `python -m build`) and reference `../dist/*.whl` in the task's `libraries` or serverless `environments` dependencies",
+        "es_correcta": true,
+        "explicacion": "The bundle builds the wheel during `bundle deploy`, uploads it to the workspace, and rewrites the local path so the task installs the freshly built version."
+      },
+      {
+        "texto_opcion": "Set `sync: exclude: ['*.whl']` so the workspace builds the wheel automatically",
+        "es_correcta": false,
+        "explicacion": "`sync` controls which files are uploaded; the workspace does not build wheels on its own."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Wheels",
+      "artifacts"
+    ]
+  },
+  {
+    "pregunta": "Why do Databricks recommend putting transformation logic in Python modules/packages and keeping notebooks as thin entry points in a bundle project?",
+    "opciones": [
+      {
+        "texto_opcion": "Notebooks cannot be deployed by bundles",
+        "es_correcta": false,
+        "explicacion": "Bundles deploy notebooks fine; the recommendation is about testability and reuse."
+      },
+      {
+        "texto_opcion": "Serverless compute only runs `.py` files, not notebooks",
+        "es_correcta": false,
+        "explicacion": "Serverless jobs run notebooks too."
+      },
+      {
+        "texto_opcion": "Functions in modules can be imported by multiple jobs/pipelines, unit tested with pytest in CI, versioned as a wheel, and reviewed as normal code",
+        "es_correcta": true,
+        "explicacion": "Modularity enables reuse, isolated tests and clean diffs, which is the core of CI/CD for data code."
+      },
+      {
+        "texto_opcion": "Python modules run faster than notebooks on the same compute",
+        "es_correcta": false,
+        "explicacion": "Execution speed is the same; the benefit is engineering hygiene."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Modular code"
+    ]
+  },
+  {
+    "pregunta": "A platform team wants every new data project to start with the same folder layout, CI workflow and default targets. What is the most direct way to enforce this?",
+    "opciones": [
+      {
+        "texto_opcion": "Publish a custom bundle template and have teams run `databricks bundle init <template-path-or-git-url>`",
+        "es_correcta": true,
+        "explicacion": "Bundle templates generate a standard project (files, `databricks.yml`, targets, CI config) from prompts, giving consistent scaffolding."
+      },
+      {
+        "texto_opcion": "Use `databricks bundle generate job` on an existing job",
+        "es_correcta": false,
+        "explicacion": "`bundle generate` exports the YAML of an existing workspace resource into a bundle; it does not scaffold a new standard project."
+      },
+      {
+        "texto_opcion": "Ask each engineer to copy an old repository and delete what they do not need",
+        "es_correcta": false,
+        "explicacion": "Copying leads to drift and leftover configuration."
+      },
+      {
+        "texto_opcion": "Create a cluster policy that rejects projects without a `tests/` folder",
+        "es_correcta": false,
+        "explicacion": "Cluster policies constrain compute settings, not repository layout."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Templates"
+    ]
+  }
+]

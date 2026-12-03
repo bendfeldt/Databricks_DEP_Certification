@@ -1,0 +1,152 @@
+[
+  {
+    "pregunta": "Which Python definition creates a streaming table in a Lakeflow pipeline that incrementally ingests JSON files with Auto Loader?",
+    "opciones": [
+      {
+        "texto_opcion": "```python\nspark.readStream.format(\"cloudFiles\").load(path).writeStream.toTable(\"raw_orders\")\n``` at the top level of the pipeline file",
+        "es_correcta": false,
+        "explicacion": "Pipelines define datasets declaratively via decorated functions or `CREATE` statements; starting your own `writeStream` is not how pipeline datasets are defined."
+      },
+      {
+        "texto_opcion": "```python\n@dp.materialized_view\ndef raw_orders():\n    return spark.read.json(\"/Volumes/sales/landing/orders\")\n```",
+        "es_correcta": false,
+        "explicacion": "This is a batch read into a materialized view; it re-reads files instead of incrementally ingesting new ones."
+      },
+      {
+        "texto_opcion": "```python\nfrom pyspark import pipelines as dp\n\n@dp.table\ndef raw_orders():\n    return (spark.readStream.format(\"cloudFiles\")\n            .option(\"cloudFiles.format\", \"json\")\n            .load(\"/Volumes/sales/landing/orders\"))\n```",
+        "es_correcta": true,
+        "explicacion": "Returning a streaming DataFrame (`readStream`) from a `@dp.table` function creates a streaming table. Pipelines manage the checkpoint and schema location automatically."
+      },
+      {
+        "texto_opcion": "```python\n@dp.table\ndef raw_orders():\n    return spark.read.format(\"cloudFiles\").load(\"/Volumes/sales/landing/orders\")\n```",
+        "es_correcta": false,
+        "explicacion": "Auto Loader (`cloudFiles`) only works with `readStream`, not batch `read`."
+      }
+    ],
+    "tags": [
+      "1.4",
+      "Lakeflow Pipelines",
+      "Auto Loader"
+    ]
+  },
+  {
+    "pregunta": "A pipeline must deliver new records to a Silver table within seconds, 24/7. Which pipeline setting is appropriate?",
+    "opciones": [
+      {
+        "texto_opcion": "Development mode",
+        "es_correcta": false,
+        "explicacion": "Development mode affects retries and cluster reuse for iteration; it is not a latency setting."
+      },
+      {
+        "texto_opcion": "Full refresh on every update",
+        "es_correcta": false,
+        "explicacion": "Full refresh recomputes everything and would increase latency and cost."
+      },
+      {
+        "texto_opcion": "Continuous pipeline mode",
+        "es_correcta": true,
+        "explicacion": "Continuous mode keeps compute running and processes data as it arrives, giving the lowest latency at higher cost."
+      },
+      {
+        "texto_opcion": "Triggered mode scheduled every minute with a job",
+        "es_correcta": false,
+        "explicacion": "Triggered updates incur startup time each run and cannot achieve seconds-level latency."
+      }
+    ],
+    "tags": [
+      "1.4",
+      "Lakeflow Pipelines",
+      "Pipeline modes"
+    ]
+  },
+  {
+    "pregunta": "A Bronze streaming table ingests from a Kafka topic with 7-day retention. A colleague accidentally triggers a full refresh, wiping a year of history that cannot be re-read. How can this be prevented in the future?",
+    "opciones": [
+      {
+        "texto_opcion": "Enable deletion vectors on the table",
+        "es_correcta": false,
+        "explicacion": "Deletion vectors optimize deletes/updates; they do not block full refresh."
+      },
+      {
+        "texto_opcion": "Set the table property `pipelines.reset.allowed = false` on the Bronze streaming table",
+        "es_correcta": true,
+        "explicacion": "This property prevents full refresh from clearing the table; new data still flows in incrementally."
+      },
+      {
+        "texto_opcion": "Set `cloudFiles.maxFilesPerTrigger` to 1",
+        "es_correcta": false,
+        "explicacion": "That is an Auto Loader rate limit, irrelevant to Kafka and full refresh."
+      },
+      {
+        "texto_opcion": "Use a materialized view instead of a streaming table",
+        "es_correcta": false,
+        "explicacion": "A materialized view would recompute from the source, which also lacks the history."
+      }
+    ],
+    "tags": [
+      "1.4",
+      "Lakeflow Pipelines",
+      "Full refresh"
+    ]
+  },
+  {
+    "pregunta": "What is a key behavioural difference between running a pipeline in production mode versus development mode?",
+    "opciones": [
+      {
+        "texto_opcion": "Production mode disables expectations to maximize throughput",
+        "es_correcta": false,
+        "explicacion": "Expectations are evaluated in both modes."
+      },
+      {
+        "texto_opcion": "Production mode restarts compute for each update and retries on recoverable errors; development mode reuses the cluster and disables automatic retries for fast iteration",
+        "es_correcta": true,
+        "explicacion": "Development mode is optimized for quick debugging cycles; production mode is optimized for reliability."
+      },
+      {
+        "texto_opcion": "Development mode writes data only to temporary tables",
+        "es_correcta": false,
+        "explicacion": "Development mode writes to the configured targets."
+      },
+      {
+        "texto_opcion": "Production mode cannot use serverless compute",
+        "es_correcta": false,
+        "explicacion": "Serverless pipelines work in production mode."
+      }
+    ],
+    "tags": [
+      "1.4",
+      "Lakeflow Pipelines",
+      "Production mode"
+    ]
+  },
+  {
+    "pregunta": "An Auto Loader stream sometimes receives files with new columns. The business wants the stream to keep running, capture the new columns automatically, and never lose data that does not match the schema. Which configuration matches?",
+    "opciones": [
+      {
+        "texto_opcion": "`cloudFiles.schemaEvolutionMode = addNewColumns` (the default when no schema is supplied) plus the `_rescued_data` column",
+        "es_correcta": true,
+        "explicacion": "In `addNewColumns`, the stream stops once when a new column appears, updates the schema location, and continues after restart (jobs/pipelines restart automatically). Type-mismatched or malformed values are kept in `_rescued_data`."
+      },
+      {
+        "texto_opcion": "`cloudFiles.schemaEvolutionMode = failOnNewColumns`",
+        "es_correcta": false,
+        "explicacion": "The stream fails and stays failed until the schema is updated manually."
+      },
+      {
+        "texto_opcion": "`cloudFiles.inferColumnTypes = false` only",
+        "es_correcta": false,
+        "explicacion": "This only affects whether types are inferred as strings; it does not handle evolution."
+      },
+      {
+        "texto_opcion": "`cloudFiles.schemaEvolutionMode = none` with no rescue column",
+        "es_correcta": false,
+        "explicacion": "New columns are silently ignored and unmatched data is lost."
+      }
+    ],
+    "tags": [
+      "1.4",
+      "Auto Loader",
+      "Schema evolution"
+    ]
+  }
+]

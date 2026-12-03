@@ -1,0 +1,183 @@
+[
+  {
+    "pregunta": "A streaming aggregation counts events per 10-minute window with `withWatermark('event_ts', '30 minutes')`. What does the watermark do?",
+    "opciones": [
+      {
+        "texto_opcion": "Guarantees that events up to 30 minutes late are always dropped",
+        "es_correcta": false,
+        "explicacion": "It is the opposite: events within the threshold are included."
+      },
+      {
+        "texto_opcion": "Lets the engine finalize windows and drop state once the max observed event time exceeds window end + 30 minutes; events later than that may be dropped",
+        "es_correcta": true,
+        "explicacion": "Watermarks bound state size and enable append-mode output of finalized windows."
+      },
+      {
+        "texto_opcion": "Delays every micro-batch by 30 minutes",
+        "es_correcta": false,
+        "explicacion": "Watermarks do not delay processing."
+      },
+      {
+        "texto_opcion": "Sets the trigger interval to 30 minutes",
+        "es_correcta": false,
+        "explicacion": "Triggers are configured separately."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "Structured Streaming",
+      "Watermarks"
+    ]
+  },
+  {
+    "pregunta": "A stream must upsert each micro-batch into a Delta table with MERGE. Which pattern is standard?",
+    "opciones": [
+      {
+        "texto_opcion": "`writeStream.format('merge')`",
+        "es_correcta": false,
+        "explicacion": "There is no `merge` sink format."
+      },
+      {
+        "texto_opcion": "`writeStream.foreachBatch(upsert_fn)`, where `upsert_fn(batch_df, batch_id)` runs `DeltaTable.forName(...).merge(...)`",
+        "es_correcta": true,
+        "explicacion": "`foreachBatch` exposes each micro-batch as a batch DataFrame so you can run any batch operation, such as MERGE."
+      },
+      {
+        "texto_opcion": "`writeStream.format('delta').outputMode('update')`",
+        "es_correcta": false,
+        "explicacion": "Update mode on a Delta sink does not perform MERGE semantics."
+      },
+      {
+        "texto_opcion": "Convert the stream to batch with `collect()` every minute",
+        "es_correcta": false,
+        "explicacion": "Collecting to the driver does not scale."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "Structured Streaming",
+      "foreachBatch",
+      "MERGE"
+    ]
+  },
+  {
+    "pregunta": "A team wants streaming semantics (incremental, checkpointed) but runs the job once per hour and wants compute to shut down after processing all available data. Which trigger is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "`trigger(availableNow=True)`",
+        "es_correcta": true,
+        "explicacion": "Processes all available data (possibly in multiple batches respecting rate limits) and then stops."
+      },
+      {
+        "texto_opcion": "No trigger",
+        "es_correcta": false,
+        "explicacion": "The default runs micro-batches continuously as soon as the previous one finishes."
+      },
+      {
+        "texto_opcion": "`trigger(processingTime='1 hour')`",
+        "es_correcta": false,
+        "explicacion": "The stream stays running between batches."
+      },
+      {
+        "texto_opcion": "`trigger(continuous='1 second')`",
+        "es_correcta": false,
+        "explicacion": "Continuous processing runs indefinitely."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "Structured Streaming",
+      "Triggers"
+    ]
+  },
+  {
+    "pregunta": "A stream of orders is joined with a static Delta table of products. Products are updated daily. Which statement is true?",
+    "opciones": [
+      {
+        "texto_opcion": "The join uses the product table version from when the stream started, forever",
+        "es_correcta": false,
+        "explicacion": "For Delta static sides, each micro-batch reads the latest snapshot."
+      },
+      {
+        "texto_opcion": "A watermark is required on the products table",
+        "es_correcta": false,
+        "explicacion": "Watermarks apply to streaming sides only."
+      },
+      {
+        "texto_opcion": "Stream-static joins are not supported",
+        "es_correcta": false,
+        "explicacion": "They are supported and common."
+      },
+      {
+        "texto_opcion": "Each micro-batch joins against the latest version of the Delta products table, but already-emitted results are not retroactively updated",
+        "es_correcta": true,
+        "explicacion": "Stream-static joins are stateless; changes to the static side affect only future micro-batches."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "Structured Streaming",
+      "Stream-static join"
+    ]
+  },
+  {
+    "pregunta": "A stream receives duplicate events (same `event_id`) that can arrive up to 1 hour apart. Which approach deduplicates while bounding state?",
+    "opciones": [
+      {
+        "texto_opcion": "`distinct()` on the streaming DataFrame with complete output mode",
+        "es_correcta": false,
+        "explicacion": "Complete mode is for aggregations and would keep all data."
+      },
+      {
+        "texto_opcion": "Deduplicate later with a nightly batch job only",
+        "es_correcta": false,
+        "explicacion": "This leaves duplicates in the table for a day."
+      },
+      {
+        "texto_opcion": "`dropDuplicates(['event_id'])` with no watermark",
+        "es_correcta": false,
+        "explicacion": "State grows without bound because every ID is kept forever."
+      },
+      {
+        "texto_opcion": "`withWatermark('event_ts', '1 hour').dropDuplicatesWithinWatermark(['event_id'])`",
+        "es_correcta": true,
+        "explicacion": "Deduplication within a watermark keeps only the state needed for the late-arrival window."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "Structured Streaming",
+      "Deduplication"
+    ]
+  },
+  {
+    "pregunta": "An engineer changes a streaming query's aggregation keys and restarts it with the same checkpoint. The query fails. Why?",
+    "opciones": [
+      {
+        "texto_opcion": "Auto Loader requires a new schema location",
+        "es_correcta": false,
+        "explicacion": "The source is unrelated to the aggregation change."
+      },
+      {
+        "texto_opcion": "The Delta sink rejects schema changes",
+        "es_correcta": false,
+        "explicacion": "The failure is the state store, not the sink."
+      },
+      {
+        "texto_opcion": "Changing stateful operations (e.g. grouping keys) is incompatible with the existing state stored in the checkpoint; a new checkpoint (and usually reprocessing) is needed",
+        "es_correcta": true,
+        "explicacion": "Checkpoints contain operator state with a fixed schema, so incompatible query changes cannot reuse them."
+      },
+      {
+        "texto_opcion": "Checkpoints expire after 24 hours",
+        "es_correcta": false,
+        "explicacion": "Checkpoints do not expire."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "Structured Streaming",
+      "Checkpoints"
+    ]
+  }
+]

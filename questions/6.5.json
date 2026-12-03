@@ -1,0 +1,122 @@
+[
+  {
+    "pregunta": "A customer invokes the right to erasure. Their rows exist in a Delta table with deletion vectors enabled. Which sequence physically removes the data?",
+    "opciones": [
+      {
+        "texto_opcion": "`VACUUM` only",
+        "es_correcta": false,
+        "explicacion": "Doesn't delete the customer's rows."
+      },
+      {
+        "texto_opcion": "`DELETE` only",
+        "es_correcta": false,
+        "explicacion": "Rows are only marked deleted; data files plus older versions still contain them."
+      },
+      {
+        "texto_opcion": "`OPTIMIZE t ZORDER BY (customer_id)`",
+        "es_correcta": false,
+        "explicacion": "Rewrites layout, but old files remain until VACUUM, and deletion isn't performed."
+      },
+      {
+        "texto_opcion": "`DELETE FROM t WHERE customer_id = ...`; `REORG TABLE t APPLY (PURGE)` to rewrite files with deletion vectors; then `VACUUM t` after the retention period",
+        "es_correcta": true,
+        "explicacion": "DELETE logically removes, REORG PURGE rewrites affected files, and VACUUM removes old files so time travel can't recover the data."
+      }
+    ],
+    "tags": [
+      "6.5",
+      "GDPR",
+      "Right to erasure"
+    ]
+  },
+  {
+    "pregunta": "The customer's data also exists in Silver and Gold tables derived from Bronze. How should deletion propagate reliably?",
+    "opciones": [
+      {
+        "texto_opcion": "Deleting from Bronze is enough; downstream tables update automatically",
+        "es_correcta": false,
+        "explicacion": "Streaming tables don't automatically remove already-processed rows."
+      },
+      {
+        "texto_opcion": "Use Change Data Feed (or a deletion request table) to identify the deleted keys and apply deletes downstream (e.g. MERGE ... WHEN MATCHED THEN DELETE), then VACUUM each table",
+        "es_correcta": true,
+        "explicacion": "Erasure must be applied to every copy, including derived tables."
+      },
+      {
+        "texto_opcion": "Rely on time travel to hide the rows",
+        "es_correcta": false,
+        "explicacion": "Time travel exposes old versions; it doesn't hide them."
+      },
+      {
+        "texto_opcion": "Drop and recreate all tables daily",
+        "es_correcta": false,
+        "explicacion": "Expensive and disruptive."
+      }
+    ],
+    "tags": [
+      "6.5",
+      "GDPR",
+      "Downstream propagation"
+    ]
+  },
+  {
+    "pregunta": "A policy requires deleted data to be unrecoverable within 7 days. Which configuration supports this?",
+    "opciones": [
+      {
+        "texto_opcion": "`delta.logRetentionDuration = 'interval 365 days'` only",
+        "es_correcta": false,
+        "explicacion": "Controls how long history is kept, not file deletion."
+      },
+      {
+        "texto_opcion": "Set `delta.appendOnly = true`",
+        "es_correcta": false,
+        "explicacion": "Blocks deletes entirely."
+      },
+      {
+        "texto_opcion": "Disable the transaction log",
+        "es_correcta": false,
+        "explicacion": "Not possible."
+      },
+      {
+        "texto_opcion": "Keep `delta.deletedFileRetentionDuration` ≤ 7 days (default `interval 7 days`) and ensure VACUUM runs (e.g. via Predictive Optimization or a scheduled job)",
+        "es_correcta": true,
+        "explicacion": "VACUUM removes files older than the retention threshold; without VACUUM, files remain."
+      }
+    ],
+    "tags": [
+      "6.5",
+      "Retention",
+      "VACUUM"
+    ]
+  },
+  {
+    "pregunta": "Customer PII is tokenized, with the token-to-value mapping in a separate secured vault table. How can a right-to-be-forgotten request be fulfilled efficiently across many downstream tables?",
+    "opciones": [
+      {
+        "texto_opcion": "Delete the customer's mapping row from the vault (and purge it with VACUUM); the tokens remaining in downstream tables can no longer be re-identified",
+        "es_correcta": true,
+        "explicacion": "Removing the key/mapping renders pseudonymized data effectively anonymous, avoiding rewrites of every table."
+      },
+      {
+        "texto_opcion": "Add a `deleted` flag in the vault but keep the mapping",
+        "es_correcta": false,
+        "explicacion": "The data stays re-identifiable."
+      },
+      {
+        "texto_opcion": "Use time travel to restore a version before the customer joined",
+        "es_correcta": false,
+        "explicacion": "Loses all other customers' data."
+      },
+      {
+        "texto_opcion": "Re-tokenize all downstream tables",
+        "es_correcta": false,
+        "explicacion": "Expensive and unnecessary."
+      }
+    ],
+    "tags": [
+      "6.5",
+      "GDPR",
+      "Crypto-shredding"
+    ]
+  }
+]

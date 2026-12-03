@@ -1,0 +1,182 @@
+[
+  {
+    "pregunta": "A job running on serverless compute fails with `ModuleNotFoundError: No module named 'great_expectations'`. The package was previously installed with a cluster-scoped library on classic compute. What is the correct fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Add an init script that runs `pip install great_expectations`",
+        "es_correcta": false,
+        "explicacion": "Serverless compute does not support init scripts."
+      },
+      {
+        "texto_opcion": "Add `great_expectations` (pinned to a version) to the task's serverless environment dependencies, e.g. the Environment panel or `environments[].spec.dependencies` in the job/bundle",
+        "es_correcta": true,
+        "explicacion": "Serverless jobs install Python dependencies from the environment specification attached to the task."
+      },
+      {
+        "texto_opcion": "Switch the notebook language to Scala",
+        "es_correcta": false,
+        "explicacion": "The language is irrelevant; the dependency must be declared in the serverless environment."
+      },
+      {
+        "texto_opcion": "Attach the library in the cluster's Libraries tab",
+        "es_correcta": false,
+        "explicacion": "There is no user-managed cluster on serverless, so cluster libraries do not apply."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Serverless",
+      "Dependencies"
+    ]
+  },
+  {
+    "pregunta": "After adding `pandas==1.3.5` to a task's dependencies, the job fails with an error originating in a library that ships with the runtime and requires a newer pandas. What is the best practice to resolve this?",
+    "opciones": [
+      {
+        "texto_opcion": "Run `pip uninstall pandas` at the top of the notebook",
+        "es_correcta": false,
+        "explicacion": "Removing a core runtime dependency breaks the environment further."
+      },
+      {
+        "texto_opcion": "Retry the job; dependency resolution is non-deterministic",
+        "es_correcta": false,
+        "explicacion": "The conflict is deterministic and will recur."
+      },
+      {
+        "texto_opcion": "Pin every package in the environment to the oldest available version",
+        "es_correcta": false,
+        "explicacion": "Downgrading everything creates more conflicts."
+      },
+      {
+        "texto_opcion": "Remove or relax the pin so it is compatible with the runtime/environment version's pre-installed packages, or upgrade the code to work with the provided version",
+        "es_correcta": true,
+        "explicacion": "Overriding packages bundled with the runtime/serverless environment version is a common source of conflicts; align your pins with the environment version or choose a newer environment version."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Dependencies",
+      "Version conflicts"
+    ]
+  },
+  {
+    "pregunta": "A team builds an internal wheel `utils-1.4.0-py3-none-any.whl` in CI. Where should they store it so that serverless jobs and pipelines across workspaces can install it with governed access?",
+    "opciones": [
+      {
+        "texto_opcion": "Inside the `.git` folder of the repository",
+        "es_correcta": false,
+        "explicacion": "Git internals are not a distribution location for build artifacts."
+      },
+      {
+        "texto_opcion": "In the DBFS root at `dbfs:/FileStore/jars/`",
+        "es_correcta": false,
+        "explicacion": "DBFS root storage is not governed by Unity Catalog and is discouraged for libraries."
+      },
+      {
+        "texto_opcion": "In a Unity Catalog volume (e.g. `/Volumes/platform/libs/wheels/utils-1.4.0-py3-none-any.whl`) with `READ VOLUME` granted to the consumers",
+        "es_correcta": true,
+        "explicacion": "UC volumes are the recommended, governed location for library files; access is controlled with UC privileges."
+      },
+      {
+        "texto_opcion": "On the local disk of the driver node",
+        "es_correcta": false,
+        "explicacion": "Local disk is ephemeral and not reachable by other compute."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Wheels",
+      "Unity Catalog volumes"
+    ]
+  },
+  {
+    "pregunta": "A Lakeflow (Spark Declarative) pipeline needs the `phonenumbers` PyPI package in its Python source files. What is the recommended way to make it available?",
+    "opciones": [
+      {
+        "texto_opcion": "Run `!pip install phonenumbers` from a separate notebook before starting the pipeline",
+        "es_correcta": false,
+        "explicacion": "The pipeline runs on its own compute; packages installed elsewhere are not visible to it."
+      },
+      {
+        "texto_opcion": "Declare the package in the pipeline's environment/dependency settings (or as a `%pip install` at the top of a pipeline notebook), so it is installed on pipeline compute before the dataflow graph is evaluated",
+        "es_correcta": true,
+        "explicacion": "Pipeline dependencies must be installed on the pipeline's own compute before the source is evaluated; the pipeline environment settings are the managed way to declare them."
+      },
+      {
+        "texto_opcion": "Add the package to `spark.jars.packages` in the pipeline configuration",
+        "es_correcta": false,
+        "explicacion": "That setting is for JVM/Maven artifacts, not Python packages."
+      },
+      {
+        "texto_opcion": "Pipelines cannot use third-party Python packages",
+        "es_correcta": false,
+        "explicacion": "They can, as long as dependencies are declared for the pipeline."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Lakeflow Pipelines",
+      "Dependencies"
+    ]
+  },
+  {
+    "pregunta": "Installing a dependency from a `.tar.gz` source archive fails on serverless compute with `error: Microsoft Visual C++ / gcc required` style build errors. What is the most robust fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Rename the archive to `.whl`",
+        "es_correcta": false,
+        "explicacion": "Renaming does not change its contents; pip will reject it as an invalid wheel."
+      },
+      {
+        "texto_opcion": "Increase the job timeout",
+        "es_correcta": false,
+        "explicacion": "The failure is a compilation error, not a timeout."
+      },
+      {
+        "texto_opcion": "Install the archive twice so the cache is warm",
+        "es_correcta": false,
+        "explicacion": "Retrying will fail the same way."
+      },
+      {
+        "texto_opcion": "Pre-build a wheel for the matching Python version/platform in CI and install the wheel instead of the source archive",
+        "es_correcta": true,
+        "explicacion": "Source distributions must be compiled at install time; native build tooling may be missing. A pre-built wheel installs without compilation and is reproducible."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Source archives",
+      "Installation failures"
+    ]
+  },
+  {
+    "pregunta": "A bundle-deployed job works in `dev` but fails in `prod` because a library version differs. The library is listed without a version in the task definition. What prevents this class of problem?",
+    "opciones": [
+      {
+        "texto_opcion": "Pin exact versions (or use a lock file / built wheel with pinned requirements) so every target installs identical packages",
+        "es_correcta": true,
+        "explicacion": "Unpinned dependencies resolve to whatever is latest at install time, which differs between deploys. Pinning makes environments reproducible."
+      },
+      {
+        "texto_opcion": "Using all-purpose clusters in prod",
+        "es_correcta": false,
+        "explicacion": "Compute type does not pin library versions."
+      },
+      {
+        "texto_opcion": "Running `bundle validate` after deploying",
+        "es_correcta": false,
+        "explicacion": "Validation checks configuration syntax, not runtime package resolution."
+      },
+      {
+        "texto_opcion": "Deploying prod with `--force`",
+        "es_correcta": false,
+        "explicacion": "`--force` overrides deployment locks/branch checks, not dependency versions."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Declarative Automation Bundles",
+      "Dependencies"
+    ]
+  }
+]

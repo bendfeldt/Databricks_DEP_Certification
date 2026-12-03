@@ -1,0 +1,121 @@
+[
+  {
+    "pregunta": "A table receives frequent small MERGEs that update a few rows scattered across many large files. Write latency is high because whole files are rewritten. Which feature helps most?",
+    "opciones": [
+      {
+        "texto_opcion": "Z-ORDER on the merge key",
+        "es_correcta": false,
+        "explicacion": "Improves read skipping, not write amplification."
+      },
+      {
+        "texto_opcion": "Increasing `spark.sql.shuffle.partitions`",
+        "es_correcta": false,
+        "explicacion": "Doesn't avoid file rewrites."
+      },
+      {
+        "texto_opcion": "Disabling the transaction log checkpoint",
+        "es_correcta": false,
+        "explicacion": "Unsafe and unrelated."
+      },
+      {
+        "texto_opcion": "Deletion vectors (`delta.enableDeletionVectors = true`)",
+        "es_correcta": true,
+        "explicacion": "Rows are marked as deleted/changed in a separate file instead of rewriting the entire Parquet file, cutting write amplification for small updates and deletes."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "Deletion vectors",
+      "MERGE"
+    ]
+  },
+  {
+    "pregunta": "A new managed table's query patterns are unknown and are expected to change. Which layout option fits best?",
+    "opciones": [
+      {
+        "texto_opcion": "No layout optimization at all",
+        "es_correcta": false,
+        "explicacion": "Gives up data skipping."
+      },
+      {
+        "texto_opcion": "`CREATE TABLE ... CLUSTER BY AUTO`",
+        "es_correcta": true,
+        "explicacion": "With automatic liquid clustering, Predictive Optimization analyzes the workload and selects (and updates) clustering keys."
+      },
+      {
+        "texto_opcion": "Partition by `customer_id`",
+        "es_correcta": false,
+        "explicacion": "High-cardinality partitioning creates many small files."
+      },
+      {
+        "texto_opcion": "Z-ORDER by all columns",
+        "es_correcta": false,
+        "explicacion": "Z-ORDER effectiveness drops with many columns and requires manual OPTIMIZE."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "CLUSTER BY AUTO"
+    ]
+  },
+  {
+    "pregunta": "Queries on a 5 TB events table filter mostly on `event_date` and `customer_id`. Which DDL is recommended?",
+    "opciones": [
+      {
+        "texto_opcion": "`PARTITIONED BY (event_date) ZORDER BY (customer_id)` in the DDL",
+        "es_correcta": false,
+        "explicacion": "ZORDER is an OPTIMIZE option, not DDL, and can't be combined with liquid clustering."
+      },
+      {
+        "texto_opcion": "`PARTITIONED BY (customer_id)`",
+        "es_correcta": false,
+        "explicacion": "Millions of tiny partitions."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE events CLUSTER BY (event_date, customer_id)` followed by `OPTIMIZE events`",
+        "es_correcta": true,
+        "explicacion": "Clustering on the common filter columns enables data skipping; OPTIMIZE clusters data incrementally."
+      },
+      {
+        "texto_opcion": "`CLUSTER BY (event_payload)` where the payload is VARIANT",
+        "es_correcta": false,
+        "explicacion": "VARIANT columns can't be clustering keys."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "Liquid Clustering",
+      "Key choice"
+    ]
+  },
+  {
+    "pregunta": "After deleting rows from a table with deletion vectors enabled, which statement is true?",
+    "opciones": [
+      {
+        "texto_opcion": "Deletion vectors prevent DELETE statements",
+        "es_correcta": false,
+        "explicacion": "They make deletes cheaper."
+      },
+      {
+        "texto_opcion": "VACUUM alone immediately removes the data",
+        "es_correcta": false,
+        "explicacion": "VACUUM removes unreferenced files; files still referenced with deletion vectors remain until rewritten."
+      },
+      {
+        "texto_opcion": "The rows are physically removed from Parquet files immediately",
+        "es_correcta": false,
+        "explicacion": "They are only marked as deleted."
+      },
+      {
+        "texto_opcion": "The deleted rows remain in the original data files until those files are rewritten (e.g. by OPTIMIZE or `REORG TABLE ... APPLY (PURGE)`); then VACUUM removes the old files after the retention period",
+        "es_correcta": true,
+        "explicacion": "This matters for compliance deletes."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "Deletion vectors",
+      "Physical removal"
+    ]
+  }
+]

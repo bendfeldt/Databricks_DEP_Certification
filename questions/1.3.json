@@ -1,0 +1,154 @@
+[
+  {
+    "pregunta": "A Python scoring function applies numpy math to a numeric column across 2 billion rows. A row-at-a-time Python UDF is too slow. Which approach should improve performance most while keeping Python logic?",
+    "opciones": [
+      {
+        "texto_opcion": "Rewrite it as a Pandas (vectorized) UDF, e.g. `@pandas_udf('double') def f(s: pd.Series) -> pd.Series`, which processes Arrow batches",
+        "es_correcta": true,
+        "explicacion": "Pandas UDFs transfer data via Apache Arrow and operate on whole batches with vectorized numpy/pandas, removing per-row serialization overhead."
+      },
+      {
+        "texto_opcion": "Convert the UDF to a Scala UDF without changing logic",
+        "es_correcta": false,
+        "explicacion": "That rewrites the code in another language; the question asks to keep Python logic."
+      },
+      {
+        "texto_opcion": "Call `collect()` and apply the function on the driver",
+        "es_correcta": false,
+        "explicacion": "Collecting 2 billion rows to the driver will run out of memory."
+      },
+      {
+        "texto_opcion": "Wrap the function with `spark.udf.register` and call it from SQL",
+        "es_correcta": false,
+        "explicacion": "Registering for SQL does not change the row-at-a-time execution model."
+      }
+    ],
+    "tags": [
+      "1.3",
+      "UDFs",
+      "Pandas UDF"
+    ]
+  },
+  {
+    "pregunta": "Analysts using a SQL warehouse and engineers using notebooks all need the same `normalize_phone(phone STRING)` logic, governed by Unity Catalog permissions. Which option fits?",
+    "opciones": [
+      {
+        "texto_opcion": "A Python UDF registered with `spark.udf.register` in each notebook",
+        "es_correcta": false,
+        "explicacion": "Session-scoped UDFs are not persisted, shared or governed by Unity Catalog."
+      },
+      {
+        "texto_opcion": "A Pandas UDF stored in a Git folder",
+        "es_correcta": false,
+        "explicacion": "Pandas UDFs are session-level and not callable from a SQL warehouse as a governed object."
+      },
+      {
+        "texto_opcion": "A temporary view containing the regex",
+        "es_correcta": false,
+        "explicacion": "Views encapsulate queries, not reusable scalar functions."
+      },
+      {
+        "texto_opcion": "A Unity Catalog function, e.g. `CREATE FUNCTION main.utils.normalize_phone(phone STRING) RETURNS STRING RETURN regexp_replace(phone, '[^0-9]', '')`, with `EXECUTE` granted",
+        "es_correcta": true,
+        "explicacion": "UC functions are persisted in the catalog, discoverable, and usable from both SQL warehouses and notebooks, with access controlled via `EXECUTE`."
+      }
+    ],
+    "tags": [
+      "1.3",
+      "UDFs",
+      "SQL UDF",
+      "Unity Catalog functions"
+    ]
+  },
+  {
+    "pregunta": "Why is a SQL UDF (`CREATE FUNCTION ... RETURN <sql expression>`) generally faster than an equivalent Python UDF?",
+    "opciones": [
+      {
+        "texto_opcion": "SQL UDFs are cached on the driver after the first call",
+        "es_correcta": false,
+        "explicacion": "They are not cached on the driver; performance comes from inlining."
+      },
+      {
+        "texto_opcion": "Python UDFs are always executed on the driver only",
+        "es_correcta": false,
+        "explicacion": "Python UDFs run on executors, but with serialization overhead."
+      },
+      {
+        "texto_opcion": "The SQL body is inlined into the query plan and optimized by Catalyst/Photon, with no data transfer to a Python process",
+        "es_correcta": true,
+        "explicacion": "SQL UDFs are expanded into native expressions, so they benefit from codegen and Photon. Python UDFs require serializing rows to a Python worker."
+      },
+      {
+        "texto_opcion": "SQL UDFs run on GPUs automatically",
+        "es_correcta": false,
+        "explicacion": "There is no automatic GPU execution."
+      }
+    ],
+    "tags": [
+      "1.3",
+      "UDFs",
+      "Performance"
+    ]
+  },
+  {
+    "pregunta": "A data engineer needs a function to use as a Unity Catalog column mask on `salary`. Which implementation is appropriate?",
+    "opciones": [
+      {
+        "texto_opcion": "A Unity Catalog SQL UDF such as `CREATE FUNCTION hr.sec.mask_salary(s DECIMAL(10,2)) RETURN CASE WHEN is_account_group_member('hr_admins') THEN s ELSE NULL END`, applied with `ALTER TABLE ... ALTER COLUMN salary SET MASK hr.sec.mask_salary`",
+        "es_correcta": true,
+        "explicacion": "Masks and row filters are UC functions bound to the table; SQL UDFs are recommended for them because they are inlined and efficient."
+      },
+      {
+        "texto_opcion": "A Python lambda passed to `withColumn`",
+        "es_correcta": false,
+        "explicacion": "This only changes a DataFrame, not the governed table."
+      },
+      {
+        "texto_opcion": "A Pandas UDF registered in the notebook session",
+        "es_correcta": false,
+        "explicacion": "Session UDFs cannot be referenced by table-level masks."
+      },
+      {
+        "texto_opcion": "A temporary function created with `CREATE TEMPORARY FUNCTION`",
+        "es_correcta": false,
+        "explicacion": "Temporary functions disappear at session end and cannot be bound to a table."
+      }
+    ],
+    "tags": [
+      "1.3",
+      "UDFs",
+      "Row filters",
+      "Column masks"
+    ]
+  },
+  {
+    "pregunta": "For each `device_id`, an engineer must fit a small statistical model on all of that device's rows and return one row of coefficients. Which API matches this grouped, custom-Python pattern?",
+    "opciones": [
+      {
+        "texto_opcion": "`df.groupBy('device_id').applyInPandas(fit_fn, schema='device_id string, a double, b double')`",
+        "es_correcta": true,
+        "explicacion": "`applyInPandas` passes each group as a pandas DataFrame to the function and combines the returned DataFrames, which is ideal for per-group custom logic."
+      },
+      {
+        "texto_opcion": "A scalar Pandas UDF over the `x` column",
+        "es_correcta": false,
+        "explicacion": "Scalar Pandas UDFs map batches of rows to the same number of outputs; they do not guarantee a complete group per call."
+      },
+      {
+        "texto_opcion": "`df.foreach(fit_fn)`",
+        "es_correcta": false,
+        "explicacion": "`foreach` performs side effects per row and returns nothing."
+      },
+      {
+        "texto_opcion": "`df.groupBy('device_id').agg(F.mean('x'))`",
+        "es_correcta": false,
+        "explicacion": "Built-in aggregations cannot run arbitrary model fitting."
+      }
+    ],
+    "tags": [
+      "1.3",
+      "UDFs",
+      "applyInPandas"
+    ]
+  }
+]

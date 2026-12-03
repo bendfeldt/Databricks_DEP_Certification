@@ -1,0 +1,152 @@
+[
+  {
+    "pregunta": "For each `customer_id`, keep only the most recent row by `updated_at`. Which PySpark is correct and scalable?",
+    "opciones": [
+      {
+        "texto_opcion": "`df.orderBy('updated_at').dropDuplicates(['customer_id'])`",
+        "es_correcta": false,
+        "explicacion": "`dropDuplicates` does not guarantee which row is kept after a sort in a distributed plan."
+      },
+      {
+        "texto_opcion": "`w = Window.partitionBy('customer_id').orderBy(F.col('updated_at').desc())` then `df.withColumn('rn', F.row_number().over(w)).filter('rn = 1').drop('rn')`",
+        "es_correcta": true,
+        "explicacion": "`row_number` over a partitioned, descending window picks exactly one latest row per key while keeping all columns."
+      },
+      {
+        "texto_opcion": "`df.select(F.first('*')).groupBy('customer_id')`",
+        "es_correcta": false,
+        "explicacion": "Invalid usage."
+      },
+      {
+        "texto_opcion": "`df.groupBy('customer_id').agg(F.max('updated_at'))`",
+        "es_correcta": false,
+        "explicacion": "Returns only the key and max timestamp, losing the other columns."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Window functions",
+      "Latest record"
+    ]
+  },
+  {
+    "pregunta": "Scores 90, 90, 85 within a partition ordered descending. What do `rank()` and `dense_rank()` return?",
+    "opciones": [
+      {
+        "texto_opcion": "rank: 1, 2, 3; dense_rank: 1, 1, 2",
+        "es_correcta": false,
+        "explicacion": "`rank` gives ties the same value."
+      },
+      {
+        "texto_opcion": "rank: 1, 1, 2; dense_rank: 1, 1, 3",
+        "es_correcta": false,
+        "explicacion": "These are swapped."
+      },
+      {
+        "texto_opcion": "Both: 1, 2, 3",
+        "es_correcta": false,
+        "explicacion": "That is `row_number`."
+      },
+      {
+        "texto_opcion": "rank: 1, 1, 3; dense_rank: 1, 1, 2",
+        "es_correcta": true,
+        "explicacion": "`rank` leaves a gap after ties; `dense_rank` does not. `row_number` would be 1, 2, 3."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Window functions",
+      "rank vs dense_rank"
+    ]
+  },
+  {
+    "pregunta": "Which SQL computes a 7-day rolling sum of `amount` per store, including the current day, assuming one row per store per day?",
+    "opciones": [
+      {
+        "texto_opcion": "`SUM(amount) OVER (PARTITION BY store_id)`",
+        "es_correcta": false,
+        "explicacion": "Sums the entire partition."
+      },
+      {
+        "texto_opcion": "`SUM(amount) GROUP BY store_id, sale_date`",
+        "es_correcta": false,
+        "explicacion": "Sums one day only."
+      },
+      {
+        "texto_opcion": "`SUM(amount) OVER (ORDER BY sale_date ROWS 7 PRECEDING)`",
+        "es_correcta": false,
+        "explicacion": "Not partitioned by store, and covers 8 rows."
+      },
+      {
+        "texto_opcion": "`SUM(amount) OVER (PARTITION BY store_id ORDER BY sale_date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)`",
+        "es_correcta": true,
+        "explicacion": "The frame covers the current row plus the 6 preceding rows (7 days with one row per day)."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Window functions",
+      "Running totals"
+    ]
+  },
+  {
+    "pregunta": "A 4 TB fact table is joined to a 30 MB dimension. The query plan shows a SortMergeJoin with a large shuffle. What is the most direct fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Repartition the fact table to 10,000 partitions",
+        "es_correcta": false,
+        "explicacion": "More shuffle, not less."
+      },
+      {
+        "texto_opcion": "Use a cross join and filter afterwards",
+        "es_correcta": false,
+        "explicacion": "Cross joins explode row counts."
+      },
+      {
+        "texto_opcion": "Broadcast the dimension, e.g. `fact.join(F.broadcast(dim), 'key')` or a `BROADCAST` hint (or raise `spark.sql.autoBroadcastJoinThreshold`)",
+        "es_correcta": true,
+        "explicacion": "Broadcasting the small side sends it to every executor and avoids shuffling the large table."
+      },
+      {
+        "texto_opcion": "Cache the fact table before the join",
+        "es_correcta": false,
+        "explicacion": "Caching does not change the join strategy."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Joins",
+      "Broadcast"
+    ]
+  },
+  {
+    "pregunta": "Which expression returns one row per `region` with one column per `quarter` containing total revenue?",
+    "opciones": [
+      {
+        "texto_opcion": "`df.groupBy('region', 'quarter').count()`",
+        "es_correcta": false,
+        "explicacion": "Counts rows, one row per region/quarter."
+      },
+      {
+        "texto_opcion": "`df.select('region', F.explode('quarter'))`",
+        "es_correcta": false,
+        "explicacion": "`explode` works on arrays/maps."
+      },
+      {
+        "texto_opcion": "`df.groupBy('region').pivot('quarter', ['Q1','Q2','Q3','Q4']).sum('revenue')`",
+        "es_correcta": true,
+        "explicacion": "`pivot` turns distinct values into columns; listing the values avoids an extra job to compute them."
+      },
+      {
+        "texto_opcion": "`df.groupBy('quarter').pivot('region').sum('revenue')`",
+        "es_correcta": false,
+        "explicacion": "That produces one row per quarter with region columns, the opposite shape."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Aggregations",
+      "Pivot"
+    ]
+  }
+]
