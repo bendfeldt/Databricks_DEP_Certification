@@ -97,6 +97,10 @@
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
   label.chk { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
   input[type=file] { display: none; }
+  #modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; place-items: center; z-index: 10; padding: 16px; }
+  #modal.open { display: grid; }
+  #modal .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; max-width: 420px; width: 100%; }
+  #modal .row { justify-content: flex-end; }
   @media (max-width: 860px) { body { flex-direction: column; } #sidebar { width: 100%; min-width: 0; height: auto; max-height: 45vh; } #main { height: auto; } }
 </style>
 </head>
@@ -120,6 +124,7 @@
   </div>
 </aside>
 <main id="main"><div id="wrap"></div></main>
+<div id="modal" role="dialog" aria-modal="true"><div class="box"><div id="modal-msg"></div><div class="row"><button class="btn secondary" id="modal-no">Cancel</button><button class="btn" id="modal-yes">OK</button></div></div></div>
 
 <script src="questions/bundle.js"></script>
 <script>
@@ -165,6 +170,21 @@
     progress[q.id] = p; saveProgress();
   }
 
+  // In-page dialogs (alert/confirm are blocked in sandboxed viewers)
+  function ask(msg, onYes, yesLabel = 'OK', showCancel = true) {
+    $('#modal-msg').textContent = msg; $('#modal-yes').textContent = yesLabel;
+    $('#modal-no').style.display = showCancel ? '' : 'none';
+    $('#modal').classList.add('open'); $('#modal-yes').focus();
+    const close = () => $('#modal').classList.remove('open');
+    $('#modal-yes').onclick = () => { close(); if (onYes) onYes(); };
+    $('#modal-no').onclick = close;
+  }
+  function notice(msg, then) { ask(msg, then, 'OK', false); }
+  function guard(fn) {
+    if (session && session.mode === 'exam' && !session.finished) ask('Leave the exam in progress? Your answers will be lost.', () => { session.finished = true; fn(); }, 'Leave exam');
+    else fn();
+  }
+
   // ---------- Loading ----------
   function ingest(bank, tmpl) {
     temario = tmpl || temario || deriveTemario(bank);
@@ -197,7 +217,7 @@
         if (data && data.temario && !Array.isArray(data)) { tmpl = data; continue; }
         const sub = f.name.replace(/\.json$/i, '');
         bank[sub] = (bank[sub] || []).concat(data);
-      } catch (err) { alert(`Could not read ${f.name}: ${err.message}`); }
+      } catch (err) { notice(`Could not read ${f.name}: ${err.message}`); }
     }
     temario = null; ingest(bank, tmpl);
   });
@@ -232,8 +252,8 @@
     if (b.dataset.mode === 'exam') startExam();
     if (b.dataset.mode === 'mistakes') startMistakes();
   });
-  $('#home-btn').onclick = () => { if (confirmLeave()) renderHome(); };
-  $('#reset-btn').onclick = () => { if (confirm('Clear all saved progress?')) { progress = {}; saveProgress(); renderTree(); renderHome(); } };
+  $('#home-btn').onclick = () => guard(renderHome);
+  $('#reset-btn').onclick = () => ask('Clear all saved progress?', () => { progress = {}; saveProgress(); renderTree(); guard(renderHome); }, 'Clear');
 
   // ---------- Home ----------
   function renderHome() {
@@ -273,9 +293,8 @@
 
   // ---------- Sessions ----------
   function makeItems(qs) { return qs.map(q => ({ q, order: shuffle(q.q.opciones.map((_, i) => i)), answer: null, flagged: false })); }
-  function confirmLeave() { return !(session && session.mode === 'exam' && !session.finished) || confirm('Leave the exam in progress? Your answers will be lost.'); }
-  function startStudy(filter, title, activeSub, randomize) {
-    if (!confirmLeave()) return;
+  function startStudy(filter, title, activeSub, randomize) { guard(() => doStudy(filter, title, activeSub, randomize)); }
+  function doStudy(filter, title, activeSub, randomize) {
     stopTimer();
     let qs = all.filter(filter); if (randomize) qs = shuffle(qs.slice());
     if (!qs.length) { wrap.innerHTML = '<div class="card">No questions here yet.</div>'; return; }
@@ -284,17 +303,17 @@
     document.querySelectorAll('.sub').forEach(s => s.classList.toggle('active', s.dataset.sub === activeSub));
     renderQuestion();
   }
-  function startMistakes() {
-    if (!confirmLeave()) return;
+  function startMistakes() { guard(doMistakes); }
+  function doMistakes() {
     const qs = shuffle(all.filter(q => progress[q.id] && progress[q.id].last === 0));
-    if (!qs.length) { alert('No mistakes to review yet — answer some questions first.'); return; }
+    if (!qs.length) { notice('No mistakes to review yet — answer some questions first.'); return; }
     stopTimer();
     session = { mode: 'mistakes', title: 'Mistakes review', items: makeItems(qs), idx: 0 };
     setMode('mistakes'); renderQuestion();
   }
   // Weighted sampling: allocate EXAM_SIZE across domains by weight (largest remainder), then sample evenly across subtopics.
-  function startExam() {
-    if (!confirmLeave()) return;
+  function startExam() { guard(doExam); }
+  function doExam() {
     const secs = temario.temario.filter(s => all.some(q => q.section === String(s.seccion_numero)));
     const totalW = secs.reduce((a, s) => a + (s.peso_porcentaje || 1), 0);
     const size = Math.min(EXAM_SIZE, all.length);
@@ -319,7 +338,7 @@
   function tick() {
     const el = $('#timer'); if (!session || session.mode !== 'exam' || session.finished) return stopTimer();
     const ms = session.endsAt - Date.now();
-    if (ms <= 0) { stopTimer(); alert('Time is up! Submitting your exam.'); return finishExam(); }
+    if (ms <= 0) { stopTimer(); finishExam(); return notice('Time is up — your exam was submitted.'); }
     if (el) { const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60; el.textContent = `${m}:${String(s).padStart(2, '0')}`; el.classList.toggle('low', ms < 10 * 60000); }
   }
 
@@ -361,7 +380,7 @@
     if ($('#flag')) $('#flag').onclick = toggleFlag;
     if ($('#submit')) $('#submit').onclick = () => {
       const un = session.items.filter(x => x.answer === null).length;
-      if (confirm(un ? `${un} question(s) unanswered. Submit anyway?` : 'Submit your exam?')) finishExam();
+      ask(un ? `${un} question(s) unanswered. Submit anyway?` : 'Submit your exam?', finishExam, 'Submit');
     };
     if ($('#back-results')) $('#back-results').onclick = renderResults;
     $('#main').scrollTop = 0;
@@ -417,7 +436,7 @@
   // ---------- Keyboard ----------
   document.addEventListener('keydown', e => {
     if (!session || e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (!$('#opts')) return;
+    if (!$('#opts') || $('#modal').classList.contains('open')) return;
     const k = e.key.toLowerCase(), it = session.items[session.idx];
     const pos = 'abcdefgh'.indexOf(k) >= 0 ? 'abcdefgh'.indexOf(k) : ('12345678'.indexOf(k));
     if (pos >= 0 && pos < it.order.length) { choose(it.order[pos]); e.preventDefault(); }
