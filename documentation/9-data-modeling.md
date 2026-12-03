@@ -2,8 +2,9 @@
 
 ## 9.1 Scalable table layouts (Delta / Iceberg)
 
-1. **Partition by grain** only when the table is very large (~1 TB+) and has a coarse, low-cardinality column that matches lifecycle/queries (usually date). Each partition should hold ≥ ~1 GB.
+1. **Partition by grain** only when the table is very large (Databricks: < 1 TB never; 1–100 TB prefer Liquid Clustering; ~100 TB+ may benefit) and has a coarse, low-cardinality column that matches lifecycle/queries (usually date). Each partition should hold ≥ ~1 GB.
 2. **Cluster by access pattern**: Liquid Clustering on the columns used in filters and joins (fact: `(sale_date, product_id)`; dimension: its join key). Use `CLUSTER BY AUTO` when patterns are unknown.
+   Liquid clustering cannot be combined with partitioning or ZORDER on the same table; choose one.
 3. **Keep files balanced**: optimized writes + auto compaction for frequent small writes (streaming), `OPTIMIZE` (or Predictive Optimization on managed tables).
 
 ```sql

@@ -44,9 +44,10 @@ Source DB ──► Ingestion gateway (classic compute, runs continuously)
 | Source | Prerequisite |
 |---|---|
 | SQL Server | **Change tracking** or **CDC** enabled on database/tables |
-| MySQL | Binary logging with `binlog_format = ROW`, enough binlog retention |
+| MySQL | Binary logging, `binlog_format = ROW`, `binlog_row_image = FULL`, enough binlog retention |
 | PostgreSQL | `wal_level = logical`, publication + replication slot |
 
+- SQL Server also offers **integrated CDC**: a single pipeline that references a UC connection, with no separate gateway.
 - Credentials stored in a Unity Catalog **connection**; destination tables are governed by UC.
 
 ## 2.4 OpenSharing (formerly Delta Sharing) and Clean Rooms
@@ -67,7 +68,8 @@ GRANT SELECT ON SHARE partner_share TO RECIPIENT partner;
 CREATE CATALOG partner_data USING SHARE provider_name.partner_share;
 ```
 
-- No data copy; the recipient never gets storage credentials.
+- No data copy; recipients get only short-lived, read-only, table-scoped cloud tokens or pre-signed URLs, never standing storage credentials.
+- `WITH HISTORY` is the default for tables added from DBR 16.2+ (and always for `ADD SCHEMA`). Enable CDF before sharing if recipients need `table_changes()`.
 - **Clean Rooms**: privacy-safe collaboration. Collaborators add data to a clean room; only **approved notebooks** run; parties see agreed outputs, not each other's raw data. Built on sharing, runs on serverless.
 
 ## 2.5 Lakehouse Federation

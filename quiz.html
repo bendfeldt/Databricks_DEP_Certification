@@ -15,9 +15,9 @@
   html, body { margin: 0; height: 100%; }
   body { font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); display: flex; }
   button { font: inherit; cursor: pointer; }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em; background: var(--code); border: 1px solid var(--line); padding: 1px 5px; border-radius: 4px; }
+  code { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .88em; background: var(--code); border: 1px solid var(--line); padding: 1px 5px; border-radius: 4px; }
   pre { background: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow-x: auto; margin: 10px 0; }
-  pre code { background: none; border: 0; padding: 0; font-size: 13px; line-height: 1.5; }
+  pre code { overflow-wrap: normal; background: none; border: 0; padding: 0; font-size: 13px; line-height: 1.5; }
 
   /* Sidebar */
   #sidebar { width: 330px; min-width: 330px; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; height: 100vh; }
@@ -96,7 +96,9 @@
   .pill.ok { background: var(--ok-bg); color: var(--ok); } .pill.bad { background: var(--bad-bg); color: var(--bad); }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
   label.chk { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
-  input[type=file] { display: none; }
+  input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  input[type=file]:focus + label, input[type=file]:focus-visible + label { outline: 2px solid var(--accent); }
+  .domain-head:focus-visible, .sub:focus-visible { outline: 2px solid var(--accent); }
   #modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; place-items: center; z-index: 10; padding: 16px; }
   #modal.open { display: grid; }
   #modal .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; max-width: 420px; width: 100%; }
@@ -117,14 +119,14 @@
   </div>
   <div id="tree"></div>
   <div id="sidefoot">
-    <label class="ghost" for="filepick">Load JSON files…</label>
     <input type="file" id="filepick" accept=".json" multiple>
+    <label class="ghost" for="filepick">Load JSON files…</label>
     <button class="ghost" id="home-btn">Home</button>
     <button class="ghost" id="reset-btn" title="Clear saved progress">Reset progress</button>
   </div>
 </aside>
 <main id="main"><div id="wrap"></div></main>
-<div id="modal" role="dialog" aria-modal="true"><div class="box"><div id="modal-msg"></div><div class="row"><button class="btn secondary" id="modal-no">Cancel</button><button class="btn" id="modal-yes">OK</button></div></div></div>
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-msg"><div class="box"><div id="modal-msg"></div><div class="row"><button class="btn secondary" id="modal-no">Cancel</button><button class="btn" id="modal-yes">OK</button></div></div></div>
 
 <script src="questions/bundle.js"></script>
 <script>
@@ -174,8 +176,15 @@
   function ask(msg, onYes, yesLabel = 'OK', showCancel = true) {
     $('#modal-msg').textContent = msg; $('#modal-yes').textContent = yesLabel;
     $('#modal-no').style.display = showCancel ? '' : 'none';
-    $('#modal').classList.add('open'); $('#modal-yes').focus();
-    const close = () => $('#modal').classList.remove('open');
+    const prev = document.activeElement;
+    $('#modal').classList.add('open');
+    const trap = e => {
+      if (e.key === 'Escape' && showCancel) { e.preventDefault(); close(); }
+      if (e.key === 'Tab') { e.preventDefault(); (document.activeElement === $('#modal-yes') && showCancel ? $('#modal-no') : $('#modal-yes')).focus(); }
+    };
+    const close = () => { $('#modal').classList.remove('open'); document.removeEventListener('keydown', trap, true); if (prev && prev.focus && document.contains(prev)) prev.focus(); };
+    document.addEventListener('keydown', trap, true);
+    (showCancel ? $('#modal-no') : $('#modal-yes')).focus();
     $('#modal-yes').onclick = () => { close(); if (onYes) onYes(); };
     $('#modal-no').onclick = close;
   }
@@ -191,7 +200,8 @@
     all = [];
     Object.keys(bank).sort(cmpSub).forEach(sub => {
       (bank[sub] || []).forEach(q => {
-        all.push({ id: hash(q.pregunta), sub, section: String(sub).split('.')[0], q });
+        const st = String((q.tags && q.tags[0]) || sub);
+        all.push({ id: hash(q.pregunta), sub: st, section: st.split('.')[0], q });
       });
     });
     const n = all.length;
@@ -219,7 +229,8 @@
         bank[sub] = (bank[sub] || []).concat(data);
       } catch (err) { notice(`Could not read ${f.name}: ${err.message}`); }
     }
-    temario = null; ingest(bank, tmpl);
+    e.target.value = '';
+    guard(() => { temario = null; ingest(bank, tmpl); });
   });
 
   // ---------- Sidebar ----------
@@ -233,11 +244,11 @@
     temario.temario.forEach(sec => {
       const d = document.createElement('div'); d.className = 'domain';
       const st = statsFor(q => q.section === String(sec.seccion_numero));
-      d.innerHTML = `<div class="domain-head" data-sec="${esc(sec.seccion_numero)}"><b>${esc(sec.seccion_numero)}. ${esc(sec.seccion_titulo)}</b>${sec.peso_porcentaje != null ? `<span class="weight">${sec.peso_porcentaje}%</span>` : ''}</div>`;
+      d.innerHTML = `<div class="domain-head" tabindex="0" role="button" data-sec="${esc(sec.seccion_numero)}"><b>${esc(sec.seccion_numero)}. ${esc(sec.seccion_titulo)}</b>${sec.peso_porcentaje != null ? `<span class="weight">${esc(sec.peso_porcentaje)}%</span>` : ''}</div>`;
       sec.subtemas.forEach(sub => {
         const s = statsFor(q => q.sub === sub.numero);
         const el = document.createElement('div');
-        el.innerHTML = `<div class="sub" data-sub="${esc(sub.numero)}" title="${esc(sub.titulo)}"><span>${esc(sub.numero)} ${esc(sub.titulo)}</span><span class="meta">${s.correct}/${s.total}</span></div><div class="bar"><i style="width:${s.total ? (100 * s.correct / s.total) : 0}%"></i></div>`;
+        el.innerHTML = `<div class="sub" tabindex="0" role="button" data-sub="${esc(sub.numero)}" title="${esc(sub.titulo)}"><span>${esc(sub.numero)} ${esc(sub.titulo)}</span><span class="meta">${s.correct}/${s.total}</span></div><div class="bar"><i style="width:${s.total ? (100 * s.correct / s.total) : 0}%"></i></div>`;
         d.appendChild(el);
       });
       d.title = `${st.correct}/${st.total} answered correctly on last attempt`;
@@ -245,6 +256,8 @@
     });
     tree.querySelectorAll('.domain-head').forEach(h => h.onclick = () => startStudy(q => q.section === h.dataset.sec, `Domain ${h.dataset.sec}`));
     tree.querySelectorAll('.sub').forEach(s => s.onclick = () => startStudy(q => q.sub === s.dataset.sub, `Subtopic ${s.dataset.sub}`, s.dataset.sub));
+    tree.querySelectorAll('[role=button]').forEach(el => el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); el.click(); } });
+    if (session && session.activeSub) tree.querySelectorAll('.sub').forEach(s => s.classList.toggle('active', s.dataset.sub === session.activeSub));
   }
   function setMode(m) { document.querySelectorAll('.mode').forEach(b => b.classList.toggle('active', b.dataset.mode === m)); }
   document.querySelectorAll('.mode').forEach(b => b.onclick = () => {
@@ -264,7 +277,7 @@
     const rows = temario.temario.map(sec => {
       const s = statsFor(q => q.section === String(sec.seccion_numero));
       const pct = s.seen ? Math.round(100 * s.correct / s.seen) : null;
-      return `<tr><td>${esc(sec.seccion_numero)}. ${esc(sec.seccion_titulo)}</td><td class="num">${sec.peso_porcentaje != null ? sec.peso_porcentaje + '%' : '–'}</td><td class="num">${s.total}</td><td class="num">${s.seen}</td><td class="num">${pct == null ? '–' : `<span class="pill ${pct >= PASS_HINT ? 'ok' : 'bad'}">${pct}%</span>`}</td></tr>`;
+      return `<tr><td>${esc(sec.seccion_numero)}. ${esc(sec.seccion_titulo)}</td><td class="num">${sec.peso_porcentaje != null ? esc(sec.peso_porcentaje) + '%' : '–'}</td><td class="num">${s.total}</td><td class="num">${s.seen}</td><td class="num">${pct == null ? '–' : `<span class="pill ${pct >= PASS_HINT ? 'ok' : 'bad'}">${pct}%</span>`}</td></tr>`;
     }).join('');
     wrap.innerHTML = `
       <div class="card">
@@ -298,12 +311,15 @@
     stopTimer();
     let qs = all.filter(filter); if (randomize) qs = shuffle(qs.slice());
     if (!qs.length) { wrap.innerHTML = '<div class="card">No questions here yet.</div>'; return; }
-    session = { mode: 'study', title, items: makeItems(qs), idx: 0 };
+    session = { mode: 'study', title, items: makeItems(qs), idx: 0, activeSub };
     setMode('study');
     document.querySelectorAll('.sub').forEach(s => s.classList.toggle('active', s.dataset.sub === activeSub));
     renderQuestion();
   }
-  function startMistakes() { guard(doMistakes); }
+  function startMistakes() {
+    if (!all.some(q => progress[q.id] && progress[q.id].last === 0)) return notice('No mistakes to review yet — answer some questions first.');
+    guard(doMistakes);
+  }
   function doMistakes() {
     const qs = shuffle(all.filter(q => progress[q.id] && progress[q.id].last === 0));
     if (!qs.length) { notice('No mistakes to review yet — answer some questions first.'); return; }
@@ -314,6 +330,7 @@
   // Weighted sampling: allocate EXAM_SIZE across domains by weight (largest remainder), then sample evenly across subtopics.
   function startExam() { guard(doExam); }
   function doExam() {
+    if (!all.length) return notice('Load a question bank first.');
     const secs = temario.temario.filter(s => all.some(q => q.section === String(s.seccion_numero)));
     const totalW = secs.reduce((a, s) => a + (s.peso_porcentaje || 1), 0);
     const size = Math.min(EXAM_SIZE, all.length);
@@ -328,6 +345,7 @@
       while (take.length < Math.min(n, pool.length)) subs.forEach(k => { if (take.length < n && bySub[k].length) take.push(bySub[k].pop()); });
       picked = picked.concat(take);
     });
+    if (picked.length < size) { const got = new Set(picked); picked = picked.concat(shuffle(all.filter(q => !got.has(q))).slice(0, size - picked.length)); }
     session = { mode: 'exam', title: 'Exam simulation', items: makeItems(shuffle(picked)), idx: 0, finished: false, endsAt: Date.now() + EXAM_MINUTES * 60000 };
     setMode('exam'); startTimer(); renderQuestion();
   }
@@ -374,7 +392,7 @@
       </div>
       ${exam ? '<div id="grid"></div>' : `<p class="hint" style="margin-top:14px">${reveal ? 'Explanations are shown for every option.' : 'Choose an answer to see the explanations.'}</p>`}`;
     if (exam) renderGrid();
-    if (exam && !session.finished) tick();
+    if (exam && !session.finished) { tick(); if (session.finished) return; }
     wrap.querySelectorAll('.opt').forEach(b => b.onclick = () => choose(Number(b.dataset.oi)));
     $('#prev').onclick = () => go(-1); $('#next').onclick = () => go(1);
     if ($('#flag')) $('#flag').onclick = toggleFlag;
@@ -438,6 +456,7 @@
     if (!session || e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey) return;
     if (!$('#opts') || $('#modal').classList.contains('open')) return;
     const k = e.key.toLowerCase(), it = session.items[session.idx];
+    if (k === 'enter' && e.target.closest && e.target.closest('button, a, label, [role=button]') && !e.target.classList.contains('opt')) return;
     const pos = 'abcdefgh'.indexOf(k) >= 0 ? 'abcdefgh'.indexOf(k) : ('12345678'.indexOf(k));
     if (pos >= 0 && pos < it.order.length) { choose(it.order[pos]); e.preventDefault(); }
     else if (k === 'arrowright' || k === 'enter') { go(1); e.preventDefault(); }

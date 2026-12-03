@@ -49,7 +49,7 @@ targets:
 | Version conflict with pre-installed package | Pin incompatible with the runtime / environment version | Align pins with the environment version, or choose a newer environment version |
 | Build errors installing `.tar.gz` | Source dist needs a compiler | Pre-build a **wheel** in CI and install that |
 | Works in dev, fails in prod | Unpinned dependency resolved differently | Pin exact versions / lock file / ship a wheel |
-| Pipeline can't import package | Installed on another compute | Declare in **pipeline environment settings** (or `%pip install` at top of pipeline notebook) |
+| Pipeline can't import package | Installed on another compute | Declare in the pipeline's **Environment settings** (pinned versions; wheels can come from UC volumes). Don't install or reload at runtime. |
 
 - Store internal wheels in a **Unity Catalog volume** (`/Volumes/...`) and grant `READ VOLUME` — not DBFS root.
 
@@ -57,7 +57,7 @@ targets:
 
 | Type | How | When |
 |---|---|---|
-| SQL UDF | `CREATE FUNCTION f(x INT) RETURNS INT RETURN x + 1` | Fastest: **inlined** into the plan (Catalyst/Photon). Best for row filters / column masks. |
+| SQL UDF | `CREATE FUNCTION f(x INT) RETURNS INT RETURN x + 1` | Fastest: **inlined** into the plan (Catalyst/Photon). **Required** for row filters / column masks (wrap Python logic in a SQL UDF). |
 | Python UDF | `@udf('string')` | Row-at-a-time, serialization overhead. Last resort. |
 | Pandas UDF | `@pandas_udf('double') def f(s: pd.Series) -> pd.Series` | Vectorized via Arrow; numeric/numpy logic on large data. |
 | Grouped pandas | `df.groupBy(k).applyInPandas(fn, schema)` | Custom logic per group (e.g. per-device model fit). |
@@ -84,9 +84,9 @@ AS SELECT * FROM STREAM read_files('/Volumes/sales/landing/orders', format => 'j
 
 - Pipelines manage checkpoints and schema locations for you.
 - **Triggered** mode: process available data, then stop (cost-efficient). **Continuous**: always on, lowest latency.
-- **Development** mode: reuses compute, no automatic retries. **Production** mode: fresh compute per update, retries.
+- **Development** (UI Run now on triggered pipelines): reuses the cluster, no retries. **Production** (Jobs/API/continuous): restarts on recoverable errors, retries, shuts the cluster down after the run.
 - `pipelines.reset.allowed = false` protects tables whose source can't be replayed (e.g. Kafka with short retention) from full refresh.
-- Auto Loader schema evolution modes: `addNewColumns` (default; stop once, then continue with new schema), `rescue`, `failOnNewColumns`, `none`. Unparseable values go to `_rescued_data`.
+- Auto Loader schema evolution modes: `addNewColumns` (default when no schema is provided; stop once, then continue), `addNewColumnsWithTypeWidening`, `rescue`, `failOnNewColumns`, `none` (default when a schema is provided). Unparseable values go to `_rescued_data`.
 
 ## 1.5 Lakeflow Jobs via UI, API, CLI
 
@@ -138,7 +138,7 @@ dp.create_auto_cdc_flow(target="dim_customers", source="bronze_customers_cdc",
 
 - `SEQUENCE BY` is mandatory and resolves **out-of-order** events. Use a strictly increasing value (LSN) or a struct of `(ts, lsn)`.
 - SCD 1 = overwrite in place; SCD 2 = history with `__START_AT` / `__END_AT` (current row: `__END_AT IS NULL`).
-- Only full snapshots available? Use **AUTO CDC FROM SNAPSHOT** (`create_auto_cdc_from_snapshot_flow`).
+- Only full snapshots available? Use **AUTO CDC FROM SNAPSHOT**: Python `create_auto_cdc_from_snapshot_flow`, SQL `CREATE FLOW ... AS AUTO CDC INTO ... FROM SNAPSHOT (query)`.
 
 ## 1.8 Structured Streaming vs. Spark Declarative Pipelines
 
@@ -176,7 +176,7 @@ tasks:
 - Task values: `dbutils.jobs.taskValues.set(key, value)` / `.get(taskKey=..., key=..., default=...)`; small JSON values, scoped to one run.
 - `{{...}}` = run-time dynamic value references (e.g. `{{job.start_time.iso_date}}`); `${...}` = bundle deploy-time substitution.
 
-## 1.10 Structured Streaming internals
+## 1.10 Structured Streaming stateful semantics
 
 - Triggers: default (back-to-back micro-batches), `processingTime='1 minute'`, `availableNow=True` (process everything then stop), continuous.
 - Output modes: `append` (finalized rows; needs watermark for aggregations), `update`, `complete`.
@@ -199,3 +199,18 @@ def test_clean(spark):
 
 - Unit tests (pytest, small in-memory DataFrames) in CI on every PR; integration tests after deploying to a dev/staging target; prod deploy last.
 - **Databricks Connect** runs local pytest/IDE code against remote Databricks compute.
+
+## 1.12 Choosing compute and configuration
+
+| Need | Setting |
+|---|---|
+| Fast startup for time-sensitive or ad hoc job/pipeline runs | Serverless **performance-optimized** mode (the default) |
+| Cheapest scheduled batch that can wait 4–6 min to start | Serverless **standard** mode: turn off *Performance optimized* on the job (also available for pipelines) |
+| Notebook task hits OOM | **High memory** in the notebook's Environment side pane (notebook tasks only) |
+| Non-idempotent task that must run at most once | Uncheck **Enable serverless auto-optimization (may include additional retries)** in the retry policy |
+| Reproducible runs | Explicitly select the **environment version**; dependencies in requirements.txt format; wheels/projects from workspace files or UC volumes |
+| Streaming on serverless | `Trigger.AvailableNow` only (no time-based intervals); bound batches with `maxFilesPerTrigger` / `maxBytesPerTrigger` |
+| Init scripts, compute policies, runs longer than 7 days | Stay on **classic jobs compute** |
+
+- Native wheels are architecture-specific; prefer pure-Python `py3-none-any` wheels, or ship both `x86_64` and `aarch64` variants with a `platform_machine` marker.
+- Custom environment specs can be exported as YAML and reused (Base environment → Custom), and admins can publish workspace base environments.

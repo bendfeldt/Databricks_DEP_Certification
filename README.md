@@ -28,7 +28,7 @@ It is a companion to [DE_associate_databricks](https://github.com/AlejandroSPosa
   - **Mistakes mode**: replays every question you last answered wrong.
   - Options are shuffled on every attempt. Progress is saved in your browser (localStorage). Keyboard: `A`–`D` / `1`–`4`, `Enter`/`→`, `←`, `F` to flag.
   - **Load JSON files…** also accepts any bank in this format, including the Associate repo's `questions/*.json`.
-- **Question bank (`questions/`)**: one file per subtopic, with an explanation for every right and wrong answer.
+- **Question bank (`questions/`)**: one file per subtopic, covering every objective in the official guide, with an explanation for every right and wrong answer.
 - **Study notes (`documentation/`)**: one condensed guide per domain, with tables, syntax and decision rules.
 - **Validator (`tools/build_bank.py`)**: checks every question and rebuilds the bundle. It also runs in GitHub Actions.
 
@@ -56,8 +56,9 @@ It is a companion to [DE_associate_databricks](https://github.com/AlejandroSPosa
 - **1.7** AUTO CDC APIs (formerly APPLY CHANGES) — SCD Type 1 & 2
 - **1.8** Spark Structured Streaming vs. Spark Declarative Pipelines
 - **1.9** Lakeflow Jobs control flow — If/Else, For Each, task values
-- **1.10** *(supporting)* Structured Streaming internals — triggers, watermarks, state, foreachBatch
-- **1.11** *(supporting)* Testing — pytest, `assertDataFrameEqual`, Databricks Connect
+- **1.10** Structured Streaming stateful semantics — watermarks, output modes, foreachBatch, checkpoints
+- **1.11** Unit & integration tests — `assertDataFrameEqual`, `assertSchemaEqual`, `DataFrame.transform`
+- **1.12** Choosing compute & configuration — serverless environments, performance mode, high memory, auto-optimization
 
 ### 2. Data Ingestion & Acquisition — 12%
 - **2.1** Delta, Parquet, JSON, Iceberg, CSV and binary from Kafka / Kinesis / Pub/Sub and cloud storage

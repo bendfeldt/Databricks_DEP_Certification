@@ -29,9 +29,10 @@ GROUP BY 1 ORDER BY usd DESC;
 ## 4.2 REST API, CLI, SDK
 
 ```python
+from itertools import islice
 from databricks.sdk import WorkspaceClient
 w = WorkspaceClient()                                   # auth from env / config profile
-for r in w.jobs.list_runs(job_id=4711, limit=25):
+for r in islice(w.jobs.list_runs(job_id=4711), 25):     # list_runs pages automatically
     print(r.run_id, r.state.life_cycle_state, r.state.result_state)
 for e in w.pipelines.list_pipeline_events(pipeline_id="..."):
     print(e.timestamp, e.event_type, e.message)
@@ -63,6 +64,7 @@ WHERE event_type = 'flow_progress';
 
 - A SQL **alert** = query + condition + schedule + notification destinations (email, Slack, Teams, webhook, PagerDuty).
 - Typical sources: business KPIs (gold tables, metric views), data quality (event log), cost (`system.billing`), query health (`system.query.history`), audit/security (`system.access.audit`), AI agent quality (agent evaluation/monitoring tables).
+- Alert evaluations resolve to OK / TRIGGERED / ERROR.
 - **Job branching**: run an alert as a job task, then an If/else condition task on its result to route to remediation.
 - Duration alerts for jobs: `health` rules (`RUN_DURATION_SECONDS > N`) + `on_duration_warning_threshold_exceeded` notifications (run continues). Timeouts cancel.
 

@@ -19,7 +19,7 @@ QDIR = ROOT / "questions"
 
 
 def natural_key(sub):
-    return [int(p) for p in sub.split(".")]
+    return [int(p) if p.isdigit() else 0 for p in sub.split(".")]
 
 
 def main():
@@ -45,9 +45,12 @@ def main():
                 errors.append(f"{where}: unexpected keys {sorted(q)}")
                 continue
             opts = q["opciones"]
+            if not isinstance(opts, list) or not all(isinstance(o, dict) and isinstance(o.get("es_correcta"), bool) for o in opts):
+                errors.append(f"{where}: options must be objects with a boolean es_correcta")
+                continue
             if len(opts) < 2:
                 errors.append(f"{where}: needs at least 2 options")
-            if sum(bool(o.get("es_correcta")) for o in opts) != 1:
+            if sum(o["es_correcta"] is True for o in opts) != 1:
                 errors.append(f"{where}: must have exactly one correct option")
             for j, o in enumerate(opts, 1):
                 if not str(o.get("texto_opcion", "")).strip() or not str(o.get("explicacion", "")).strip():
@@ -65,7 +68,7 @@ def main():
     print(f"{total} questions in {len(bank)} files")
     for s in temario["temario"]:
         n = sum(len(bank.get(st["numero"], [])) for st in s["subtemas"])
-        print(f"  {s['seccion_numero']}. {s['seccion_titulo'][:52]:<52} {s['peso_porcentaje']:>3}%  {n:>3} questions")
+        print(f"  {s['seccion_numero']}. {s['seccion_titulo'][:52]:<52} {str(s.get('peso_porcentaje', '-')):>3}%  {n:>3} questions")
     if missing:
         print("Subtopics without questions:", ", ".join(missing))
     if errors:

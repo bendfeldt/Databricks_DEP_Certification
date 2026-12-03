@@ -14,7 +14,7 @@
 
 - Grant to **groups**, not individuals. Run production jobs as **service principals** (`run_as`).
 - Workspace object ACLs:
-  - Jobs: `CAN VIEW` < `CAN MANAGE RUN` (run/cancel) < `CAN MANAGE`, plus `IS OWNER`.
+  - Jobs: `CAN VIEW` < `CAN MANAGE RUN` (run/cancel) < `CAN EDIT` (edit settings) < `CAN MANAGE`, plus `IS OWNER`.
   - Clusters: `CAN ATTACH TO` < `CAN RESTART` < `CAN MANAGE`.
   - Notebooks/folders: `CAN READ` < `CAN RUN` < `CAN EDIT` < `CAN MANAGE`.
 - Secrets: `dbutils.secrets.get(scope, key)` (redacted in output); secret ACLs `READ`/`WRITE`/`MANAGE`.
@@ -27,7 +27,7 @@
 
 ```sql
 CREATE FUNCTION gov.sec.mask_email(e STRING) RETURN '***@' || split_part(e, '@', 2);
--- conceptual ABAC policy: mask every column tagged pii=email in catalog `main`
+-- ABAC policy: mask every column tagged pii=email in catalog `main`
 CREATE POLICY mask_emails ON CATALOG main
   COLUMN MASK gov.sec.mask_email
   TO `account users` EXCEPT `privacy_admins`
@@ -64,7 +64,7 @@ REORG TABLE silver.customers APPLY (PURGE);             -- rewrite files with de
 VACUUM silver.customers;                                -- physically remove files older than retention
 ```
 
-- Retention: `delta.deletedFileRetentionDuration` (default 7 days) is how long removed files stay for time travel. `delta.logRetentionDuration` governs log history.
+- Retention: `delta.deletedFileRetentionDuration` (default 7 days) is how long removed files stay for time travel. Databricks recommends ≥ 7 days; VACUUM with a shorter retention requires disabling `spark.databricks.delta.retentionDurationCheck.enabled`. `delta.logRetentionDuration` governs log history.
 - Propagate deletes to **every derived table**: use CDF or a deletion-request table plus `MERGE … WHEN MATCHED THEN DELETE`, then VACUUM each one.
 - Streams reading tables that receive deletes: `skipChangeCommits` (then handle deletes downstream explicitly).
 - **Crypto-shredding**: with tokenization, delete the customer's vault mapping (and VACUUM it). Downstream tokens can no longer be re-identified.

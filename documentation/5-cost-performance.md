@@ -3,9 +3,9 @@
 ## 5.1 Managed tables + Predictive Optimization + Liquid Clustering
 
 - **UC managed tables**: Databricks manages files and lifecycle → enables Predictive Optimization, automatic cleanup after `DROP` (after retention), and future optimizations.
-- **Predictive Optimization** (managed tables only): automatically runs `OPTIMIZE`, `VACUUM`, `ANALYZE` (stats) when worthwhile.
-  `ALTER CATALOG|SCHEMA x ENABLE|DISABLE|INHERIT PREDICTIVE OPTIMIZATION`; history in `system.storage.predictive_optimization_operations_history`.
-- **Liquid Clustering**: `CLUSTER BY (cols)`; change keys with `ALTER TABLE … CLUSTER BY` without rewriting; `OPTIMIZE` clusters incrementally (`OPTIMIZE … FULL` reclusters everything).
+- **Predictive Optimization** (UC managed Delta and Iceberg tables; on by default): automatically runs `OPTIMIZE`, `VACUUM`, `ANALYZE` (stats) when worthwhile.
+  `ALTER CATALOG|SCHEMA|TABLE x ENABLE|DISABLE|INHERIT PREDICTIVE OPTIMIZATION`; history in `system.storage.predictive_optimization_operations_history`.
+- **Liquid Clustering**: `CLUSTER BY (cols)`; change keys with `ALTER TABLE … CLUSTER BY` without rewriting; `OPTIMIZE` clusters new data incrementally. Run `OPTIMIZE … FULL` after first enabling clustering or changing keys to recluster existing data.
 
 ## 5.2 Choosing the technique
 
@@ -14,7 +14,7 @@
 | Frequent small UPDATE/DELETE/MERGE across big files | **Deletion vectors** (`delta.enableDeletionVectors = true`) — mark rows instead of rewriting files |
 | Known filter/join columns | **Liquid Clustering** on those columns (max 4 keys) |
 | Unknown / evolving patterns, managed table | **`CLUSTER BY AUTO`** (keys chosen by Predictive Optimization) |
-| Very large table with natural coarse grain + lifecycle by date | Partition by date (≥ ~1 TB table, ≥ ~1 GB per partition) — otherwise cluster |
+| Very large table (~100 TB+) with a natural coarse grain | Partitioning by date *may* help (≥ ~1 GB per partition); try Liquid Clustering first |
 
 - Deleted rows with DVs stay in files until rewritten (`OPTIMIZE`, `REORG TABLE … APPLY (PURGE)`), then `VACUUM` removes old files.
 - Liquid Clustering is **incompatible** with partitioning and Z-ORDER on the same table.
@@ -55,7 +55,8 @@ Serverless and SQL warehouses have **no Spark UI** → use query history + query
 ## 5.6 Liquid Clustering vs partitioning / Z-ORDER
 
 - New tables: **Liquid Clustering** (or `CLUSTER BY AUTO`).
-- Partition only very large tables on low-cardinality columns; never by high-cardinality IDs.
+- Size guidance: < 1 TB → don't partition; 1–100 TB → Liquid Clustering; ≥ 100 TB → partitioning may help (low-cardinality column, ≥ 1 GB per partition). Never partition by high-cardinality IDs.
+- DBR 18.1+: convert a partitioned table with `ALTER TABLE … REPLACE PARTITIONED BY WITH CLUSTER BY (…)`.
 - Over-partitioned small tables (e.g. 50 GB split by country × day) → tiny files, slow → remove partitioning, cluster instead.
 - Z-ORDER is a legacy `OPTIMIZE … ZORDER BY` option: not incremental; changing keys means rewriting.
 - Cost levers beyond layout: job compute vs all-purpose, serverless (no idle), autoscaling, spot instances, pools, right-sized SQL warehouses with auto-stop, Photon.
