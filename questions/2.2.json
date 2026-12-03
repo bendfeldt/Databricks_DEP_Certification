@@ -3,22 +3,22 @@
     "pregunta": "A pipeline reads a Bronze table of CDC events and must maintain a Silver table that mirrors the source system (inserts, updates, deletes). What is the recommended declarative implementation?",
     "opciones": [
       {
-        "texto_opcion": "A streaming table with `outputMode('append')`",
+        "texto_opcion": "A streaming table that reads Bronze with `readStream` and writes every change event in `append` output mode",
         "es_correcta": false,
-        "explicacion": "Appends every change event and never applies updates or deletes."
+        "explicacion": "Appending stores every change event as a new row and never applies updates or deletes."
       },
       {
-        "texto_opcion": "A job that truncates and reloads Silver every hour",
+        "texto_opcion": "A scheduled job that rebuilds Silver hourly with `CREATE OR REPLACE TABLE ... AS SELECT` over Bronze",
         "es_correcta": false,
-        "explicacion": "Full reloads are expensive and not incremental."
+        "explicacion": "Full reloads are expensive, not incremental, and still need custom logic to apply deletes."
       },
       {
-        "texto_opcion": "A materialized view selecting the max timestamp per key",
+        "texto_opcion": "A materialized view that keeps the row with `max(change_ts)` per key, using `GROUP BY` over the full change history",
         "es_correcta": false,
-        "explicacion": "Ignores deletes and recomputes over the entire history."
+        "explicacion": "Ignores deletes and recomputes over the entire change history."
       },
       {
-        "texto_opcion": "A target streaming table populated by an AUTO CDC flow keyed on the primary key and sequenced by the change timestamp/LSN, with `APPLY AS DELETE WHEN`",
+        "texto_opcion": "A streaming table fed by AUTO CDC: KEYS on the primary key, SEQUENCE BY the change timestamp, APPLY AS DELETE WHEN",
         "es_correcta": true,
         "explicacion": "AUTO CDC applies inserts, updates and deletes in order and handles out-of-order events."
       }
@@ -30,27 +30,27 @@
     ]
   },
   {
-    "pregunta": "A downstream Silver table must be updated incrementally from a Bronze Delta table that receives MERGE updates and deletes. How can the downstream stream read only row-level changes?",
+    "pregunta": "A Bronze Delta table receives hourly MERGE upserts and GDPR deletes. A hand-written stream must apply only the changed rows to Silver, including deletes, without rescanning the whole table. Which source configuration is correct?",
     "opciones": [
       {
-        "texto_opcion": "Use `VACUUM` output to find changed files",
+        "texto_opcion": "Stream Bronze with `option('skipChangeCommits', 'true')` so MERGE and DELETE commits no longer stop the query",
         "es_correcta": false,
-        "explicacion": "VACUUM removes old files; it does not report changes."
+        "explicacion": "`skipChangeCommits` ignores updates and deletes entirely, so they would never reach Silver."
       },
       {
-        "texto_opcion": "Enable Change Data Feed on Bronze and read with `spark.readStream.option('readChangeFeed', 'true').table('bronze')`",
+        "texto_opcion": "Each hour, `EXCEPT` the current Bronze against `VERSION AS OF` the previous run to find changed rows",
+        "es_correcta": false,
+        "explicacion": "Diffing full table versions rescans the whole table each hour and misses intermediate changes."
+      },
+      {
+        "texto_opcion": "Stream Bronze with `option('ignoreDeletes', 'true')` so deleted rows are passed downstream as tombstone records",
+        "es_correcta": false,
+        "explicacion": "`ignoreDeletes` only lets the stream continue past partition-level deletes; it emits no tombstones and still fails on updates."
+      },
+      {
+        "texto_opcion": "Enable change data feed on Bronze and stream it with `readChangeFeed = true`, handling rows by `_change_type`",
         "es_correcta": true,
-        "explicacion": "CDF exposes inserts, update pre/post images and deletes with `_change_type`, `_commit_version` and `_commit_timestamp`."
-      },
-      {
-        "texto_opcion": "Read Bronze with `readStream` normally; updates are emitted automatically",
-        "es_correcta": false,
-        "explicacion": "A plain Delta stream source fails (or must skip) on non-append commits."
-      },
-      {
-        "texto_opcion": "Use time travel to diff the whole table each run",
-        "es_correcta": false,
-        "explicacion": "Possible but expensive compared with CDF."
+        "explicacion": "The change feed exposes row-level inserts, update pre/post images and deletes for incremental processing."
       }
     ],
     "tags": [
@@ -63,9 +63,9 @@
     "pregunta": "A streaming query reads a Delta table that occasionally receives GDPR deletes. The stream fails with an error about a non-append change. The downstream table handles deletes separately. What option lets the stream continue?",
     "opciones": [
       {
-        "texto_opcion": "`ignoreDeletes = true` on the sink",
+        "texto_opcion": "`.option('ignoreDeletes', 'true')` on the `writeStream` sink",
         "es_correcta": false,
-        "explicacion": "Options are on the source, and `ignoreDeletes` only covers partition-level deletes."
+        "explicacion": "Options of this kind are set on the source, and `ignoreDeletes` only covers deletes at partition boundaries, not row-level GDPR deletes."
       },
       {
         "texto_opcion": "`.option('skipChangeCommits', 'true')` on the Delta stream source",
@@ -73,14 +73,14 @@
         "explicacion": "It ignores commits that update or delete existing rows, so the stream continues; deletes must be propagated another way."
       },
       {
-        "texto_opcion": "Restart the stream with a new checkpoint each time",
+        "texto_opcion": "Restart the stream with a new checkpoint location after each delete",
         "es_correcta": false,
-        "explicacion": "This reprocesses data and creates duplicates."
+        "explicacion": "A new checkpoint reprocesses the source from scratch and creates duplicates."
       },
       {
-        "texto_opcion": "`mergeSchema = true`",
+        "texto_opcion": "`.option('mergeSchema', 'true')` on the Delta stream source",
         "es_correcta": false,
-        "explicacion": "Unrelated to delete commits."
+        "explicacion": "`mergeSchema` relates to schema evolution on writes and has nothing to do with delete commits."
       }
     ],
     "tags": [
@@ -148,6 +148,37 @@
       "2.2",
       "CDC",
       "Sequencing"
+    ]
+  },
+  {
+    "pregunta": "A Lakeflow pipeline (default publishing mode, Unity Catalog) uses an AUTO CDC flow to maintain\n`silver.customers` as SCD Type 1. A partner team must read this table from Trino using the Iceberg REST\ncatalog (Iceberg v3 client) without the data being copied, and it must see each update right after a\npipeline refresh.\n\nWhat should the data engineer do?",
+    "opciones": [
+      {
+        "texto_opcion": "Add pipelines.externalMetadata.enabled plus the UniForm Iceberg v3 properties to the target, and grant EXTERNAL USE SCHEMA and SELECT",
+        "es_correcta": true,
+        "explicacion": "External data access for pipeline datasets needs external metadata and, for Iceberg readers, column mapping, row tracking, IcebergCompatV3 and universalFormat=iceberg; readers need EXTERNAL USE SCHEMA plus SELECT."
+      },
+      {
+        "texto_opcion": "Create a foreign Iceberg catalog over the partner's Iceberg catalog with Lakehouse Federation and point the AUTO CDC target at it",
+        "es_correcta": false,
+        "explicacion": "Foreign Iceberg tables are read-only in Databricks, so a pipeline cannot write CDC changes into them."
+      },
+      {
+        "texto_opcion": "Change the target to CREATE OR REFRESH MATERIALIZED VIEW ... USING ICEBERG and keep the AUTO CDC flow writing into it",
+        "es_correcta": false,
+        "explicacion": "USING ICEBERG is offered for materialized views, but an AUTO CDC flow must write into a streaming table, not a materialized view."
+      },
+      {
+        "texto_opcion": "Nothing beyond grants: Unity Catalog publishes Iceberg metadata for every streaming table, so grant SELECT and USE SCHEMA to the partner",
+        "es_correcta": false,
+        "explicacion": "External metadata must be enabled explicitly, and external readers need EXTERNAL USE SCHEMA, not only USE SCHEMA and SELECT."
+      }
+    ],
+    "tags": [
+      "2.2",
+      "AUTO CDC",
+      "Iceberg",
+      "External access"
     ]
   }
 ]

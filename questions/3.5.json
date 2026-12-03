@@ -1,26 +1,26 @@
 [
   {
-    "pregunta": "A MERGE fails with `Cannot perform Merge as multiple source rows matched and attempted to modify the same target row`. What is the fix?",
+    "pregunta": "A daily MERGE upserts `staging.orders` into `silver.orders` on `order_id`. Staging can contain several versions of the same order with different `updated_at` values, and the MERGE fails because multiple source rows matched the same target row. Which fix is correct?",
     "opciones": [
       {
-        "texto_opcion": "Add `WHEN NOT MATCHED BY SOURCE THEN DELETE`",
+        "texto_opcion": "Add `AND s.updated_at > t.updated_at` to the `WHEN MATCHED` clause so only newer versions update the row",
         "es_correcta": false,
-        "explicacion": "Unrelated to duplicate source keys."
+        "explicacion": "If two staged versions are both newer than the target, both still match one target row and the MERGE fails."
       },
       {
-        "texto_opcion": "Disable deletion vectors",
+        "texto_opcion": "Use `SELECT DISTINCT *` on staging as the MERGE source so duplicate rows are removed before matching",
         "es_correcta": false,
-        "explicacion": "Unrelated to the error."
+        "explicacion": "Versions with different `updated_at` or other values are not exact duplicates, so several rows per key remain."
       },
       {
-        "texto_opcion": "Deduplicate the source on the merge key first (e.g. keep the latest row per key with `row_number()`) before merging",
+        "texto_opcion": "Before merging, keep only the latest row per `order_id` using `row_number()` over `updated_at` descending",
         "es_correcta": true,
-        "explicacion": "Each target row may be modified by at most one source row."
+        "explicacion": "MERGE needs at most one source row per target row; keeping the newest version also applies the right values."
       },
       {
-        "texto_opcion": "Run MERGE twice",
+        "texto_opcion": "Enable deletion vectors on `silver.orders` so conflicting source rows are resolved by the most recent write",
         "es_correcta": false,
-        "explicacion": "It will fail again."
+        "explicacion": "Deletion vectors change how rows are removed or updated; they do not resolve multiple source matches."
       }
     ],
     "tags": [
@@ -33,9 +33,9 @@
     "pregunta": "Events may be re-delivered. The target should only receive events whose `event_id` doesn't already exist, without updating existing rows. Which MERGE is the most efficient?",
     "opciones": [
       {
-        "texto_opcion": "```sql\nINSERT INTO events SELECT * FROM new_events\n```",
+        "texto_opcion": "```sql\nINSERT INTO events\nSELECT DISTINCT * FROM new_events\nWHERE event_date >= current_date() - INTERVAL 7 DAYS\n```",
         "es_correcta": false,
-        "explicacion": "Inserts duplicates."
+        "explicacion": "`DISTINCT` only deduplicates within the new batch; re-delivered events already in the target are inserted again."
       },
       {
         "texto_opcion": "```sql\nMERGE INTO events t USING new_events s\nON t.event_id = s.event_id AND t.event_date >= current_date() - INTERVAL 7 DAYS\nWHEN NOT MATCHED THEN INSERT *\n```",
@@ -43,9 +43,9 @@
         "explicacion": "An insert-only MERGE deduplicates against the target; adding a predicate limiting the target search window enables file pruning."
       },
       {
-        "texto_opcion": "```sql\nMERGE INTO events t USING new_events s ON t.event_id = s.event_id\nWHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *\n```",
+        "texto_opcion": "```sql\nMERGE INTO events t USING new_events s\nON t.event_id = s.event_id AND t.event_date >= current_date() - INTERVAL 7 DAYS\nWHEN MATCHED THEN UPDATE SET *\nWHEN NOT MATCHED THEN INSERT *\n```",
         "es_correcta": false,
-        "explicacion": "Rewrites matched rows unnecessarily."
+        "explicacion": "Rewrites matched rows, which the requirement forbids and which costs extra file rewrites."
       },
       {
         "texto_opcion": "```sql\nINSERT OVERWRITE events SELECT DISTINCT * FROM (SELECT * FROM events UNION ALL SELECT * FROM new_events)\n```",
@@ -60,27 +60,27 @@
     ]
   },
   {
-    "pregunta": "The source of a MERGE gains a new column `channel`. The target should add it automatically. What enables this?",
+    "pregunta": "A scheduled SQL MERGE on a SQL warehouse upserts `updates` into `silver.orders` with `WHEN MATCHED THEN UPDATE SET *` and `WHEN NOT MATCHED THEN INSERT *`. The `updates` source now includes a new column `channel`, which must be added to the target automatically in future runs. What enables this?",
     "opciones": [
       {
-        "texto_opcion": "`MERGE WITH SCHEMA EVOLUTION INTO ...` (or `spark.databricks.delta.schema.autoMerge.enabled = true`) together with `UPDATE SET *` / `INSERT *`",
+        "texto_opcion": "Replace `UPDATE SET *` with an explicit list that includes `t.channel = s.channel` for the new column",
+        "es_correcta": false,
+        "explicacion": "The target has no `channel` column, so referencing it fails unless schema evolution adds it."
+      },
+      {
+        "texto_opcion": "Use `MERGE WITH SCHEMA EVOLUTION INTO silver.orders ...` and keep the `UPDATE SET *` and `INSERT *` clauses",
         "es_correcta": true,
-        "explicacion": "Schema evolution in MERGE adds new source columns to the target."
+        "explicacion": "`WITH SCHEMA EVOLUTION` (Databricks Runtime 15.4 LTS and above) evolves the target schema to match the source for that MERGE, adding `channel`."
       },
       {
-        "texto_opcion": "It happens automatically",
+        "texto_opcion": "Pass `option('mergeSchema', 'true')` on the write that runs the MERGE so the target schema can evolve",
         "es_correcta": false,
-        "explicacion": "Without schema evolution enabled, extra source columns are ignored or cause errors."
+        "explicacion": "`mergeSchema` is a DataFrame append or overwrite option and does not apply to MERGE statements."
       },
       {
-        "texto_opcion": "`ALTER TABLE ... SET TBLPROPERTIES ('delta.appendOnly' = 'true')`",
+        "texto_opcion": "Enable column mapping with `delta.columnMapping.mode = 'name'` so new source columns are mapped onto the target",
         "es_correcta": false,
-        "explicacion": "Blocks updates and deletes; unrelated."
-      },
-      {
-        "texto_opcion": "`mergeSchema` option on `spark.read`",
-        "es_correcta": false,
-        "explicacion": "Applies to reading Parquet, not MERGE."
+        "explicacion": "Column mapping supports renaming and dropping columns; it does not add new source columns to the target."
       }
     ],
     "tags": [
@@ -93,24 +93,24 @@
     "pregunta": "A `foreachBatch` MERGE sometimes re-runs a micro-batch after a failure. How do you make the writes idempotent when you also append to a second table in the same function?",
     "opciones": [
       {
-        "texto_opcion": "Use Delta's idempotent writes with `txnAppId` (a stable query ID) and `txnVersion` (the `batch_id`) options on the append",
+        "texto_opcion": "Delta's `txnAppId` (stable query ID) and `txnVersion` (`batch_id`) options on the append",
         "es_correcta": true,
         "explicacion": "Delta skips a write whose app ID/version pair was already committed, so replays don't duplicate data. MERGE on a key is naturally idempotent."
       },
       {
-        "texto_opcion": "Set `spark.sql.shuffle.partitions = 1`",
+        "texto_opcion": "Set `spark.sql.shuffle.partitions = 1` so each micro-batch commits a single file",
         "es_correcta": false,
-        "explicacion": "No effect on idempotency."
+        "explicacion": "No effect on idempotency; a replayed batch is still appended again."
       },
       {
-        "texto_opcion": "Add a random UUID column",
+        "texto_opcion": "Add a `uuid()` column to each appended row so replays can be told apart",
         "es_correcta": false,
         "explicacion": "Makes duplicates unique, not prevents them."
       },
       {
-        "texto_opcion": "Use `mode('overwrite')` for the second table",
+        "texto_opcion": "Use `mode('overwrite')` for the second table so a replay replaces the previous output",
         "es_correcta": false,
-        "explicacion": "Destroys earlier data."
+        "explicacion": "Overwrite replaces the whole table on every batch, destroying earlier batches' data."
       }
     ],
     "tags": [

@@ -3,22 +3,22 @@
     "pregunta": "Analysts need to query a PostgreSQL operational database from Databricks without copying data, governed by Unity Catalog. What are the steps?",
     "opciones": [
       {
-        "texto_opcion": "Mount the database with `dbutils.fs.mount`",
+        "texto_opcion": "Mount the database with `dbutils.fs.mount('jdbc:postgresql://host:5432/app', '/mnt/pg')` and register its tables",
         "es_correcta": false,
-        "explicacion": "Mounts are for object storage, not databases."
+        "explicacion": "Mounts are for object storage, not databases, and are not governed by Unity Catalog."
       },
       {
-        "texto_opcion": "Create an external location pointing to the database host",
+        "texto_opcion": "Create a storage credential and an external location pointing to the database host, then external tables on it",
         "es_correcta": false,
-        "explicacion": "External locations are for cloud storage paths."
+        "explicacion": "External locations govern cloud storage paths, not database connections."
       },
       {
-        "texto_opcion": "Use Lakeflow Connect to replicate all tables, then grant SELECT",
+        "texto_opcion": "Use a Lakeflow Connect PostgreSQL ingestion pipeline to replicate all tables into a UC schema, then grant `SELECT`",
         "es_correcta": false,
         "explicacion": "That copies data, which the requirement excludes."
       },
       {
-        "texto_opcion": "Create a connection (`CREATE CONNECTION pg TYPE postgresql OPTIONS (host ..., port ..., user ..., password secret('scope','key'))`), then a foreign catalog (`CREATE FOREIGN CATALOG pg_cat USING CONNECTION pg OPTIONS (database 'app')`), then grant `USE CATALOG`, `USE SCHEMA` and `SELECT`",
+        "texto_opcion": "Create a connection (`CREATE CONNECTION ... TYPE postgresql`), then a foreign catalog over it, and grant `USE CATALOG`, `USE SCHEMA` and `SELECT`",
         "es_correcta": true,
         "explicacion": "Federation mirrors the external database as a foreign catalog in UC; queries run against the source with pushdown."
       }
@@ -29,27 +29,27 @@
     ]
   },
   {
-    "pregunta": "Why are database credentials stored in a Unity Catalog connection rather than in each user's notebook?",
+    "pregunta": "Analysts on SQL warehouses and notebooks must query a PostgreSQL database without copying data. Security requires that analysts never see the database password, that access can be granted or revoked per team, and that queries are audited. Which design meets this?",
     "opciones": [
       {
-        "texto_opcion": "Because Federation requires anonymous access",
-        "es_correcta": false,
-        "explicacion": "Federation uses the connection's credentials."
-      },
-      {
-        "texto_opcion": "So queries run faster",
-        "es_correcta": false,
-        "explicacion": "Credential storage has no effect on speed."
-      },
-      {
-        "texto_opcion": "The connection holds the credential centrally; users never see it and are authorized via UC privileges on the connection and foreign catalog, with access audited",
+        "texto_opcion": "Keep the credentials in a UC connection, build a foreign catalog on it, and grant catalog, schema and SELECT rights per team",
         "es_correcta": true,
-        "explicacion": "Connection-level credentials separate who can query (UC grants) from how Databricks authenticates to the source."
+        "explicacion": "The connection holds the credential centrally; teams are authorized through Unity Catalog privileges on the foreign catalog, which are audited."
       },
       {
-        "texto_opcion": "Because users cannot read secrets",
+        "texto_opcion": "Store the password in a secret scope with `READ` for each team, and have notebooks connect via JDBC using `dbutils.secrets.get`",
         "es_correcta": false,
-        "explicacion": "Users can read secrets they have access to; the point is centralization."
+        "explicacion": "Users with READ on a secret can use it in their own code; there is no table-level governance, and SQL warehouse users cannot use it."
+      },
+      {
+        "texto_opcion": "Put the JDBC URL and password in the Spark config of a shared cluster, and restrict which teams can attach to it",
+        "es_correcta": false,
+        "explicacion": "Spark config values can be read by people who can view the cluster, and cluster ACLs give no table-level privileges."
+      },
+      {
+        "texto_opcion": "Create a storage credential holding the database password and an external location pointing at the PostgreSQL host and port",
+        "es_correcta": false,
+        "explicacion": "Storage credentials and external locations govern cloud object storage paths, not database connections."
       }
     ],
     "tags": [
@@ -62,24 +62,24 @@
     "pregunta": "Which privilege allows a user to create a foreign catalog using an existing connection?",
     "opciones": [
       {
-        "texto_opcion": "`MODIFY` on the metastore",
+        "texto_opcion": "`CREATE CONNECTION` on the metastore plus `USE CONNECTION` on the connection",
         "es_correcta": false,
-        "explicacion": "Not a valid combination for this task."
+        "explicacion": "`CREATE CONNECTION` only lets you create connections; creating a foreign catalog needs `CREATE FOREIGN CATALOG` on the connection (or ownership) and `CREATE CATALOG`."
       },
       {
-        "texto_opcion": "`SELECT` on the connection",
+        "texto_opcion": "`SELECT` on the connection plus `USE CATALOG` on the target catalog",
         "es_correcta": false,
-        "explicacion": "SELECT applies to data objects."
+        "explicacion": "`SELECT` applies to data objects, not connections."
       },
       {
-        "texto_opcion": "`CREATE FOREIGN CATALOG` on the connection (plus `CREATE CATALOG` on the metastore)",
+        "texto_opcion": "`CREATE FOREIGN CATALOG` on the connection plus `CREATE CATALOG` on the metastore",
         "es_correcta": true,
         "explicacion": "Creating a foreign catalog requires both privileges; creating the connection itself needs `CREATE CONNECTION` on the metastore."
       },
       {
-        "texto_opcion": "`READ FILES` on the connection",
+        "texto_opcion": "`READ FILES` on the connection and `CREATE CATALOG` on the metastore",
         "es_correcta": false,
-        "explicacion": "That privilege applies to external locations/volumes."
+        "explicacion": "`READ FILES` applies to external locations and volumes, not connections."
       }
     ],
     "tags": [
@@ -97,17 +97,17 @@
         "explicacion": "A good fit for federation."
       },
       {
-        "texto_opcion": "Governed access to a few source tables for a small team",
+        "texto_opcion": "Governed, read-only access to a handful of source tables for a small analyst team using Unity Catalog permissions",
         "es_correcta": false,
         "explicacion": "Federation provides governed access without copying data."
       },
       {
-        "texto_opcion": "A proof of concept exploring a new source",
+        "texto_opcion": "A short proof of concept exploring a new source before deciding whether to build an ingestion pipeline",
         "es_correcta": false,
         "explicacion": "Federation is ideal for exploration without building pipelines."
       },
       {
-        "texto_opcion": "Heavy, repeated analytical queries over a large operational table, where load on the source must be minimized",
+        "texto_opcion": "Heavy, repeated analytics over a large operational table where load on the source must be minimized",
         "es_correcta": true,
         "explicacion": "Each federated query hits the source system; for heavy recurring analytics it is better to ingest incrementally into the lakehouse."
       }

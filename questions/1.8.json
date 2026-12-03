@@ -33,22 +33,22 @@
     "pregunta": "Which requirement most strongly favours writing plain Spark Structured Streaming code instead of a declarative pipeline?",
     "opciones": [
       {
-        "texto_opcion": "Incremental ingestion of files with Auto Loader",
+        "texto_opcion": "Incremental file ingestion with Auto Loader and schema evolution into Delta tables",
         "es_correcta": false,
         "explicacion": "Works in both."
       },
       {
-        "texto_opcion": "Data quality rules that drop invalid rows",
+        "texto_opcion": "Data quality rules that drop or quarantine rows failing validation checks",
         "es_correcta": false,
-        "explicacion": "Expectations are built into declarative pipelines."
+        "explicacion": "Expectations (warn, drop, fail) are built into declarative pipelines."
       },
       {
-        "texto_opcion": "Automatic dependency resolution between tables",
+        "texto_opcion": "Automatic dependency ordering and orchestration between many downstream tables in one pipeline",
         "es_correcta": false,
         "explicacion": "That is a strength of declarative pipelines."
       },
       {
-        "texto_opcion": "Highly customized, low-level control, such as arbitrary stateful processing with `transformWithState`, custom `foreachBatch` side effects to several external systems, or fine-grained trigger/checkpoint control",
+        "texto_opcion": "Low-level control such as `transformWithState` or `foreachBatch` writes to several systems",
         "es_correcta": true,
         "explicacion": "When you need full control over state, sinks and execution, Structured Streaming offers more flexibility at the cost of more code to operate."
       }
@@ -68,17 +68,17 @@
         "explicacion": "Declarative pipelines manage checkpoints for streaming tables and flows automatically."
       },
       {
-        "texto_opcion": "Choosing the business logic for transformations",
+        "texto_opcion": "Choosing and writing the transformation logic for each table",
         "es_correcta": false,
         "explicacion": "Logic is always yours."
       },
       {
-        "texto_opcion": "Granting permissions on output tables",
+        "texto_opcion": "Granting `SELECT` on output tables to downstream groups in Unity Catalog",
         "es_correcta": false,
         "explicacion": "Governance is still managed in Unity Catalog."
       },
       {
-        "texto_opcion": "Deciding the source data location",
+        "texto_opcion": "Deciding which source paths or Kafka topics each flow reads from",
         "es_correcta": false,
         "explicacion": "You still specify sources."
       }
@@ -90,33 +90,65 @@
     ]
   },
   {
-    "pregunta": "A hand-written Structured Streaming job writes to Delta. Which combination provides end-to-end exactly-once processing?",
+    "pregunta": "A hand-written Structured Streaming job reads Kafka with `startingOffsets = 'earliest'` and writes to a Delta table. Its code sets `checkpointLocation = f\"/Volumes/ops/chk/orders_{uuid4()}\"`. After every driver restart, the target contains duplicate records. What is the root cause and fix?",
     "opciones": [
       {
-        "texto_opcion": "Writing with `mode('append')` to Parquet without a checkpoint",
+        "texto_opcion": "Kafka sources are only at-least-once; add `dropDuplicates` on the Kafka `offset` column to obtain exactly-once delivery into Delta",
         "es_correcta": false,
-        "explicacion": "Without a checkpoint, progress is lost and data may be duplicated or skipped."
+        "explicacion": "Kafka is a replayable source; with a stable checkpoint and a Delta sink the query is exactly-once without extra deduplication."
       },
       {
-        "texto_opcion": "Setting `spark.sql.shuffle.partitions` to 1 so that every write is ordered",
+        "texto_opcion": "`failOnDataLoss` defaults to `true`, which replays the last batch after a restart; set it to `false` to stop the duplicates",
         "es_correcta": false,
-        "explicacion": "Partition count affects parallelism, not delivery guarantees; it would only slow the job down."
+        "explicacion": "`failOnDataLoss` controls behavior when offsets are no longer available; it does not replay committed batches."
       },
       {
-        "texto_opcion": "`trigger(availableNow=True)` alone",
-        "es_correcta": false,
-        "explicacion": "The trigger controls scheduling, not delivery guarantees."
-      },
-      {
-        "texto_opcion": "A replayable source (files, Kafka offsets), a stable `checkpointLocation`, and a transactional/idempotent sink like Delta Lake",
+        "texto_opcion": "The checkpoint path changes on each start, so committed offsets are lost and Kafka is re-read; use one fixed checkpoint path",
         "es_correcta": true,
-        "explicacion": "Checkpoints record progress, sources can be replayed after failure, and Delta commits are atomic, together giving exactly-once results."
+        "explicacion": "Exactly-once needs a replayable source, a stable checkpoint and an idempotent sink like Delta; a new checkpoint restarts from `earliest`."
+      },
+      {
+        "texto_opcion": "Delta sinks are only exactly-once with `trigger(availableNow=True)`; replace the processing-time trigger with availableNow",
+        "es_correcta": false,
+        "explicacion": "The trigger type does not change Delta's exactly-once guarantee; the unstable checkpoint is the problem."
       }
     ],
     "tags": [
       "1.8",
       "Structured Streaming",
       "Exactly-once"
+    ]
+  },
+  {
+    "pregunta": "A team is moving a hand-written Structured Streaming job into a Lakeflow pipeline. The job reads clickstream events from Delta, cleans them, and publishes them to an external Kafka topic for a fraud service. Records that break a validity rule must be dropped before they reach Kafka, and drop counts must show up in pipeline data quality metrics.\n\nWhich pipeline design is valid?",
+    "opciones": [
+      {
+        "texto_opcion": "`CREATE SINK fraud_kafka USING kafka ...` in a SQL source file, then `CREATE FLOW ... AS INSERT INTO fraud_kafka SELECT ... WHERE valid`",
+        "es_correcta": false,
+        "explicacion": "Sinks are only available in Python. SQL is not supported for sinks."
+      },
+      {
+        "texto_opcion": "A `@dp.table` with `@dp.expect_or_drop` that cleans the data, then an `@dp.append_flow` that streams it into a Kafka sink created with `dp.create_sink`",
+        "es_correcta": true,
+        "explicacion": "Apply expectations to a pipeline dataset upstream, so drop metrics are recorded, then use an append flow to write the clean stream to the Kafka sink."
+      },
+      {
+        "texto_opcion": "`dp.create_sink('fraud_kafka', 'kafka', {...})` and an `@dp.append_flow(target='fraud_kafka')` decorated with `@dp.expect_or_drop('valid', ...)`",
+        "es_correcta": false,
+        "explicacion": "Pipeline expectations are not supported on sinks, so the flow that writes to the Kafka sink cannot enforce the rule."
+      },
+      {
+        "texto_opcion": "Keep Structured Streaming, because Lakeflow pipelines can only write to Unity Catalog streaming tables and materialized views, not to external message buses",
+        "es_correcta": false,
+        "explicacion": "Pipelines support Kafka, Event Hubs, Delta, custom Python and ForEachBatch sinks through append flows."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Spark Declarative Pipelines",
+      "Sinks",
+      "Kafka",
+      "Expectations"
     ]
   }
 ]

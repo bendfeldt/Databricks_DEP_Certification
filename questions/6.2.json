@@ -3,22 +3,22 @@
     "pregunta": "Hundreds of tables across a catalog contain columns tagged `pii = email`. New tables are created weekly. How do you mask all such columns for everyone except `privacy_admins` with minimal ongoing effort?",
     "opciones": [
       {
-        "texto_opcion": "Create a view per table that hides the email",
+        "texto_opcion": "A dynamic view per table that hides the email unless `is_account_group_member('privacy_admins')`",
         "es_correcta": false,
         "explicacion": "Views must be maintained per table and users can still query base tables if granted."
       },
       {
-        "texto_opcion": "Run `ALTER TABLE ... ALTER COLUMN ... SET MASK` on each column, and repeat for new tables",
+        "texto_opcion": "`ALTER TABLE ... ALTER COLUMN email SET MASK` on each tagged column, repeated for every new table",
         "es_correcta": false,
         "explicacion": "Per-table masks don't scale and miss new tables."
       },
       {
-        "texto_opcion": "Create an ABAC column-mask policy at the catalog (or schema) level that matches columns with the governed tag `pii = email` and applies a masking UDF to all principals except `privacy_admins`",
+        "texto_opcion": "A catalog-level ABAC column-mask policy on governed tag `pii = email`, masking for all except `privacy_admins`",
         "es_correcta": true,
         "explicacion": "ABAC policies apply automatically wherever a matching governed tag appears, including future tables."
       },
       {
-        "texto_opcion": "Encrypt the email column client-side",
+        "texto_opcion": "Client-side encryption of every email column before ingestion, with the keys kept in a Databricks secret scope",
         "es_correcta": false,
         "explicacion": "Breaks analytics and needs key management; not the UC-native answer."
       }
@@ -30,27 +30,27 @@
     ]
   },
   {
-    "pregunta": "What distinguishes a governed tag from an ordinary tag?",
+    "pregunta": "An ABAC column-mask policy matches columns tagged `sensitivity = 'high'`. An audit finds columns tagged `sensitivity = 'Hihg'` and `sensitivity = 'hi'` by various engineers, so they are not masked.\n\nWhat prevents this going forward?",
     "opciones": [
       {
-        "texto_opcion": "Governed tags can only be applied to catalogs",
+        "texto_opcion": "Rewrite the policy condition to match any `sensitivity` value starting with `h`, ignoring case",
         "es_correcta": false,
-        "explicacion": "They can be applied to many securables, including columns."
+        "explicacion": "This papers over bad data and can mask unintended columns; it doesn't stop inconsistent values being assigned."
       },
       {
-        "texto_opcion": "Governed tags are defined at the account level with controlled allowed values and assignment permissions, making them trustworthy inputs for ABAC policies",
+        "texto_opcion": "Schedule a nightly job that queries `information_schema.column_tags` and rewrites misspelled values to `high`",
+        "es_correcta": false,
+        "explicacion": "This is reactive; columns stay unmasked until the job runs, and new variants keep appearing."
+      },
+      {
+        "texto_opcion": "Define `sensitivity` as a governed tag at account level with allowed values and restricted ASSIGN permission",
         "es_correcta": true,
-        "explicacion": "Ordinary tags are free-form; governed tags enforce consistency and who can apply them."
+        "explicacion": "Correct. Its tag policy allows only the predefined values, and only users granted ASSIGN can apply them, making tags reliable ABAC inputs."
       },
       {
-        "texto_opcion": "Governed tags replace grants",
+        "texto_opcion": "Revoke APPLY TAG from engineers and grant it on each catalog only to the data stewards' group",
         "es_correcta": false,
-        "explicacion": "Policies complement grants; principals still need privileges to access tables."
-      },
-      {
-        "texto_opcion": "Governed tags are encrypted",
-        "es_correcta": false,
-        "explicacion": "Not about encryption."
+        "explicacion": "This limits who can tag objects but does not constrain the values, so stewards could still mistype `sensitivity`."
       }
     ],
     "tags": [
@@ -63,22 +63,22 @@
     "pregunta": "Regional managers should see only rows where `region` equals their own region, on every table tagged `geo_restricted`. Which mechanism fits?",
     "opciones": [
       {
-        "texto_opcion": "Separate tables per region",
+        "texto_opcion": "Separate per-region copies of every tagged table, granting SELECT on each copy only to that region's account group",
         "es_correcta": false,
-        "explicacion": "Duplicates data."
+        "explicacion": "Duplicates data and multiplies maintenance."
       },
       {
-        "texto_opcion": "A dynamic view per table",
+        "texto_opcion": "A dynamic view per table using `is_account_group_member()` in its WHERE clause",
         "es_correcta": false,
         "explicacion": "Doesn't scale and requires per-table maintenance."
       },
       {
-        "texto_opcion": "A column mask on `region`",
+        "texto_opcion": "A column mask on `region` that returns NULL when the user isn't in that region's group",
         "es_correcta": false,
         "explicacion": "Masks values but doesn't filter rows."
       },
       {
-        "texto_opcion": "An ABAC row-filter policy matching the tag, using a UDF that compares the row's region with the user's group membership/attributes",
+        "texto_opcion": "An ABAC row-filter policy on the tag, with a UDF comparing each row's `region` to the user's groups",
         "es_correcta": true,
         "explicacion": "Row-filter policies apply a filter function to every table matching the tag condition."
       }
@@ -93,24 +93,24 @@
     "pregunta": "A user has `SELECT` on a table to which an ABAC column-mask policy applies. Which statement is true?",
     "opciones": [
       {
-        "texto_opcion": "The user cannot query the table at all",
+        "texto_opcion": "The user can't query the table at all until an admin adds them to the policy's EXCEPT list",
         "es_correcta": false,
-        "explicacion": "Masks don't block access."
+        "explicacion": "Masks don't block access; they change what the masked column returns."
       },
       {
-        "texto_opcion": "The user can query the table, but the masked column returns the masking function's output unless the user is excluded from the policy",
+        "texto_opcion": "They can query it, but the masked column returns the mask function's output unless they're excluded",
         "es_correcta": true,
-        "explicacion": "Grants decide whether you can access; policies decide what you see."
+        "explicacion": "Grants decide whether you can access; policies decide what you see. Principals excluded from the policy see the real value."
       },
       {
-        "texto_opcion": "The policy grants SELECT automatically",
+        "texto_opcion": "The policy grants SELECT on matching tables automatically, so the explicit grant is redundant",
         "es_correcta": false,
-        "explicacion": "Policies don't grant access."
+        "explicacion": "Policies don't grant access; grants decide access and policies decide what you see."
       },
       {
-        "texto_opcion": "Policies apply only to SQL warehouses",
+        "texto_opcion": "The policy applies only on SQL warehouses; notebooks on all-purpose or job compute return the raw, unmasked values",
         "es_correcta": false,
-        "explicacion": "They apply on supported compute in general."
+        "explicacion": "Policies are enforced on supported compute in general; compute that can't enforce them is denied access rather than shown raw values."
       }
     ],
     "tags": [

@@ -56,6 +56,12 @@ Pseudonymized data is still personal data under GDPR; anonymized data is not.
 - **Restrict**: Bronze is readable only by the pipeline service principal and data stewards; Gold carries no direct identifiers; masks/ABAC cover what remains.
 - **Audit**: `system.access.audit`, lineage tables.
 
+
+- **Data Classification** (UC, serverless, LLM-assisted): enable per catalog (owner or `MANAGE`); background job scans **incrementally** so new tables/data are classified automatically. Results in `system.data_classification.results` (includes sample values; account admin only by default).
+- **Automatic tagging** applies system governed tags `class.*` (e.g. `class.email_address`) to all existing and future detections; first backfill within ~24 h. Needs `USE CATALOG`, `APPLY TAG` on catalog + `ASSIGN` on the tag. View columns aren't auto-tagged by default.
+- Pair with ABAC: policy condition `has_tag('class.email_address') OR has_tag('class.phone_number')` → mask every detected PII column, including future ones.
+Source: https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification
+
 ## 6.5 Purging (retention, right to erasure)
 
 ```sql

@@ -3,12 +3,12 @@
     "pregunta": "Which Python definition creates a streaming table in a Lakeflow pipeline that incrementally ingests JSON files with Auto Loader?",
     "opciones": [
       {
-        "texto_opcion": "```python\nspark.readStream.format(\"cloudFiles\").load(path).writeStream.toTable(\"raw_orders\")\n``` at the top level of the pipeline file",
+        "texto_opcion": "```python\n(spark.readStream.format(\"cloudFiles\")\n    .option(\"cloudFiles.format\", \"json\")\n    .load(\"/Volumes/sales/landing/orders\")\n    .writeStream.option(\"checkpointLocation\", \"/Volumes/sales/chk/orders\")\n    .toTable(\"raw_orders\"))\n``` at the top level of the pipeline file",
         "es_correcta": false,
         "explicacion": "Pipelines define datasets declaratively via decorated functions or `CREATE` statements; starting your own `writeStream` is not how pipeline datasets are defined."
       },
       {
-        "texto_opcion": "```python\n@dp.materialized_view\ndef raw_orders():\n    return spark.read.json(\"/Volumes/sales/landing/orders\")\n```",
+        "texto_opcion": "```python\nfrom pyspark import pipelines as dp\n\n@dp.materialized_view\ndef raw_orders():\n    return spark.read.json(\"/Volumes/sales/landing/orders\")\n```",
         "es_correcta": false,
         "explicacion": "This is a batch read into a materialized view; it re-reads files instead of incrementally ingesting new ones."
       },
@@ -18,7 +18,7 @@
         "explicacion": "Returning a streaming DataFrame (`readStream`) from a `@dp.table` function creates a streaming table. Pipelines manage the checkpoint and schema location automatically."
       },
       {
-        "texto_opcion": "```python\n@dp.table\ndef raw_orders():\n    return spark.read.format(\"cloudFiles\").load(\"/Volumes/sales/landing/orders\")\n```",
+        "texto_opcion": "```python\nfrom pyspark import pipelines as dp\n\n@dp.table\ndef raw_orders():\n    return (spark.read.format(\"cloudFiles\")\n            .option(\"cloudFiles.format\", \"json\")\n            .load(\"/Volumes/sales/landing/orders\"))\n```",
         "es_correcta": false,
         "explicacion": "Auto Loader (`cloudFiles`) only works with `readStream`, not batch `read`."
       }
@@ -63,22 +63,22 @@
     "pregunta": "A Bronze streaming table ingests from a Kafka topic with 7-day retention. A colleague accidentally triggers a full refresh, wiping a year of history that cannot be re-read. How can this be prevented in the future?",
     "opciones": [
       {
-        "texto_opcion": "Enable deletion vectors on the table",
+        "texto_opcion": "Enable deletion vectors with `delta.enableDeletionVectors = true` on the table",
         "es_correcta": false,
         "explicacion": "Deletion vectors optimize deletes/updates; they do not block full refresh."
       },
       {
-        "texto_opcion": "Set the table property `pipelines.reset.allowed = false` on the Bronze streaming table",
+        "texto_opcion": "Set table property `pipelines.reset.allowed = false` on the Bronze table",
         "es_correcta": true,
         "explicacion": "This property prevents full refresh from clearing the table; new data still flows in incrementally."
       },
       {
-        "texto_opcion": "Set `cloudFiles.maxFilesPerTrigger` to 1",
+        "texto_opcion": "Set `cloudFiles.maxFilesPerTrigger = 1` on the Bronze table's source",
         "es_correcta": false,
         "explicacion": "That is an Auto Loader rate limit, irrelevant to Kafka and full refresh."
       },
       {
-        "texto_opcion": "Use a materialized view instead of a streaming table",
+        "texto_opcion": "Redefine the Bronze dataset as a materialized view instead of a streaming table",
         "es_correcta": false,
         "explicacion": "A materialized view would recompute from the source, which also lacks the history."
       }
@@ -90,55 +90,55 @@
     ]
   },
   {
-    "pregunta": "What is a key behavioural difference between running a pipeline in production mode versus development mode?",
+    "pregunta": "A triggered pipeline loads Silver tables once each morning. An engineer starts it by clicking **Run now** in the pipeline editor. After a transient error, the update failed with no retry and the compute stayed up for two hours. The pipeline must stay triggered (not always on). What should change?",
     "opciones": [
       {
-        "texto_opcion": "Production mode disables expectations to maximize throughput",
+        "texto_opcion": "Set `pipelines.clusterShutdown.delay` to `0s`, because editor updates already retry recoverable errors and only the shutdown delay is wrong",
         "es_correcta": false,
-        "explicacion": "Expectations are evaluated in both modes."
+        "explicacion": "Editor-started updates disable pipeline retries, so changing the shutdown delay alone does not add retries."
       },
       {
-        "texto_opcion": "Production mode restarts the cluster for recoverable errors, retries on specific errors and shuts compute down after the update; development mode reuses the cluster and disables pipeline retries for fast iteration",
+        "texto_opcion": "Start the update from a Lakeflow Jobs pipeline task (or the Pipelines API) on a schedule, instead of Run now in the editor",
         "es_correcta": true,
-        "explicacion": "Development mode is optimized for quick debugging cycles; production mode is optimized for reliability."
+        "explicacion": "Updates from Jobs or the API use automatic retry and restart behavior and shut compute down after the run; editor Run now updates use fast-start behavior that reuses compute and disables retries."
       },
       {
-        "texto_opcion": "Development mode writes data only to temporary tables",
+        "texto_opcion": "Switch the pipeline to continuous mode, because continuous updates use automatic retry and restart even when started from the editor",
         "es_correcta": false,
-        "explicacion": "Development mode writes to the configured targets."
+        "explicacion": "Continuous updates do retry, but the pipeline would then run all the time, which breaks the triggered, once-a-day cost requirement."
       },
       {
-        "texto_opcion": "Production mode cannot use serverless compute",
+        "texto_opcion": "Enable serverless compute, because serverless pipelines always retry failed updates no matter how the update was started",
         "es_correcta": false,
-        "explicacion": "Serverless pipelines work in production mode."
+        "explicacion": "Run behavior depends on how the update is triggered, not on whether the pipeline uses serverless or classic compute."
       }
     ],
     "tags": [
       "1.4",
       "Lakeflow Pipelines",
-      "Production mode"
+      "Update run behavior"
     ]
   },
   {
     "pregunta": "An Auto Loader stream sometimes receives files with new columns. The business wants the stream to keep running, capture the new columns automatically, and never lose data that does not match the schema. Which configuration matches?",
     "opciones": [
       {
-        "texto_opcion": "`cloudFiles.schemaEvolutionMode = addNewColumns` (the default when no schema is supplied) plus the `_rescued_data` column",
+        "texto_opcion": "`cloudFiles.schemaEvolutionMode = addNewColumns` (default with no schema) plus `_rescued_data`",
         "es_correcta": true,
         "explicacion": "In `addNewColumns`, the stream stops once when a new column appears, updates the schema location, and continues after restart (jobs/pipelines restart automatically). Type-mismatched or malformed values are kept in `_rescued_data`."
       },
       {
-        "texto_opcion": "`cloudFiles.schemaEvolutionMode = failOnNewColumns`",
+        "texto_opcion": "`cloudFiles.schemaEvolutionMode = failOnNewColumns` with a `cloudFiles.schemaLocation` path set",
         "es_correcta": false,
         "explicacion": "The stream fails and stays failed until the schema is updated manually."
       },
       {
-        "texto_opcion": "`cloudFiles.inferColumnTypes = false` only",
+        "texto_opcion": "`cloudFiles.inferColumnTypes = false` with a fixed schema passed to `.schema()`",
         "es_correcta": false,
-        "explicacion": "This only affects whether types are inferred as strings; it does not handle evolution."
+        "explicacion": "When a schema is supplied, the default evolution mode is `none`, so new columns are ignored; `inferColumnTypes` only controls type inference and does not handle evolution."
       },
       {
-        "texto_opcion": "`cloudFiles.schemaEvolutionMode = none` with no rescue column",
+        "texto_opcion": "`cloudFiles.schemaEvolutionMode = none`, without any rescued data column",
         "es_correcta": false,
         "explicacion": "New columns are silently ignored and unmatched data is lost."
       }
@@ -147,6 +147,70 @@
       "1.4",
       "Auto Loader",
       "Schema evolution"
+    ]
+  },
+  {
+    "pregunta": "A team is designing a streaming table `events` in a Lakeflow pipeline that ingests Kafka topics from the EU and US regions. More regional topics (APAC first) will be added over the coming months. Kafka keeps data for only 7 days, so once the table is live its history cannot be re-read from Kafka. A one-time load of older history from Parquet files is also needed.\n\nWhich design lets the team add new regional topics later without a full refresh of `events`?",
+    "opciones": [
+      {
+        "texto_opcion": "`dp.create_streaming_table('events')`, one `@dp.append_flow(target='events')` per region, plus a `once=True` flow for the Parquet history",
+        "es_correcta": true,
+        "explicacion": "Separate append flows let you add streaming sources to an existing streaming table without a full refresh. A ONCE flow reads a batch source one time, for a backfill."
+      },
+      {
+        "texto_opcion": "Define `events` as a materialized view over all regional topics so that new regions and the Parquet history are recomputed on each refresh",
+        "es_correcta": false,
+        "explicacion": "A materialized view recomputes from its sources, and Kafka no longer holds data older than 7 days, so history would be lost. It is also not a fit for unbounded append-only ingestion."
+      },
+      {
+        "texto_opcion": "Create `events` as the target of `dp.create_auto_cdc_flow` from each topic, keyed on `event_id`, and backfill APAC with a snapshot flow",
+        "es_correcta": false,
+        "explicacion": "The data is append-only, not CDC. A streaming table that is the target of AUTO CDC can only be written by other AUTO CDC flows, so this adds complexity without solving the problem."
+      },
+      {
+        "texto_opcion": "A single `@dp.table` whose query does `unionByName` over the regional topics, adding a branch per new region, plus a one-off `INSERT INTO events` for history",
+        "es_correcta": false,
+        "explicacion": "Adding a source to a UNION query changes the streaming table's query, which requires a full refresh. Kafka would no longer hold the older data, so history would be lost. Separate append flows avoid this."
+      }
+    ],
+    "tags": [
+      "1.4",
+      "Lakeflow Pipelines",
+      "Append flows",
+      "Kafka",
+      "Backfill"
+    ]
+  },
+  {
+    "pregunta": "A Lakeflow pipeline's Auto Loader streaming table reads from an S3 path under a Unity Catalog external location in the default directory listing mode. The directory now holds tens of millions of files, and each daily triggered update spends most of its time discovering files. The cloud team will not grant per-stream permissions to create SNS topics or SQS queues.\n\nWhat should the data engineer do?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `cloudFiles.cleanSource = DELETE` with `cloudFiles.cleanSource.retentionDuration = '1 day'` so that processed files no longer have to be listed",
+        "es_correcta": false,
+        "explicacion": "For DELETE, retentionDuration must be greater than 7 days. Cleaning up files also does not replace listing as the way new files are discovered."
+      },
+      {
+        "texto_opcion": "Raise `cloudFiles.maxFilesPerTrigger` to 1,000,000 and set `cloudFiles.fetchParallelism` so that each update lists the directory with more threads",
+        "es_correcta": false,
+        "explicacion": "maxFilesPerTrigger only limits how many files each batch processes, and fetchParallelism applies to reading from the notification queue. Neither removes the full directory listing, which is the bottleneck here."
+      },
+      {
+        "texto_opcion": "Enable file events on the external location and set `cloudFiles.useManagedFileEvents = true` on the stream, keeping it running at least weekly",
+        "es_correcta": true,
+        "explicacion": "With file events there is one queue per external location and no per-stream permissions. If Auto Loader does not run for more than 7 days, it falls back to directory listing."
+      },
+      {
+        "texto_opcion": "Set `cloudFiles.useNotifications = true` and provide `cloudFiles.region`, so that Auto Loader creates its own SNS/SQS resources for the stream on first run",
+        "es_correcta": false,
+        "explicacion": "Classic file notification mode needs elevated permissions to create a notification service and a queue for each stream, which the cloud team has refused."
+      }
+    ],
+    "tags": [
+      "1.4",
+      "Auto Loader",
+      "File events",
+      "Lakeflow Pipelines",
+      "Scalability"
     ]
   }
 ]

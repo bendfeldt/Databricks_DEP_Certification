@@ -3,24 +3,24 @@
     "pregunta": "Which design is typical for a Gold layer serving BI dashboards?",
     "opciones": [
       {
-        "texto_opcion": "Fully normalized 3NF tables only",
+        "texto_opcion": "Fully normalized 3NF tables, so each attribute is stored once and every dashboard joins them at query time",
         "es_correcta": false,
         "explicacion": "Requires many joins for BI."
       },
       {
-        "texto_opcion": "One wide table containing all source system columns",
+        "texto_opcion": "One wide table containing every column from all source systems, refreshed nightly",
         "es_correcta": false,
         "explicacion": "Hard to govern and maintain."
       },
       {
-        "texto_opcion": "Raw JSON in VARIANT columns",
+        "texto_opcion": "Raw JSON in VARIANT columns, parsed by each dashboard with `:` path expressions",
         "es_correcta": false,
         "explicacion": "Fine for Bronze/Silver flexibility, not for BI modeling."
       },
       {
-        "texto_opcion": "A star schema: fact tables with measures and foreign keys to conformed dimension tables (with surrogate keys, often SCD Type 2 for history)",
+        "texto_opcion": "A star schema: fact tables with measures and foreign keys to conformed dimensions (often SCD Type 2)",
         "es_correcta": true,
-        "explicacion": "Star schemas are intuitive for BI and efficient for aggregations."
+        "explicacion": "Star schemas (dimensions with surrogate keys, often SCD Type 2 for history) are intuitive for BI and efficient for aggregations."
       }
     ],
     "tags": [
@@ -33,22 +33,22 @@
     "pregunta": "Different teams compute 'net revenue' with slightly different formulas. Which Unity Catalog capability provides a single governed, reusable definition consumed by dashboards, Genie and SQL?",
     "opciones": [
       {
-        "texto_opcion": "A materialized view per team",
+        "texto_opcion": "A materialized view per team, each computing `net_revenue` with its own formula",
         "es_correcta": false,
         "explicacion": "Duplicates logic."
       },
       {
-        "texto_opcion": "A Unity Catalog metric view defining dimensions and measures (e.g. `net_revenue`), queried with `MEASURE(net_revenue)`",
+        "texto_opcion": "A Unity Catalog metric view defining dimensions and measures, queried with `MEASURE(net_revenue)`",
         "es_correcta": true,
         "explicacion": "Metric views centralize business metric definitions, governed like other UC objects."
       },
       {
-        "texto_opcion": "A comment on the revenue column",
+        "texto_opcion": "A column comment on `revenue` documenting the agreed net revenue formula",
         "es_correcta": false,
         "explicacion": "Documentation, not a computable definition."
       },
       {
-        "texto_opcion": "A Python UDF",
+        "texto_opcion": "A Python UDF `net_revenue(amount, discount, tax)` registered in Unity Catalog and shared with every team",
         "es_correcta": false,
         "explicacion": "UDFs compute row-level values; they don't define aggregate measures over dimensions."
       }
@@ -59,27 +59,27 @@
     ]
   },
   {
-    "pregunta": "A dashboard aggregates 10 B fact rows by day and region on every load, causing slow and expensive queries. What is a good modeling fix?",
+    "pregunta": "A dashboard aggregates 10 B fact rows by day and region on every load, which is slow and expensive. The fact table receives updates and late-arriving corrections throughout the day. The team wants pre-computed results refreshed incrementally where possible, without writing custom merge logic.\n\nWhich object should back the dashboard?",
     "opciones": [
       {
-        "texto_opcion": "Add more columns to the fact table",
+        "texto_opcion": "A streaming table that reads the fact table with `readStream` and aggregates daily totals by region",
         "es_correcta": false,
-        "explicacion": "Doesn't reduce aggregation work."
+        "explicacion": "Streaming reads from Delta accept only appends; updates and corrections would make the stream fail or be skipped."
       },
       {
-        "texto_opcion": "Disable Photon",
+        "texto_opcion": "A table rebuilt nightly with `CREATE OR REPLACE TABLE ... AS SELECT` in a scheduled job",
         "es_correcta": false,
-        "explicacion": "Slower."
+        "explicacion": "It fully recomputes 10 B rows each night and is stale for corrections made during the day."
       },
       {
-        "texto_opcion": "Create a materialized view with the pre-computed daily/regional aggregates, refreshed (incrementally where possible) on a schedule or when the source changes, and point the dashboard to it",
+        "texto_opcion": "A standard view over the fact table, relying on the SQL warehouse's query result cache to keep loads fast",
+        "es_correcta": false,
+        "explicacion": "The result cache is invalidated when the table changes and each new filter recomputes the full aggregate."
+      },
+      {
+        "texto_opcion": "A materialized view on the daily-by-region aggregate, refreshed on a schedule or on source updates",
         "es_correcta": true,
-        "explicacion": "MVs pre-compute expensive aggregations."
-      },
-      {
-        "texto_opcion": "Use a temporary view",
-        "es_correcta": false,
-        "explicacion": "Not persisted; recomputes each time."
+        "explicacion": "Correct. Materialized views precompute results, can refresh incrementally, and reflect updates and corrections to the source automatically."
       }
     ],
     "tags": [
@@ -92,22 +92,22 @@
     "pregunta": "How are surrogate keys and relationships commonly modeled in Databricks dimensional tables?",
     "opciones": [
       {
-        "texto_opcion": "Identity columns (`id BIGINT GENERATED ALWAYS AS IDENTITY`) for surrogate keys, and informational PRIMARY KEY/FOREIGN KEY constraints (optionally `RELY` so the optimizer can use them)",
+        "texto_opcion": "Identity columns (`GENERATED ALWAYS AS IDENTITY`) as surrogate keys, with informational PK/FK constraints",
         "es_correcta": true,
-        "explicacion": "PK/FK constraints in Unity Catalog are informational, not enforced."
+        "explicacion": "PK/FK constraints in Unity Catalog are informational, not enforced; `RELY` lets the optimizer use them."
       },
       {
-        "texto_opcion": "With CHECK constraints referencing other tables",
+        "texto_opcion": "CHECK constraints on the fact table that look up each key in the dimension table to validate foreign keys",
         "es_correcta": false,
         "explicacion": "CHECK constraints can't reference other tables."
       },
       {
-        "texto_opcion": "With `AUTO_INCREMENT` and enforced foreign keys",
+        "texto_opcion": "`AUTO_INCREMENT` key columns with enforced FOREIGN KEY constraints that reject orphan rows",
         "es_correcta": false,
         "explicacion": "`AUTO_INCREMENT` is MySQL syntax; FKs aren't enforced in Databricks."
       },
       {
-        "texto_opcion": "With `monotonically_increasing_id()` stored as the key in a separate job",
+        "texto_opcion": "`monotonically_increasing_id()` computed in a separate job and stored as the key column",
         "es_correcta": false,
         "explicacion": "IDs aren't stable or consecutive across runs."
       }
@@ -116,6 +116,68 @@
       "9.2",
       "Identity columns",
       "Constraints"
+    ]
+  },
+  {
+    "pregunta": "A metric view uses `gold.fact_orders` as its source and joins `gold.dim_customer` with\n`using: [customer_id]` to expose `customer.segment`. `dim_customer` is SCD Type 2, so a `customer_id` can\nhave several historical rows. Revenue by segment looks plausible, but some orders are attributed to a\ncustomer's old segment.\n\nWhat explains this, and what is the fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Fan-out is the problem; set rely.at_most_one_match: true on the join so the engine removes duplicate dimension rows",
+        "es_correcta": false,
+        "explicacion": "rely is a declaration that is not validated at runtime; setting it when the relationship does not hold produces incorrect results."
+      },
+      {
+        "texto_opcion": "Set cardinality: one_to_many on the join so each order can see all versions of the customer when grouping by segment",
+        "es_correcta": false,
+        "explicacion": "Columns from a one_to_many join cannot be used in fields, and the relationship from orders to customer is meant to be many-to-one."
+      },
+      {
+        "texto_opcion": "Metric views do not support SCD tables; precompute segment into fact_orders and remove the join from the metric view",
+        "es_correcta": false,
+        "explicacion": "Joins to dimension tables are supported; the problem is the non-unique join key, which a unique key solves without denormalizing."
+      },
+      {
+        "texto_opcion": "The join is many-to-many, so the engine takes the first matching dimension row; join on a surrogate key or current rows only",
+        "es_correcta": true,
+        "explicacion": "Metric view joins must be many-to-one; when several rows match, the engine selects the first, so join on a unique key such as the version surrogate key."
+      }
+    ],
+    "tags": [
+      "9.2",
+      "Metric views",
+      "Star schema",
+      "SCD Type 2"
+    ]
+  },
+  {
+    "pregunta": "A metric view on sales has measures `total_revenue` (SUM) and `unique_customers` (COUNT(DISTINCT customer_id)).\nIt already has an aggregated materialization with dimensions `region` and `order_date`. A dashboard tile\nrunning `SELECT region, MEASURE(unique_customers) FROM sales_mv GROUP BY ALL` is still slow.\n\nWhat should the engineer do?",
+    "opciones": [
+      {
+        "texto_opcion": "Replace the materialization with an unaggregated one, because unaggregated materializations are faster for fixed query patterns",
+        "es_correcta": false,
+        "explicacion": "Unaggregated materializations pre-join and filter but still aggregate at query time; aggregated ones suit known, repeated patterns."
+      },
+      {
+        "texto_opcion": "Add an aggregated materialization whose only dimension is region and whose measures include unique_customers",
+        "es_correcta": true,
+        "explicacion": "For a non-additive measure, the materialization's dimensions must match the query's GROUP BY exactly."
+      },
+      {
+        "texto_opcion": "Nothing; the region-and-date materialization already serves the query, because a coarser grain rolls up from a finer one",
+        "es_correcta": false,
+        "explicacion": "Additive measures roll up, but COUNT(DISTINCT) is non-additive and cannot be rolled up from a finer-grained materialization."
+      },
+      {
+        "texto_opcion": "Add unique_customers to the region-and-order_date materialization so the dashboard query reads it from there",
+        "es_correcta": false,
+        "explicacion": "That materialization is still at a finer grain than the query, so the non-additive measure cannot be re-aggregated to region."
+      }
+    ],
+    "tags": [
+      "9.2",
+      "Metric views",
+      "Materialization",
+      "Non-additive measures"
     ]
   }
 ]

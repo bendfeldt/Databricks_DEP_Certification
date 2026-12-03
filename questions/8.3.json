@@ -3,22 +3,22 @@
     "pregunta": "What is the correct order of CLI commands to check a bundle's configuration, deploy it to `staging`, and run job `etl`?",
     "opciones": [
       {
-        "texto_opcion": "`databricks jobs create`, then `databricks bundle sync`",
+        "texto_opcion": "`databricks jobs create --json @etl.json`, then `databricks bundle sync -t staging` and `databricks jobs run-now`",
         "es_correcta": false,
         "explicacion": "Mixes manual job creation with bundles."
       },
       {
-        "texto_opcion": "`databricks bundle init -t staging`",
+        "texto_opcion": "`databricks bundle init default-python`, then `databricks bundle run -t staging etl`",
         "es_correcta": false,
-        "explicacion": "`init` creates a new project from a template."
+        "explicacion": "`init` creates a new project from a template; nothing is validated or deployed."
       },
       {
-        "texto_opcion": "`databricks bundle validate -t staging`, `databricks bundle deploy -t staging`, `databricks bundle run -t staging etl`",
+        "texto_opcion": "`databricks bundle validate -t staging`, then `bundle deploy -t staging`, then `bundle run -t staging etl`",
         "es_correcta": true,
         "explicacion": "Validate checks configuration, deploy creates/updates resources, run triggers the job by its resource key."
       },
       {
-        "texto_opcion": "`databricks bundle run etl`, then `deploy`, then `validate`",
+        "texto_opcion": "`databricks bundle run -t staging etl`, then `bundle deploy -t staging`, then `bundle validate`",
         "es_correcta": false,
         "explicacion": "Running before deploying uses stale or no resources."
       }
@@ -33,24 +33,24 @@
     "pregunta": "What happens when deploying to a target with `mode: development`?",
     "opciones": [
       {
-        "texto_opcion": "Deployment is blocked unless on the `main` branch",
+        "texto_opcion": "Deployment is blocked unless the local Git branch matches the target's `git.branch` setting",
         "es_correcta": false,
-        "explicacion": "That kind of check is associated with production settings, not development."
+        "explicacion": "Branch validation is a production-mode behavior, not development."
       },
       {
-        "texto_opcion": "Resources are deployed with production schedules active",
+        "texto_opcion": "Resources keep their production names and schedules, but run on smaller job clusters",
         "es_correcta": false,
-        "explicacion": "Development mode pauses schedules and triggers."
+        "explicacion": "Development mode prefixes names and pauses schedules and triggers."
       },
       {
-        "texto_opcion": "Resource names are prefixed (e.g. `[dev username]`), schedules/triggers are paused, and concurrent runs are allowed, so each developer gets an isolated copy",
+        "texto_opcion": "Resource names get a `[dev username]` prefix and schedules/triggers are paused, isolating each developer",
         "es_correcta": true,
-        "explicacion": "Development mode is designed for safe iteration."
+        "explicacion": "Development mode is designed for safe iteration (it also allows concurrent runs)."
       },
       {
-        "texto_opcion": "Resources are deployed as a service principal by default",
+        "texto_opcion": "Resources are deployed and run as a workspace service principal by default instead of the deploying user",
         "es_correcta": false,
-        "explicacion": "Development deploys run as the deploying user."
+        "explicacion": "Development mode doesn't switch identities: deployments run as the deploying user unless `run_as` is set explicitly."
       }
     ],
     "tags": [
@@ -63,17 +63,17 @@
     "pregunta": "A bundle uses `catalog: ${var.catalog}`. `dev` must use `dev_cat` and `prod` must use `prod_cat`. Which configuration is correct?",
     "opciones": [
       {
-        "texto_opcion": "```yaml\nvariables:\n  catalog: {{prod_cat}}\n```",
+        "texto_opcion": "```yaml\nvariables:\n  catalog:\n    default: dev_cat\ntargets:\n  dev:\n    default: true\n  prod:\n    catalog: '{{prod_cat}}'\n```",
         "es_correcta": false,
-        "explicacion": "`{{ }}` is job dynamic value syntax, not bundle variables."
+        "explicacion": "`{{ }}` is job dynamic value syntax, and an arbitrary `catalog` key under a target isn't a variable override."
       },
       {
-        "texto_opcion": "```yaml\ntargets:\n  prod:\n    catalog: prod_cat\n```",
+        "texto_opcion": "```yaml\ntargets:\n  dev:\n    default: true\n    catalog: dev_cat\n  prod:\n    catalog: prod_cat\n```",
         "es_correcta": false,
-        "explicacion": "Arbitrary keys under a target aren't variables."
+        "explicacion": "Arbitrary keys under a target aren't variables, and the variable is never declared."
       },
       {
-        "texto_opcion": "Hard-code `prod_cat` and edit it before each deploy",
+        "texto_opcion": "Hard-code `prod_cat` in the job YAML and change it to `dev_cat` before each dev deploy",
         "es_correcta": false,
         "explicacion": "Manual and error-prone."
       },
@@ -93,22 +93,22 @@
     "pregunta": "A job created manually in the UI must be brought under bundle management without recreating it. Which commands help?",
     "opciones": [
       {
-        "texto_opcion": "`databricks bundle destroy`",
+        "texto_opcion": "`databricks bundle destroy` followed by `databricks bundle deploy`, so the job is recreated from the bundle's YAML",
         "es_correcta": false,
-        "explicacion": "Deletes resources."
+        "explicacion": "Destroy deletes resources; this recreates the job instead of adopting it."
       },
       {
-        "texto_opcion": "`databricks bundle init --from-job <id>`",
+        "texto_opcion": "`databricks bundle init --from-job <id>` to import the job into a new bundle project",
         "es_correcta": false,
         "explicacion": "Not a valid option."
       },
       {
-        "texto_opcion": "`databricks bundle generate job --existing-job-id <id>` to create the YAML, then `databricks bundle deployment bind <resource_key> <id>` to link it",
+        "texto_opcion": "`databricks bundle generate job --existing-job-id <id>`, then `databricks bundle deployment bind <key> <id>`",
         "es_correcta": true,
         "explicacion": "Generate exports configuration; bind links the bundle resource to the existing workspace job so deploys update it in place."
       },
       {
-        "texto_opcion": "`databricks jobs reset`",
+        "texto_opcion": "`databricks jobs reset --json @job.json` so the job matches the bundle's YAML definition",
         "es_correcta": false,
         "explicacion": "Overwrites the job's settings outside the bundle."
       }
@@ -120,27 +120,27 @@
     ]
   },
   {
-    "pregunta": "In CI (e.g. GitHub Actions), how should `databricks bundle deploy -t prod` authenticate?",
+    "pregunta": "A GitHub Actions workflow runs `databricks bundle deploy -t prod`. Security policy forbids storing any long-lived Databricks credential (PATs or OAuth client secrets) in CI, and prod resources must not run as a human.\n\nHow should the deployment authenticate?",
     "opciones": [
       {
-        "texto_opcion": "With a developer's personal access token stored in the repo",
+        "texto_opcion": "As the release manager via OAuth U2M, with the refresh token cached on a self-hosted runner",
         "es_correcta": false,
-        "explicacion": "Secrets in repos are insecure."
+        "explicacion": "Deployment would run as a person, the cached refresh token is a stored credential, and U2M is meant for interactive use."
       },
       {
-        "texto_opcion": "With no authentication, since the runner is trusted",
+        "texto_opcion": "As a service principal using a personal access token with a 90-day lifetime stored in GitHub secrets",
         "es_correcta": false,
-        "explicacion": "All deployments require authentication."
+        "explicacion": "A PAT is a long-lived Databricks secret that must be stored and rotated, which the policy forbids."
       },
       {
-        "texto_opcion": "As a service principal, preferably with OAuth workload identity federation (or an OAuth secret stored in CI secrets), and with `run_as` set to that service principal for prod resources",
+        "texto_opcion": "As a service principal using OAuth M2M, with its client ID and client secret stored as GitHub Actions encrypted secrets",
+        "es_correcta": false,
+        "explicacion": "OAuth M2M is secure, but the client secret is a long-lived Databricks credential stored in CI, which the policy forbids."
+      },
+      {
+        "texto_opcion": "As a service principal via workload identity federation with GitHub's OIDC token, with `run_as` set to that principal",
         "es_correcta": true,
-        "explicacion": "Non-human, least-privilege identities make deployments secure and reproducible."
-      },
-      {
-        "texto_opcion": "Interactively with browser login",
-        "es_correcta": false,
-        "explicacion": "CI can't do interactive login."
+        "explicacion": "Correct. Federation exchanges the CI-issued token for a Databricks OAuth token, so no Databricks secret is stored."
       }
     ],
     "tags": [

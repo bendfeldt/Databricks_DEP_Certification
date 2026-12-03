@@ -3,24 +3,24 @@
     "pregunta": "Which statements add searchable metadata to a table and a column in Unity Catalog?",
     "opciones": [
       {
-        "texto_opcion": "```sql\nCOMMENT ON TABLE sales.gold.orders IS 'Daily order facts, one row per order line';\nALTER TABLE sales.gold.orders SET TAGS ('domain' = 'sales', 'tier' = 'gold');\nALTER TABLE sales.gold.orders ALTER COLUMN email SET TAGS ('pii' = 'email');\n```",
+        "texto_opcion": "```sql\nCOMMENT ON TABLE sales.gold.orders IS 'Daily order facts, one row per order line';\nALTER TABLE sales.gold.orders ALTER COLUMN email SET TAGS ('pii' = 'email');\n```",
         "es_correcta": true,
-        "explicacion": "Comments describe objects; tags are key-value metadata on securables and columns, used in search and policies."
+        "explicacion": "Comments describe objects; tags are key-value metadata on securables and columns (set with `SET TAGS`), used in search and policies."
       },
       {
-        "texto_opcion": "```sql\nALTER TABLE sales.gold.orders SET TBLPROPERTIES ('comment_search' = 'true');\n```",
+        "texto_opcion": "```sql\nALTER TABLE sales.gold.orders SET TBLPROPERTIES ('comment_search' = 'true');\nALTER TABLE sales.gold.orders ALTER COLUMN email SET TBLPROPERTIES ('pii' = 'email');\n```",
         "es_correcta": false,
-        "explicacion": "Not a real property."
+        "explicacion": "`comment_search` isn't a real property, and TBLPROPERTIES can't be set on a column."
       },
       {
-        "texto_opcion": "```sql\nGRANT TAG 'sales' ON TABLE sales.gold.orders;\n```",
+        "texto_opcion": "```sql\nGRANT TAG 'sales' ON TABLE sales.gold.orders;\nGRANT TAG 'pii' ON COLUMN sales.gold.orders.email;\n```",
         "es_correcta": false,
-        "explicacion": "Invalid syntax."
+        "explicacion": "Invalid syntax; tags are assigned with `SET TAGS` (the `APPLY TAG` privilege controls who may do it)."
       },
       {
-        "texto_opcion": "Add a README file in the table's storage location",
+        "texto_opcion": "Add a README.md file in the table's storage location and a `-- pii` comment in the notebook that creates the table",
         "es_correcta": false,
-        "explicacion": "Not visible to Catalog Explorer search."
+        "explicacion": "Neither is visible to Catalog Explorer search."
       }
     ],
     "tags": [
@@ -34,24 +34,24 @@
     "pregunta": "How can a data steward list all columns tagged `pii` across a catalog with SQL?",
     "opciones": [
       {
-        "texto_opcion": "`SHOW TAGS IN CATALOG main`",
+        "texto_opcion": "`SHOW TAGS IN CATALOG main WHERE tag_name = 'pii'`",
         "es_correcta": false,
         "explicacion": "Not a Databricks SQL command; tag metadata is exposed through the `information_schema` tag views."
       },
       {
-        "texto_opcion": "`DESCRIBE HISTORY` on every table",
+        "texto_opcion": "`DESCRIBE HISTORY` on every table, looking for tag changes",
         "es_correcta": false,
-        "explicacion": "Shows commits."
+        "explicacion": "Shows each table's commit history, not a catalog-wide view of column tags."
       },
       {
-        "texto_opcion": "Query `main.information_schema.column_tags` (e.g. `WHERE tag_name = 'pii'`)",
+        "texto_opcion": "Query `main.information_schema.column_tags` filtered on `tag_name = 'pii'`",
         "es_correcta": true,
         "explicacion": "The information schema exposes `catalog_tags`, `schema_tags`, `table_tags` and `column_tags`."
       },
       {
-        "texto_opcion": "`system.billing.usage`",
+        "texto_opcion": "`system.billing.usage`, filtered on `custom_tags['pii']` for the catalog's warehouses",
         "es_correcta": false,
-        "explicacion": "Billing only."
+        "explicacion": "Billing custom tags are compute/usage tags, not Unity Catalog column tags."
       }
     ],
     "tags": [
@@ -61,33 +61,96 @@
     ]
   },
   {
-    "pregunta": "Many tables lack descriptions. Which Unity Catalog capability accelerates documenting them?",
+    "pregunta": "Hundreds of Gold tables and columns lack descriptions, which hurts search in Catalog Explorer and Genie answer quality. Owners want draft descriptions generated for them, which they can review and edit before they are stored as Unity Catalog metadata.\n\nWhich capability fits?",
     "opciones": [
       {
-        "texto_opcion": "Lakehouse Federation",
+        "texto_opcion": "Instructions in a Genie space describing each table and column",
         "es_correcta": false,
-        "explicacion": "Querying external sources."
+        "explicacion": "Genie space instructions apply only within that space; they aren't Unity Catalog comments and don't help Catalog Explorer search."
       },
       {
-        "texto_opcion": "Change Data Feed",
-        "es_correcta": false,
-        "explicacion": "Row changes."
-      },
-      {
-        "texto_opcion": "Predictive Optimization",
-        "es_correcta": false,
-        "explicacion": "Table maintenance."
-      },
-      {
-        "texto_opcion": "AI-generated comments in Catalog Explorer, which suggest table and column descriptions that owners review and save",
+        "texto_opcion": "AI-generated comments in Catalog Explorer, reviewed and saved per object by the owner",
         "es_correcta": true,
-        "explicacion": "AI suggestions speed up documentation; humans approve them."
+        "explicacion": "Correct. Owners request an LLM-suggested comment for tables and columns, then accept or edit it; saving stores it as the object's comment."
+      },
+      {
+        "texto_opcion": "A catalog-level setting that auto-generates and saves comments for every new table and column",
+        "es_correcta": false,
+        "explicacion": "There is no workspace- or catalog-level toggle; AI comments are generated per object on request."
+      },
+      {
+        "texto_opcion": "Data classification with automatic tagging on the Gold catalog",
+        "es_correcta": false,
+        "explicacion": "Classification detects sensitive data and applies tags; it doesn't write table or column descriptions."
       }
     ],
     "tags": [
       "7.1",
       "Comments",
-      "AI-generated"
+      "AI-generated",
+      "Discoverability"
+    ]
+  },
+  {
+    "pregunta": "A data steward holds `APPLY TAG` on `sales.gold.orders` plus `USE CATALOG` and `USE SCHEMA` on its parents.\nShe can add the tag `team = growth`, but adding the governed tag `data_class = confidential` fails.\n`confidential` is one of the allowed values in the governed tag's policy.\n\nWhat is missing?",
+    "opciones": [
+      {
+        "texto_opcion": "The ASSIGN permission on the governed tag data_class, in addition to APPLY TAG and usage privileges",
+        "es_correcta": true,
+        "explicacion": "To add a governed tag you need the normal tagging requirements plus ASSIGN on the governed tag, which controls who may apply it."
+      },
+      {
+        "texto_opcion": "MANAGE on the table, because governed tags change access policies and therefore require access-management rights",
+        "es_correcta": false,
+        "explicacion": "MANAGE governs grants and ownership; assigning a governed tag specifically requires the ASSIGN permission on that tag."
+      },
+      {
+        "texto_opcion": "Account admin rights, because governed tags are account-level objects that only account admins can assign to tables",
+        "es_correcta": false,
+        "explicacion": "Governed tags are account-level, but applying one is controlled by the ASSIGN permission on the tag, which can be granted to users and groups; account admin rights are not required."
+      },
+      {
+        "texto_opcion": "Ownership of the table, because only object owners can assign governed tags, while APPLY TAG covers ordinary tags",
+        "es_correcta": false,
+        "explicacion": "Owners can add tags, but a non-owner with APPLY TAG can too; governed tags additionally require ASSIGN on the tag."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "Governed tags",
+      "APPLY TAG",
+      "Discoverability"
+    ]
+  },
+  {
+    "pregunta": "A steward tags the catalog `finance` with `domain = finance` instead of tagging each of its 900 tables. An\nanalyst searches the workspace for the tag, and a privacy engineer writes an ABAC column-mask policy that\nmatches columns with `has_tag_value('domain', 'finance')`.\n\nWhat is the result?",
+    "opciones": [
+      {
+        "texto_opcion": "Search returns only the catalog, because tags apply only where assigned; the policy masks every column in the catalog",
+        "es_correcta": false,
+        "explicacion": "Tags inherit implicitly to schemas and tables for search and ABAC; and they do not inherit to columns, so a column-matching policy finds nothing."
+      },
+      {
+        "texto_opcion": "Search and the policy both cover every table and column, since tags propagate down to columns, as comments do",
+        "es_correcta": false,
+        "explicacion": "Tags stop at the table level, and comments do not propagate at all; each column must be tagged for column matching."
+      },
+      {
+        "texto_opcion": "Search returns the catalog and the tables beneath it, but the column-matching policy matches no columns",
+        "es_correcta": true,
+        "explicacion": "Tag inheritance applies to search and ABAC evaluation down to schemas and tables, but tags do not inherit to the column level."
+      },
+      {
+        "texto_opcion": "Search returns nothing until each table is tagged, but the policy masks all columns because ABAC evaluates parent tags",
+        "es_correcta": false,
+        "explicacion": "Search does include assets that inherit a tag from a parent catalog or schema, and column matching ignores catalog-level tags."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "Tags",
+      "Tag inheritance",
+      "Search"
     ]
   }
 ]

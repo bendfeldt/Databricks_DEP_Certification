@@ -1,26 +1,26 @@
 [
   {
-    "pregunta": "Which practice makes PySpark transformation logic easiest to unit test?",
+    "pregunta": "A function `build_silver()` reads `prod.bronze.orders`, applies 15 cleaning rules, and writes `prod.silver.orders`. The team wants pytest in CI to check each cleaning rule quickly with a few hand-built rows. Which refactoring best supports this?",
     "opciones": [
       {
-        "texto_opcion": "Test only by running the full job in production",
+        "texto_opcion": "Move the logic into a SQL notebook and test it with `dbutils.notebook.run` from a test notebook that checks row counts",
         "es_correcta": false,
-        "explicacion": "That catches bugs too late."
+        "explicacion": "Running notebooks needs a workspace, and row counts cannot show whether each rule transforms values correctly."
       },
       {
-        "texto_opcion": "Use global variables for configuration inside the functions",
+        "texto_opcion": "Mock `spark.read.table` and `DataFrame.write` with `unittest.mock` and assert they were called with the expected table names",
         "es_correcta": false,
-        "explicacion": "Hidden state makes tests brittle."
+        "explicacion": "This only checks the wiring, not whether the 15 cleaning rules produce the right output."
       },
       {
-        "texto_opcion": "Write pure functions that take and return DataFrames (e.g. `def clean(df) -> DataFrame`) in a module, and test them with small in-memory DataFrames in pytest",
+        "texto_opcion": "Extract a pure `transform(df) -> DataFrame` holding the rules, keep I/O in a thin entry point, and test it in memory",
         "es_correcta": true,
-        "explicacion": "Pure DataFrame-in/DataFrame-out functions are deterministic and can be tested quickly in isolation, and chained with `df.transform(clean)`."
+        "explicacion": "Pure DataFrame-in/DataFrame-out functions can be unit tested with small fixtures and compared with `assertDataFrameEqual`."
       },
       {
-        "texto_opcion": "Read and write production tables inside every function",
+        "texto_opcion": "Keep the function but read the table names from environment variables, so tests run it against a `dev` copy and compare output",
         "es_correcta": false,
-        "explicacion": "Hard-coded I/O makes functions impossible to test in isolation."
+        "explicacion": "That is an integration test against real tables; it is slow, needs a workspace, and cannot target individual rules."
       }
     ],
     "tags": [
@@ -33,19 +33,19 @@
     "pregunta": "Which utility, available in PySpark 3.5+, compares an actual DataFrame to an expected one and reports row-level differences?",
     "opciones": [
       {
-        "texto_opcion": "`spark.compare(df, expected)`",
+        "texto_opcion": "`from pyspark.sql.functions import compare_dataframes`",
         "es_correcta": false,
-        "explicacion": "No such method exists."
+        "explicacion": "No such function exists in `pyspark.sql.functions`."
       },
       {
-        "texto_opcion": "`assert df.collect() == expected.collect()`",
+        "texto_opcion": "`assert df.collect() == expected.collect()` in pytest",
         "es_correcta": false,
         "explicacion": "Works for tiny data, but is order-sensitive and gives poor diffs."
       },
       {
-        "texto_opcion": "`df.equals(expected)`",
+        "texto_opcion": "`df.exceptAll(expected)` from the DataFrame API",
         "es_correcta": false,
-        "explicacion": "That is a pandas method, not PySpark."
+        "explicacion": "`exceptAll` has existed since Spark 2.4; it is a one-directional set difference, does not compare schemas and is not an assertion utility."
       },
       {
         "texto_opcion": "`from pyspark.testing import assertDataFrameEqual`",
@@ -60,27 +60,27 @@
     ]
   },
   {
-    "pregunta": "Where should unit tests run in a bundle-based CI/CD workflow?",
+    "pregunta": "A bundle project uses GitHub Actions with three stages: pull request, merge to `main` (deploys to `staging`), and release tag (deploys to `prod`). Unit tests use local Spark; integration tests need real Databricks data. Where should each kind of test run?",
     "opciones": [
       {
-        "texto_opcion": "In the CI pipeline on every pull request, before `databricks bundle deploy` to higher environments, with integration tests run against a dev/staging target",
+        "texto_opcion": "Unit tests on every pull request before merge; integration tests after `bundle deploy -t staging`, before the prod release",
         "es_correcta": true,
-        "explicacion": "Fast unit tests run first; integration tests run after deploying to a non-production target; production deploy happens only if both pass."
+        "explicacion": "Fast unit tests gate every change, and integration tests run against a non-production target before promotion."
       },
       {
-        "texto_opcion": "Tests are unnecessary when using declarative pipelines",
+        "texto_opcion": "Unit tests inside `databricks bundle validate`, and integration tests on each pull request against prod tables in read-only mode",
         "es_correcta": false,
-        "explicacion": "Logic still needs testing; expectations validate data, not code."
+        "explicacion": "`bundle validate` checks configuration and does not run pytest; PR tests should not use production data."
       },
       {
-        "texto_opcion": "Inside the production job as its first task",
+        "texto_opcion": "Integration tests on every pull request against a shared `dev` target, and unit tests only nightly because they need a cluster",
         "es_correcta": false,
-        "explicacion": "That tests too late and slows production runs."
+        "explicacion": "Unit tests with local Spark need no cluster and should run on every pull request."
       },
       {
-        "texto_opcion": "Only after deploying to production",
+        "texto_opcion": "Both kinds as the first task of the production job after `bundle deploy -t prod`, failing the run if any test fails",
         "es_correcta": false,
-        "explicacion": "Tests should gate deployments."
+        "explicacion": "Testing only after deploying to production finds defects too late, after untested code has reached prod."
       }
     ],
     "tags": [
@@ -117,6 +117,68 @@
       "1.11",
       "Testing",
       "Databricks Connect"
+    ]
+  },
+  {
+    "pregunta": "A pytest unit test, running with PySpark 4.x, compares the output of `df.transform(enrich)` with an expected DataFrame built from literals. Values and data types match. However, `enrich` returns columns as `(amount, id, region)`, the expected DataFrame is built as `(id, region, amount)`, and row order is not deterministic. The test must keep checking column names, types and values.\n\nWhich assertion should the test use?",
+    "opciones": [
+      {
+        "texto_opcion": "`assertDataFrameEqual(actual, expected, ignoreColumnOrder=True)`",
+        "es_correcta": true,
+        "explicacion": "With ignoreColumnOrder, each expected column is compared with the actual column of the same name, so names, types and values are all checked. Row order is ignored by default."
+      },
+      {
+        "texto_opcion": "`assertDataFrameEqual(actual, expected, checkRowOrder=True)` after sorting both DataFrames by `id`",
+        "es_correcta": false,
+        "explicacion": "Sorting handles row order, which the default checkRowOrder=False already ignores. The columns would still be compared by position and would not match."
+      },
+      {
+        "texto_opcion": "`assertSchemaEqual(actual.schema, expected.schema)` followed by `assert actual.count() == expected.count()`",
+        "es_correcta": false,
+        "explicacion": "By default assertSchemaEqual compares columns in order, so it fails here. Comparing row counts does not check any values."
+      },
+      {
+        "texto_opcion": "`assertDataFrameEqual(actual, expected, ignoreColumnName=True)`",
+        "es_correcta": false,
+        "explicacion": "With ignoreColumnName, columns are compared by position without checking their names, so amount would be compared with id and the test would fail or check the wrong columns."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "Testing",
+      "assertDataFrameEqual",
+      "pytest"
+    ]
+  },
+  {
+    "pregunta": "A data contract says the `order_id` column of a Silver table must be declared `NOT NULL` (`nullable=False`). A CI test checks the schema produced by the transformation with `assertSchemaEqual(actual_df.schema, expected_schema)`, where `expected_schema` declares `order_id` as non-nullable. A code change accidentally made `order_id` nullable, yet the test still passes.\n\nHow should the test be changed?",
+    "opciones": [
+      {
+        "texto_opcion": "Compare `actual_df.schema.simpleString()` with `expected_schema.simpleString()`, because the simple string encodes nullability",
+        "es_correcta": false,
+        "explicacion": "simpleString() shows names and types but not nullability, so this check would also pass."
+      },
+      {
+        "texto_opcion": "Call `assertSchemaEqual(actual_df.schema, expected_schema, ignoreNullable=False)`",
+        "es_correcta": true,
+        "explicacion": "By default assertSchemaEqual ignores the nullable property (ignoreNullable=True). Setting it to False makes columns equal only if their nullability matches."
+      },
+      {
+        "texto_opcion": "Add `ignoreColumnOrder=True` so that `order_id` is matched by name, letting the nullable flag be compared field by field",
+        "es_correcta": false,
+        "explicacion": "Matching columns by name does not change the nullability check, which is still skipped by default."
+      },
+      {
+        "texto_opcion": "Replace it with `assertDataFrameEqual(actual_df, expected_df)`, because comparing DataFrames always checks nullability as part of the schema check",
+        "es_correcta": false,
+        "explicacion": "assertDataFrameEqual also defaults to ignoreNullable=True, so it would not catch the change either."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "Testing",
+      "assertSchemaEqual",
+      "Data contracts"
     ]
   }
 ]

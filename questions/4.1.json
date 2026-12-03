@@ -3,24 +3,24 @@
     "pregunta": "Finance asks for last month's DBU cost in USD per job. Which query pattern is correct?",
     "opciones": [
       {
-        "texto_opcion": "Read the job run's `execution_duration` from the Jobs UI",
+        "texto_opcion": "Export run durations from the Jobs UI and multiply each by the cluster's hourly DBU rate from the compute page",
         "es_correcta": false,
-        "explicacion": "Duration is not cost."
+        "explicacion": "Duration is not billed usage; actual DBU consumption and prices are in the billing system tables."
       },
       {
-        "texto_opcion": "Query `system.access.audit` for `runNow` events",
+        "texto_opcion": "Query `system.access.audit` for `runNow` and `submitRun` events of the `jobs` service and count runs per job",
         "es_correcta": false,
         "explicacion": "Audit events don't contain DBU usage."
       },
       {
-        "texto_opcion": "Join `system.billing.usage` (filtered on `usage_metadata.job_id` and the date range) with `system.billing.list_prices` on SKU and price effective dates, then sum `usage_quantity * pricing.default`",
+        "texto_opcion": "Join `system.billing.usage` (filtered by `usage_metadata.job_id` and date) to `system.billing.list_prices` on SKU and price period; sum `usage_quantity * pricing.default`",
         "es_correcta": true,
         "explicacion": "`usage` has DBU consumption with workload metadata; `list_prices` gives the list price per SKU over time."
       },
       {
-        "texto_opcion": "Query `system.compute.clusters` and multiply uptime by the node count",
+        "texto_opcion": "Join `system.compute.clusters` with `system.compute.node_types` and multiply node count by cluster uptime",
         "es_correcta": false,
-        "explicacion": "Cluster metadata does not contain billing usage or prices."
+        "explicacion": "Cluster and node type metadata do not contain billing usage or prices."
       }
     ],
     "tags": [
@@ -63,24 +63,24 @@
     "pregunta": "Which system tables help find jobs whose run durations have grown over the past 90 days?",
     "opciones": [
       {
-        "texto_opcion": "`system.information_schema.tables`",
+        "texto_opcion": "`system.information_schema.tables`, comparing `last_altered` across the jobs' target tables",
         "es_correcta": false,
-        "explicacion": "Table metadata."
+        "explicacion": "Table metadata, not job run durations."
       },
       {
-        "texto_opcion": "`system.storage.predictive_optimization_operations_history`",
+        "texto_opcion": "`system.storage.predictive_optimization_operations_history` filtered on `operation_type`",
         "es_correcta": false,
-        "explicacion": "Maintenance operations on tables."
+        "explicacion": "Records maintenance operations on tables, not job runs."
       },
       {
-        "texto_opcion": "`system.lakeflow.jobs` joined with `system.lakeflow.job_run_timeline` (and `job_task_run_timeline` for task detail)",
+        "texto_opcion": "`system.lakeflow.jobs` with `job_run_timeline` (and `job_task_run_timeline` for tasks)",
         "es_correcta": true,
         "explicacion": "The Lakeflow system tables record job metadata and run start/end times, enabling trend analysis beyond the UI's run history window."
       },
       {
-        "texto_opcion": "`system.billing.list_prices`",
+        "texto_opcion": "`system.billing.list_prices` joined to `system.billing.usage` on `sku_name`",
         "es_correcta": false,
-        "explicacion": "Pricing only."
+        "explicacion": "Pricing and cost per SKU, not run durations."
       }
     ],
     "tags": [
@@ -93,9 +93,9 @@
     "pregunta": "A team suspects clusters are over-provisioned. Which system table shows CPU and memory utilization per node over time?",
     "opciones": [
       {
-        "texto_opcion": "`system.billing.usage`",
+        "texto_opcion": "`system.billing.usage` by `usage_metadata.cluster_id`",
         "es_correcta": false,
-        "explicacion": "Shows DBUs, not utilization."
+        "explicacion": "Shows DBU consumption, not CPU or memory utilization."
       },
       {
         "texto_opcion": "`system.compute.node_timeline`",
@@ -108,9 +108,9 @@
         "explicacion": "Cluster configuration history, not utilization."
       },
       {
-        "texto_opcion": "`system.query.history`",
+        "texto_opcion": "`system.compute.warehouse_events`",
         "es_correcta": false,
-        "explicacion": "SQL warehouse and serverless query history."
+        "explicacion": "Records SQL warehouse start, stop and scaling events, not per-node utilization."
       }
     ],
     "tags": [
@@ -120,33 +120,34 @@
     ]
   },
   {
-    "pregunta": "Cost must be attributed to business units. Jobs have the custom tag `cost_center`. How is this used in system tables?",
+    "pregunta": "Finance wants last quarter's spend in USD per business unit. Every job and SQL warehouse carries the custom tag `cost_center`, and some workloads run on classic job clusters while others run on SQL warehouses. The answer must come from governed data in Unity Catalog and include list-price cost, not just runtime.\n\nWhich query approach meets the requirement?",
     "opciones": [
       {
-        "texto_opcion": "Tags appear only in the cloud provider's bill",
+        "texto_opcion": "Join `system.lakeflow.jobs` tags to `job_run_timeline` and multiply run duration by the cluster's node count",
         "es_correcta": false,
-        "explicacion": "They are also in Databricks system tables."
+        "explicacion": "Run duration times node count is not DBU consumption or cost, and this approach ignores SQL warehouse spend entirely."
       },
       {
-        "texto_opcion": "Query `system.access.audit` where action = 'tag'",
+        "texto_opcion": "Filter `system.access.audit` for `runNow` and `startCluster` events, then group them by `request_params.cost_center` for the quarter",
         "es_correcta": false,
-        "explicacion": "Audit records tag changes, not costs."
+        "explicacion": "Audit events record who did what, not how many DBUs were consumed, so they cannot produce a cost figure."
       },
       {
-        "texto_opcion": "Group `system.billing.usage` by `custom_tags['cost_center']`",
+        "texto_opcion": "Group `system.billing.usage` by `custom_tags['cost_center']` and join `system.billing.list_prices` on SKU and price validity window",
         "es_correcta": true,
-        "explicacion": "Custom tags on compute/jobs propagate to usage records, enabling chargeback queries."
+        "explicacion": "Correct. Each usage record carries the `custom_tags` map and a `usage_quantity` per SKU; joining `list_prices` (respecting `price_start_time`/`price_end_time`) converts DBUs to list-price cost, across clusters and warehouses alike."
       },
       {
-        "texto_opcion": "Tags are not propagated to billing data",
+        "texto_opcion": "Group `system.compute.clusters` by its `tags['cost_center']` and multiply by uptime from `node_timeline`",
         "es_correcta": false,
-        "explicacion": "Custom tags are propagated to usage records."
+        "explicacion": "Cluster metadata and node utilization do not record DBUs or prices, and SQL warehouse usage is not represented in these cluster tables."
       }
     ],
     "tags": [
       "4.1",
       "System tables",
-      "Tags"
+      "Tags",
+      "Billing"
     ]
   }
 ]

@@ -3,22 +3,22 @@
     "pregunta": "Match the expectation to its behaviour: rows violating `CONSTRAINT valid_id EXPECT (id IS NOT NULL) ON VIOLATION DROP ROW`.",
     "opciones": [
       {
-        "texto_opcion": "They are dropped from the target, and the violation counts are recorded in the pipeline event log",
+        "texto_opcion": "They are dropped from the target, and violation counts are recorded in the event log",
         "es_correcta": true,
         "explicacion": "`DROP ROW` (Python `@dp.expect_or_drop`) discards invalid rows and tracks metrics."
       },
       {
-        "texto_opcion": "They are moved automatically to a quarantine table",
+        "texto_opcion": "They are routed automatically to a `<table>_quarantine` table created by the pipeline",
         "es_correcta": false,
-        "explicacion": "Quarantine must be implemented explicitly."
+        "explicacion": "There is no automatic quarantine; it must be implemented explicitly."
       },
       {
-        "texto_opcion": "The update fails and no data is written",
+        "texto_opcion": "The update fails and the transaction rolls back, so no data is written to the target",
         "es_correcta": false,
         "explicacion": "That is `ON VIOLATION FAIL UPDATE` (`@dp.expect_or_fail`)."
       },
       {
-        "texto_opcion": "They are written to the target and counted as violations",
+        "texto_opcion": "They are written to the target, flagged as invalid and counted in the data quality metrics",
         "es_correcta": false,
         "explicacion": "That is the default (warn/retain) behaviour without an ON VIOLATION clause."
       }
@@ -33,19 +33,19 @@
     "pregunta": "Invalid rows must not reach Silver, yet must be kept for review. Which design implements a quarantine?",
     "opciones": [
       {
-        "texto_opcion": "```python\n@dp.table\n@dp.expect(\"valid_id\", \"id IS NOT NULL\")\ndef silver_orders(): ...\n```",
+        "texto_opcion": "```python\nrules = {\"valid_id\": \"id IS NOT NULL\", \"valid_amt\": \"amount >= 0\"}\n\n@dp.table\n@dp.expect_all(rules)\ndef silver_orders():\n    return spark.readStream.table(\"bronze_orders\")\n```",
         "es_correcta": false,
-        "explicacion": "Warn-only expectations still write the invalid rows to Silver."
+        "explicacion": "Warn-only expectations still write the invalid rows to Silver, and nothing keeps them separately for review."
       },
       {
-        "texto_opcion": "```python\n@dp.table\n@dp.expect_or_fail(\"valid_id\", \"id IS NOT NULL\")\ndef silver_orders(): ...\n```",
+        "texto_opcion": "```python\n@dp.table\n@dp.expect_all_or_fail({\"valid_id\": \"id IS NOT NULL\", \"valid_amt\": \"amount >= 0\"})\ndef silver_orders():\n    return spark.readStream.table(\"bronze_orders\")\n```",
         "es_correcta": false,
         "explicacion": "Fails the whole update instead of isolating bad rows."
       },
       {
-        "texto_opcion": "Delete invalid rows from Bronze nightly",
+        "texto_opcion": "Schedule a nightly job running `DELETE FROM bronze_orders WHERE id IS NULL OR amount < 0` before the pipeline update",
         "es_correcta": false,
-        "explicacion": "Loses raw data and still lets invalid rows reach Silver."
+        "explicacion": "Loses the raw data needed for review, and rows arriving between runs still reach Silver."
       },
       {
         "texto_opcion": "```python\nrules = {\"valid_id\": \"id IS NOT NULL\", \"valid_amt\": \"amount >= 0\"}\nquarantine_rule = \"NOT({0})\".format(\" AND \".join(rules.values()))\n\n@dp.table\n@dp.expect_all_or_drop(rules)\ndef silver_orders():\n    return spark.readStream.table(\"bronze_orders\")\n\n@dp.table\ndef quarantine_orders():\n    return spark.readStream.table(\"bronze_orders\").filter(quarantine_rule)\n```",
@@ -93,22 +93,22 @@
     "pregunta": "Dozens of tables share the same quality rules, which the data governance team maintains. What is a maintainable approach?",
     "opciones": [
       {
-        "texto_opcion": "Store rules centrally (e.g. a Delta table or Python module keyed by tag), load them into a dict, and apply with `@dp.expect_all`, `@dp.expect_all_or_drop` or `@dp.expect_all_or_fail`",
+        "texto_opcion": "Load the rules from a central Delta table or module into a dict and pass it to `@dp.expect_all*`",
         "es_correcta": true,
         "explicacion": "Expectations accept dicts of rules, so they can be generated from a central source."
       },
       {
-        "texto_opcion": "Encode rules as table comments",
+        "texto_opcion": "Record each rule as a column comment or table property (e.g. `TBLPROPERTIES ('quality.rule' = ...)`)",
         "es_correcta": false,
-        "explicacion": "Comments are documentation and are not enforced."
+        "explicacion": "Comments and custom properties are metadata and are not enforced."
       },
       {
-        "texto_opcion": "Use one expectation per pipeline only",
+        "texto_opcion": "Combine every rule into one `@dp.expect_or_drop` per pipeline, joining the conditions with `AND`",
         "es_correcta": false,
-        "explicacion": "You can define many expectations per dataset."
+        "explicacion": "You can define many expectations per dataset; a single combined rule loses per-rule metrics and per-table rules."
       },
       {
-        "texto_opcion": "Copy the rules into every decorator",
+        "texto_opcion": "Copy the rules into every table's `@dp.expect` decorators and review them in each pull request",
         "es_correcta": false,
         "explicacion": "Duplication leads to inconsistent rules."
       }

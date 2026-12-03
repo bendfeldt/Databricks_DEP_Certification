@@ -1,26 +1,26 @@
 [
   {
-    "pregunta": "A Kafka topic carries JSON payloads. After `spark.readStream.format('kafka')...load()`, the `value` column is binary. What is the correct next step to obtain typed columns?",
+    "pregunta": "A stream reads a Kafka topic whose `value` holds JSON. Producers add new fields every few weeks, and the Bronze table must keep those fields without anyone editing a schema or restarting the stream. Which read-side approach meets this requirement?",
     "opciones": [
       {
-        "texto_opcion": "Kafka records are automatically flattened into columns by Spark",
+        "texto_opcion": "`select(from_json(col('value').cast('string'), schema).alias('d'))` with an explicit schema, then `select('d.*')`",
         "es_correcta": false,
-        "explicacion": "Spark exposes key, value, topic, partition, offset, timestamp; parsing is your job."
+        "explicacion": "`from_json` returns only the fields in the given schema, so new fields are dropped until someone updates the schema."
       },
       {
-        "texto_opcion": "Use `cloudFiles.format = json`",
+        "texto_opcion": "Set `kafka.value.deserializer` to a JSON deserializer so Spark returns typed columns directly from the Kafka source",
         "es_correcta": false,
-        "explicacion": "That is an Auto Loader option for files, not Kafka."
+        "explicacion": "The Spark Kafka source always reads keys and values as bytes; deserializer options cannot be set."
       },
       {
-        "texto_opcion": "`select(from_json(col('value').cast('string'), schema).alias('d')).select('d.*')` (or `parse_json` to keep a VARIANT)",
+        "texto_opcion": "Set `cloudFiles.schemaEvolutionMode = 'addNewColumns'` on the Kafka reader so new fields are added to the schema",
+        "es_correcta": false,
+        "explicacion": "`cloudFiles.*` options belong to Auto Loader, not the Kafka source, and `addNewColumns` restarts the stream on change."
+      },
+      {
+        "texto_opcion": "`select(parse_json(col('value').cast('string')).alias('v'))`, then extract fields downstream with `v:field::type`",
         "es_correcta": true,
-        "explicacion": "Kafka delivers `key`/`value` as binary; cast to string and parse with an explicit schema or into VARIANT."
-      },
-      {
-        "texto_opcion": "Set `kafka.value.deserializer` to `JsonDeserializer`",
-        "es_correcta": false,
-        "explicacion": "Spark's Kafka source does not accept custom deserializers; it always returns bytes."
+        "explicacion": "`parse_json` stores each payload as VARIANT, which keeps any new fields without a predefined schema."
       }
     ],
     "tags": [
@@ -60,27 +60,27 @@
     ]
   },
   {
-    "pregunta": "PDF documents land in a volume and must be ingested incrementally (path, modification time, length and raw bytes) for later AI parsing. Which configuration is correct?",
+    "pregunta": "Scanned PDF contracts (up to 50 MB each) land continuously in a Unity Catalog volume. A Bronze table must incrementally capture each file's path, modification time, length and raw bytes for later AI parsing, and files that were already processed must not be read again. Which configuration is correct?",
     "opciones": [
       {
-        "texto_opcion": "`cloudFiles.format = 'pdf'`",
+        "texto_opcion": "`spark.readStream.format('cloudFiles').option('cloudFiles.format', 'text').option('wholetext', 'true')`",
         "es_correcta": false,
-        "explicacion": "There is no `pdf` format for Auto Loader."
-      },
-      {
-        "texto_opcion": "`spark.read.text(path)`",
-        "es_correcta": false,
-        "explicacion": "Reads text lines and is batch-only."
+        "explicacion": "The text format decodes bytes as strings, which corrupts binary PDF content."
       },
       {
         "texto_opcion": "`spark.readStream.format('cloudFiles').option('cloudFiles.format', 'binaryFile').load(path)`",
         "es_correcta": true,
-        "explicacion": "The `binaryFile` format returns `path`, `modificationTime`, `length` and `content` per file, and Auto Loader ingests new files incrementally."
+        "explicacion": "Auto Loader with the `binaryFile` format yields path, modificationTime, length and content, and tracks processed files in the checkpoint."
       },
       {
-        "texto_opcion": "`format('image')`",
+        "texto_opcion": "`spark.read.format('binaryFile').load(path)` in a nightly job that overwrites the Bronze table each time",
         "es_correcta": false,
-        "explicacion": "The image source decodes images and does not apply to PDFs."
+        "explicacion": "The batch read re-reads every file on every run instead of ingesting only new files."
+      },
+      {
+        "texto_opcion": "`cloudFiles.format = 'json'` with `cloudFiles.schemaHints = 'content BINARY'` to keep raw bytes",
+        "es_correcta": false,
+        "explicacion": "PDFs are not JSON; schema hints cannot make the JSON reader return the raw bytes of a file."
       }
     ],
     "tags": [
@@ -90,27 +90,27 @@
     ]
   },
   {
-    "pregunta": "A partner team requires the Silver table to be readable as Apache Iceberg by external engines, while the Databricks team keeps using Unity Catalog governance. Which option is most appropriate?",
+    "pregunta": "A partner reads data with Trino and other Iceberg engines. They need to query the Silver tables as Apache Iceberg, while the Databricks team keeps Unity Catalog governance and must not maintain a second copy of the data. Which option is most appropriate?",
     "opciones": [
       {
-        "texto_opcion": "Iceberg is not supported by Databricks",
+        "texto_opcion": "Share the tables with Databricks-to-Databricks OpenSharing so Trino reads them with the partner's metastore sharing identifier",
         "es_correcta": false,
-        "explicacion": "Unity Catalog supports managed Iceberg tables and Iceberg reads."
+        "explicacion": "Databricks-to-Databricks sharing needs a Unity Catalog-enabled Databricks recipient, not a Trino cluster."
       },
       {
-        "texto_opcion": "Export the table nightly as CSV",
+        "texto_opcion": "Create a foreign Iceberg catalog via Lakehouse Federation that points to the partner's catalog, and write the Silver tables there",
         "es_correcta": false,
-        "explicacion": "Loses schema, types and transactional guarantees."
+        "explicacion": "Foreign Iceberg tables are read-only in Databricks, so the team could not write Silver into them."
       },
       {
-        "texto_opcion": "Create a Unity Catalog managed Iceberg table (`CREATE TABLE ... USING ICEBERG`) or enable Iceberg reads (UniForm) on the Delta table, so external engines read it through the Iceberg REST catalog",
+        "texto_opcion": "Write a nightly Parquet copy to an external location, which the partner registers as an Iceberg table in their own catalog",
+        "es_correcta": false,
+        "explicacion": "This duplicates the data and moves governance of the copy outside Unity Catalog."
+      },
+      {
+        "texto_opcion": "Make them UC managed Iceberg tables (or enable Iceberg reads on Delta) and expose them via the Iceberg REST Catalog API",
         "es_correcta": true,
-        "explicacion": "Unity Catalog exposes managed Iceberg and UniForm tables to Iceberg clients while keeping UC permissions."
-      },
-      {
-        "texto_opcion": "Store the data in Parquet files without a catalog",
-        "es_correcta": false,
-        "explicacion": "There would be no table format, governance or ACID guarantees."
+        "explicacion": "External Iceberg engines can access Unity Catalog tables through the Iceberg REST Catalog API, with governance kept in Unity Catalog."
       }
     ],
     "tags": [
@@ -120,33 +120,124 @@
     ]
   },
   {
-    "pregunta": "An Auto Loader source directory receives millions of files per day; directory listing has become slow and expensive. What should be changed?",
+    "pregunta": "An Auto Loader stream reads from a UC external location that receives about 3 million files a day in nested folders. Directory listing now takes most of each micro-batch. The security team will not give Auto Loader its own cloud credentials or permission to create queues. What should be changed?",
     "opciones": [
       {
-        "texto_opcion": "Switch to `COPY INTO`",
-        "es_correcta": false,
-        "explicacion": "`COPY INTO` also lists files and is meant for smaller batch loads."
-      },
-      {
-        "texto_opcion": "Use file notification mode (e.g. `cloudFiles.useNotifications = true`, or managed file events on the external location)",
+        "texto_opcion": "Enable file events on the external location and set `cloudFiles.useManagedFileEvents = true` on the stream",
         "es_correcta": true,
-        "explicacion": "Notification-based discovery reads file events from a queue instead of listing the directory, which scales to large directories."
+        "explicacion": "With file events, Databricks sets up the notification subscription for the external location, so Auto Loader needs no separate credentials."
       },
       {
-        "texto_opcion": "Partition the source directory by second",
+        "texto_opcion": "Lower `cloudFiles.maxFilesPerTrigger` to 1,000 so each micro-batch has fewer files to discover in the directory",
         "es_correcta": false,
-        "explicacion": "That increases the number of directories to list."
+        "explicacion": "This limits how many files a batch processes, but discovery still lists the whole directory tree."
       },
       {
-        "texto_opcion": "Reduce `cloudFiles.maxFilesPerTrigger` to 1",
+        "texto_opcion": "Set `cloudFiles.useNotifications = true` with a service credential so Auto Loader creates its own queue and subscription",
         "es_correcta": false,
-        "explicacion": "This slows ingestion and doesn't fix listing cost."
+        "explicacion": "Classic notification mode needs credentials and permission to create cloud resources, which the security team forbids."
+      },
+      {
+        "texto_opcion": "Set `cloudFiles.useIncrementalListing = true` so each listing only scans prefixes after the last file processed",
+        "es_correcta": false,
+        "explicacion": "Incremental listing is deprecated, needs lexically ordered paths, and Databricks recommends file notifications instead."
       }
     ],
     "tags": [
       "2.1",
       "Auto Loader",
       "File notification"
+    ]
+  },
+  {
+    "pregunta": "Three independent Structured Streaming queries (fraud scoring, alerting, and a bronze archive) read the\nsame Amazon Kinesis stream in the default polling mode. After the third query was added, all three fall\nbehind and the driver logs repeatedly show \"Hit rate limit. Sleeping for 5 seconds.\" The platform team\nis not allowed to add shards, and the fraud and alerting queries must not accept higher latency.\n\nWhich change addresses the root cause?",
+    "opciones": [
+      {
+        "texto_opcion": "Union the three consumers into one query using a comma-separated streamName list and split the output in foreachBatch",
+        "es_correcta": false,
+        "explicacion": "A streamName list adds multiple streams to one query; it is not a way to multiplex consumers of the same stream, and coupling three workloads removes their independence."
+      },
+      {
+        "texto_opcion": "Raise maxFetchDuration and fetchBufferSize so each GetRecords call returns more data and fewer calls are needed per batch",
+        "es_correcta": false,
+        "explicacion": "These options tune prefetch duration and buffering; they do not change the five-calls-per-second-per-shard limit shared by all polling readers."
+      },
+      {
+        "texto_opcion": "Switch the queries to enhanced fan-out (EFO) so each is a registered consumer with dedicated per-shard throughput",
+        "es_correcta": true,
+        "explicacion": "EFO gives each registered consumer dedicated throughput of 2 MB/s per shard and pushes records instead of polling, so the queries stop competing for the shared GetRecords limit."
+      },
+      {
+        "texto_opcion": "Set minFetchPeriod to at least 600ms on each query so their combined GetRecords calls stay within the per-shard limit",
+        "es_correcta": false,
+        "explicacion": "Spacing fetches (200ms x N readers) avoids rate-limit errors, but it reduces how often each query fetches, which raises latency, violating the constraint."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Kinesis",
+      "Enhanced fan-out"
+    ]
+  },
+  {
+    "pregunta": "A team ingests order events from Google Pub/Sub with `spark.readStream.format(\"pubsub\")` into a bronze\nDelta table. They read that the connector provides exactly-once processing semantics and therefore\ndesigned the silver aggregation with no deduplication. Finance now reports that some orders are counted\ntwice and some late orders appear in the wrong window.\n\nWhat is the correct explanation and fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Exactly-once is lost because spark.speculation is disabled; enable speculation so slow fetch tasks are retried idempotently",
+        "es_correcta": false,
+        "explicacion": "The opposite is true: the Pub/Sub source does not support speculative execution with spark.speculation, and speculation has nothing to do with duplicates."
+      },
+      {
+        "texto_opcion": "Exactly-once covers rows the subscriber receives; Pub/Sub itself can publish duplicates and reorder, so dedupe on event keys",
+        "es_correcta": true,
+        "explicacion": "The docs state Pub/Sub might publish duplicate rows or deliver them out of order and that you must write code to handle both, for example deduplicating on a business key with a watermark."
+      },
+      {
+        "texto_opcion": "The query must use Trigger.AvailableNow, because only incremental-batch mode guarantees exactly-once delivery from Pub/Sub",
+        "es_correcta": false,
+        "explicacion": "AvailableNow only changes when the query stops; it does not remove publisher-side duplicates or reorder records."
+      },
+      {
+        "texto_opcion": "The subscriptionId is shared with another consumer; set deleteSubscriptionOnStreamStop so each run gets a fresh subscription",
+        "es_correcta": false,
+        "explicacion": "That option only deletes the subscription when the stream stops (and needs editor role); a fresh subscription per run can lose or re-read messages rather than fix duplicates."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Pub/Sub",
+      "Duplicates"
+    ]
+  },
+  {
+    "pregunta": "Auto Loader ingests daily CSV exports (with headers) from a vendor into bronze using schema inference and a\n`cloudFiles.schemaLocation`. Analysts need `amount` as DECIMAL(12,2). The type must be the same no matter\nwhich files happen to be in the inference sample. A few rows contain values such as `N/A` in `amount`;\nthose rows must still be loaded and the raw value kept for review, and the stream must not fail.\n\nWhich configuration meets all requirements?",
+    "opciones": [
+      {
+        "texto_opcion": "Set cloudFiles.schemaEvolutionMode to addNewColumnsWithTypeWidening so amount is widened from STRING to DECIMAL",
+        "es_correcta": false,
+        "explicacion": "Type widening covers widening such as int to long or float to double; it does not convert an inferred STRING column into DECIMAL."
+      },
+      {
+        "texto_opcion": "Provide the full schema with .schema(...) and set mode to DROPMALFORMED so rows whose amount cannot be parsed are skipped silently",
+        "es_correcta": false,
+        "explicacion": "DROPMALFORMED drops the bad rows, which violates the requirement to load them and keep the raw value."
+      },
+      {
+        "texto_opcion": "Set cloudFiles.schemaHints to 'amount DECIMAL(12,2)' and rely on the _rescued_data column that inference adds",
+        "es_correcta": true,
+        "explicacion": "A schema hint fixes the type independently of sampling; values that do not match the type are placed in the rescued data column instead of failing or dropping the row."
+      },
+      {
+        "texto_opcion": "Set cloudFiles.inferColumnTypes to true so Spark samples the files and chooses numeric types, and keep the default rescued data column",
+        "es_correcta": false,
+        "explicacion": "Type inference depends on the sampled files; if an N/A value is in the sample, amount is inferred as STRING, so the type is not deterministic."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Auto Loader",
+      "CSV",
+      "Schema hints"
     ]
   }
 ]

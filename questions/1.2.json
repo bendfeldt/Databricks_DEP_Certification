@@ -1,26 +1,26 @@
 [
   {
-    "pregunta": "A job running on serverless compute fails with `ModuleNotFoundError: No module named 'great_expectations'`. The package was previously installed with a cluster-scoped library on classic compute. What is the correct fix?",
+    "pregunta": "A job is migrated from classic job compute to serverless. On classic compute, `great_expectations` was installed by a cluster-scoped init script. The first serverless run fails with `ModuleNotFoundError: No module named 'great_expectations'`. What is the correct fix?",
     "opciones": [
       {
-        "texto_opcion": "Add an init script that runs `pip install great_expectations`",
+        "texto_opcion": "Add `great_expectations` to the job's `spark_conf` under `spark.jars.packages`, so it is resolved when the session starts",
         "es_correcta": false,
-        "explicacion": "Serverless compute does not support init scripts."
+        "explicacion": "`spark.jars.packages` resolves JVM (Maven) packages, not Python modules, and serverless supports only a limited set of Spark configs."
       },
       {
-        "texto_opcion": "Add `great_expectations` (pinned to a version) to the task's serverless environment dependencies, e.g. the Environment panel or `environments[].spec.dependencies` in the job/bundle",
+        "texto_opcion": "Upload the package to a Unity Catalog volume and install it as a compute-scoped library from the job's Libraries tab",
+        "es_correcta": false,
+        "explicacion": "Compute-scoped libraries are not supported for serverless notebook tasks; dependencies go in the environment instead."
+      },
+      {
+        "texto_opcion": "Add a pinned `great_expectations==<version>` to the task's serverless environment (`environments[].spec.dependencies`)",
         "es_correcta": true,
-        "explicacion": "Serverless jobs install Python dependencies from the environment specification attached to the task."
+        "explicacion": "Serverless tasks install Python dependencies from their environment specification; pinning keeps runs reproducible."
       },
       {
-        "texto_opcion": "Switch the notebook language to Scala",
+        "texto_opcion": "Keep the init script and reference it from a `job_clusters` entry in the job, so serverless runs it before the task starts",
         "es_correcta": false,
-        "explicacion": "The language is irrelevant; the dependency must be declared in the serverless environment."
-      },
-      {
-        "texto_opcion": "Attach the library in the cluster's Libraries tab",
-        "es_correcta": false,
-        "explicacion": "There is no user-managed cluster on serverless, so cluster libraries do not apply."
+        "explicacion": "Serverless compute does not support compute-scoped init scripts, and a `job_clusters` entry would put the task back on classic compute."
       }
     ],
     "tags": [
@@ -33,22 +33,22 @@
     "pregunta": "After adding `pandas==1.3.5` to a task's dependencies, the job fails with an error originating in a library that ships with the runtime and requires a newer pandas. What is the best practice to resolve this?",
     "opciones": [
       {
-        "texto_opcion": "Run `pip uninstall pandas` at the top of the notebook",
+        "texto_opcion": "Run `%pip uninstall -y pandas` at the top of the notebook and then `%pip install pandas==1.3.5`",
         "es_correcta": false,
-        "explicacion": "Removing a core runtime dependency breaks the environment further."
+        "explicacion": "Removing a core runtime dependency breaks the environment further, and reinstalling 1.3.5 brings back the same version conflict."
       },
       {
-        "texto_opcion": "Retry the job; dependency resolution is non-deterministic",
+        "texto_opcion": "Retry the job, because pip's dependency resolution is non-deterministic between job runs",
         "es_correcta": false,
         "explicacion": "The conflict is deterministic and will recur."
       },
       {
-        "texto_opcion": "Pin every package in the environment to the oldest available version",
+        "texto_opcion": "Pin every package in the environment to the oldest version available on PyPI",
         "es_correcta": false,
         "explicacion": "Downgrading everything creates more conflicts."
       },
       {
-        "texto_opcion": "Remove or relax the pin so it is compatible with the runtime/environment version's pre-installed packages, or upgrade the code to work with the provided version",
+        "texto_opcion": "Relax the pin to fit the environment's pre-installed pandas, or update code for that version",
         "es_correcta": true,
         "explicacion": "Overriding packages bundled with the runtime/serverless environment version is a common source of conflicts; align your pins with the environment version or choose a newer environment version."
       }
@@ -60,27 +60,27 @@
     ]
   },
   {
-    "pregunta": "A team builds an internal wheel `utils-1.4.0-py3-none-any.whl` in CI. Where should they store it so that serverless jobs and pipelines across workspaces can install it with governed access?",
+    "pregunta": "CI builds an internal wheel `utils-1.4.0-py3-none-any.whl`. Serverless jobs and Lakeflow pipelines in three workspaces attached to the same Unity Catalog metastore must install it by path, and security requires access to the file to be governed and audited centrally. Where should the wheel be stored?",
     "opciones": [
       {
-        "texto_opcion": "Inside the `.git` folder of the repository",
-        "es_correcta": false,
-        "explicacion": "Git internals are not a distribution location for build artifacts."
-      },
-      {
-        "texto_opcion": "In the DBFS root at `dbfs:/FileStore/jars/`",
-        "es_correcta": false,
-        "explicacion": "DBFS root storage is not governed by Unity Catalog and is discouraged for libraries."
-      },
-      {
-        "texto_opcion": "In a Unity Catalog volume (e.g. `/Volumes/platform/libs/wheels/utils-1.4.0-py3-none-any.whl`) with `READ VOLUME` granted to the consumers",
+        "texto_opcion": "In a Unity Catalog volume such as `/Volumes/platform/libs/wheels/`, with `READ VOLUME` granted to the consuming groups",
         "es_correcta": true,
-        "explicacion": "UC volumes are the recommended, governed location for library files; access is controlled with UC privileges."
+        "explicacion": "Serverless environments and pipeline environments can install wheels from UC volume paths, and volume access is governed and audited by Unity Catalog across all attached workspaces."
       },
       {
-        "texto_opcion": "On the local disk of the driver node",
+        "texto_opcion": "In the DBFS root under `dbfs:/FileStore/wheels/`, referenced from each job and pipeline by its `dbfs:/` path",
         "es_correcta": false,
-        "explicacion": "Local disk is ephemeral and not reachable by other compute."
+        "explicacion": "The DBFS root is not governed by Unity Catalog and is not a recommended location for libraries."
+      },
+      {
+        "texto_opcion": "Committed to the bundle's Git repository and referenced from `/Workspace/Repos/<user>/project/dist/` in each environment",
+        "es_correcta": false,
+        "explicacion": "Binaries in Git are an anti-pattern, the path is tied to one user's Git folder, and access is not governed by Unity Catalog."
+      },
+      {
+        "texto_opcion": "In `/Workspace/Shared/libs/` of each workspace, uploaded by CI three times and protected with folder-level workspace permissions",
+        "es_correcta": false,
+        "explicacion": "Workspace files can hold wheels, but they are per workspace, so the file is duplicated and not governed centrally by Unity Catalog."
       }
     ],
     "tags": [
@@ -90,27 +90,27 @@
     ]
   },
   {
-    "pregunta": "A Lakeflow (Spark Declarative) pipeline needs the `phonenumbers` PyPI package in its Python source files. What is the recommended way to make it available?",
+    "pregunta": "A serverless Lakeflow pipeline imports `phonenumbers` in several Python source files. Today the first source file runs `%pip install phonenumbers` followed by `dbutils.library.restartPython()`, and updates fail intermittently. What should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Run `!pip install phonenumbers` from a separate notebook before starting the pipeline",
+        "texto_opcion": "Keep the `%pip install` with a pinned version but drop the `restartPython()` call, so each update installs the package at runtime",
         "es_correcta": false,
-        "explicacion": "The pipeline runs on its own compute; packages installed elsewhere are not visible to it."
+        "explicacion": "Databricks recommends declaring dependencies in Environment settings rather than installing at runtime; a runtime install also re-runs on every update."
       },
       {
-        "texto_opcion": "Declare the package (pinned, e.g. `phonenumbers==8.13.*`) in the pipeline's Environment settings (Settings > Pipeline environment > Add dependency)",
+        "texto_opcion": "Remove the runtime install and declare a pinned `phonenumbers==8.13.*` in the pipeline's Environment settings as a dependency",
         "es_correcta": true,
-        "explicacion": "It is installed on pipeline compute before the dataflow graph is evaluated. Databricks recommends declaring dependencies there rather than installing them at runtime."
+        "explicacion": "Databricks recommends declaring all pipeline Python dependencies in the Environment settings; pipelines do not support restarting Python with `restartPython()`, and declared dependencies can be cached across runs."
       },
       {
-        "texto_opcion": "Add the package to `spark.jars.packages` in the pipeline configuration",
+        "texto_opcion": "Add `phonenumbers` as a Maven library in the pipeline's `libraries` settings, so it is distributed to the driver and all workers",
         "es_correcta": false,
-        "explicacion": "That setting is for JVM/Maven artifacts, not Python packages."
+        "explicacion": "`phonenumbers` is a Python package; pipelines support only SQL and Python, and Databricks warns that installing JVM libraries causes unpredictable behavior."
       },
       {
-        "texto_opcion": "Pipelines cannot use third-party Python packages",
+        "texto_opcion": "Move the install into a cluster-scoped init script on the pipeline compute, so the package exists before any source file is evaluated",
         "es_correcta": false,
-        "explicacion": "They can, as long as dependencies are declared for the pipeline."
+        "explicacion": "Serverless pipelines do not support init scripts, and Databricks recommends Environment settings over init scripts even on classic compute."
       }
     ],
     "tags": [
@@ -120,27 +120,27 @@
     ]
   },
   {
-    "pregunta": "Installing a dependency from a `.tar.gz` source archive fails on serverless compute with `error: Microsoft Visual C++ / gcc required` style build errors. What is the most robust fix?",
+    "pregunta": "A serverless job installs an internal dependency from a `.tar.gz` source archive stored in a Unity Catalog volume. The installation fails while compiling a C extension, so the task never starts. Which fix is the most robust?",
     "opciones": [
       {
-        "texto_opcion": "Rename the archive to `.whl`",
+        "texto_opcion": "Switch the job from performance-optimized to standard mode so environment setup gets more time before the task times out",
         "es_correcta": false,
-        "explicacion": "Renaming does not change its contents; pip will reject it as an invalid wheel."
+        "explicacion": "Performance mode affects startup speed and cost, not whether a compiler is available to build the archive."
       },
       {
-        "texto_opcion": "Increase the job timeout",
+        "texto_opcion": "Add `--no-binary :all:` to the requirements so pip consistently builds every dependency from source in the same way",
         "es_correcta": false,
-        "explicacion": "The failure is a compilation error, not a timeout."
+        "explicacion": "This forces even more source builds and makes the compilation problem worse."
       },
       {
-        "texto_opcion": "Install the archive twice so the cache is warm",
-        "es_correcta": false,
-        "explicacion": "Retrying will fail the same way."
-      },
-      {
-        "texto_opcion": "Pre-build a wheel in CI for the environment's Python version (pure-Python `py3-none-any` where possible, or both `x86_64` and `aarch64` wheels for native extensions) and install the wheel instead of the source archive",
+        "texto_opcion": "Build a pure-Python wheel in CI (or both `x86_64` and `aarch64` wheels) for the environment's Python version and install it",
         "es_correcta": true,
-        "explicacion": "Source distributions must be compiled at install time, and build tooling may be missing. Serverless may run on either CPU architecture, so native wheels must cover both."
+        "explicacion": "A pre-built wheel installs without compiling anything. Serverless does not guarantee a CPU architecture, so use `py3-none-any` or ship both architecture variants."
+      },
+      {
+        "texto_opcion": "Add `gcc` and `build-essential` to the task's environment dependency list, so the compiler is installed before pip builds the archive",
+        "es_correcta": false,
+        "explicacion": "Environment dependencies are pip requirements; OS packages such as compilers cannot be installed through them."
       }
     ],
     "tags": [
@@ -153,22 +153,22 @@
     "pregunta": "A bundle-deployed job works in `dev` but fails in `prod` because a library version differs. The library is listed without a version in the task definition. What prevents this class of problem?",
     "opciones": [
       {
-        "texto_opcion": "Pin exact versions (or use a lock file / built wheel with pinned requirements) so every target installs identical packages",
+        "texto_opcion": "Pin exact versions (or ship a wheel with pinned requirements) so all targets match",
         "es_correcta": true,
         "explicacion": "Unpinned dependencies resolve to whatever is latest at install time, which differs between deploys. Pinning makes environments reproducible."
       },
       {
-        "texto_opcion": "Using all-purpose clusters in prod",
+        "texto_opcion": "Run prod tasks on an all-purpose cluster with the same Databricks Runtime as dev",
         "es_correcta": false,
-        "explicacion": "Compute type does not pin library versions."
+        "explicacion": "Using the same compute type or runtime does not pin the version of an unpinned PyPI library."
       },
       {
-        "texto_opcion": "Running `bundle validate` after deploying",
+        "texto_opcion": "Run `databricks bundle validate -t prod` after each deploy to catch the drift",
         "es_correcta": false,
         "explicacion": "Validation checks configuration syntax, not runtime package resolution."
       },
       {
-        "texto_opcion": "Deploying prod with `--force`",
+        "texto_opcion": "Deploy prod with `databricks bundle deploy -t prod --force` so libraries are reinstalled fresh",
         "es_correcta": false,
         "explicacion": "`--force` overrides validations such as Git branch checks (locks are overridden by `--force-lock`); neither affects dependency versions."
       }
@@ -176,6 +176,70 @@
     "tags": [
       "1.2",
       "Declarative Automation Bundles",
+      "Dependencies"
+    ]
+  },
+  {
+    "pregunta": "A team fixes a bug in its internal package, rebuilds `acme_utils-2.3.0-py3-none-any.whl` in CI, and overwrites the file at the same Unity Catalog volume path. Several serverless jobs list that path as a dependency in their environment. The next scheduled runs succeed but still produce the old, buggy output. The task logs show no installation errors.\n\nWhat is the most likely cause, and what is the fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Serverless jobs pin each wheel to the volume file's version at job creation time; recreate the job environment so it re-reads the volume path",
+        "es_correcta": false,
+        "explicacion": "Jobs do not take a snapshot of the volume file when the job is created. The problem is that the cached environment keys on the package version, and that has not changed."
+      },
+      {
+        "texto_opcion": "The volume needs `READ VOLUME` granted again after every overwrite; regrant it to the job's run-as principal so the new file is downloaded",
+        "es_correcta": false,
+        "explicacion": "Overwriting a file does not change grants on the volume. A permission problem would cause an installation failure, not stale code."
+      },
+      {
+        "texto_opcion": "The job's environment version is out of date; upgrade the task's environment version so that dependencies are always reinstalled on the next run",
+        "es_correcta": false,
+        "explicacion": "Changing the environment version does not address the cause. The cached virtual environment still resolves the same package version to the old build."
+      },
+      {
+        "texto_opcion": "The serverless environment cache still holds version 2.3.0; publish the fix under a new version (for example 2.3.1) and reference it",
+        "es_correcta": true,
+        "explicacion": "The docs say that when you change the implementation of a custom Python package used in a serverless job, you must also update its version number for jobs to pick up the new implementation."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Serverless",
+      "Dependencies",
+      "Wheels",
+      "Troubleshooting"
+    ]
+  },
+  {
+    "pregunta": "A company blocks public PyPI. All Python packages must come from an internal, authenticated Artifactory index. Dozens of serverless notebooks, serverless jobs and Lakeflow pipelines need packages from it. Security does not allow repository credentials in job, pipeline or bundle definitions, and installs from code at runtime are not allowed.\n\nWhich approach meets all of these constraints?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `--index-url https://user:token@artifactory/simple` as the first line of each task's and pipeline's environment dependencies",
+        "es_correcta": false,
+        "explicacion": "Putting the index URL in the dependency spec works technically, but it places credentials in job and pipeline definitions, which the policy forbids."
+      },
+      {
+        "texto_opcion": "Add a first notebook cell that sets `os.environ['PIP_INDEX_URL']` from a Databricks secret before the workload imports anything",
+        "es_correcta": false,
+        "explicacion": "Serverless resolves and installs dependencies before notebook or task code runs, so environment variables set at runtime have no effect on installation."
+      },
+      {
+        "texto_opcion": "Configure a cluster-scoped init script that writes `/etc/pip.conf` with the index URL and a token read from a secret scope",
+        "es_correcta": false,
+        "explicacion": "Serverless compute, including serverless pipelines, does not support init scripts."
+      },
+      {
+        "texto_opcion": "Have a workspace admin configure Artifactory as the default Python package repository, backed by Databricks secrets",
+        "es_correcta": true,
+        "explicacion": "Default package repositories apply to notebooks, jobs and Lakeflow pipelines. Users can then install packages without setting index-url or extra-index-url, and credentials stay in secrets."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Serverless",
+      "Lakeflow Pipelines",
+      "Private repositories",
       "Dependencies"
     ]
   }

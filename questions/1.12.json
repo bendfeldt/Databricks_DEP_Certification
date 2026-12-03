@@ -15,7 +15,7 @@
       {
         "texto_opcion": "Enable high memory on every task",
         "es_correcta": false,
-        "explicacion": "High memory addresses out-of-memory errors in notebook tasks; it does not lower cost."
+        "explicacion": "High memory raises notebook REPL memory (16 GB → 32 GB) to fix out-of-memory errors and has a higher DBU emission rate, so it increases cost rather than lowering it."
       },
       {
         "texto_opcion": "Switch the job to an all-purpose cluster with auto-termination of 10 minutes",
@@ -33,22 +33,22 @@
     "pregunta": "A serverless **notebook task** fails with out-of-memory errors while running pandas logic on the driver. Code changes are planned but a quick fix is needed. What can be configured?",
     "opciones": [
       {
-        "texto_opcion": "Add an init script that increases the JVM heap",
+        "texto_opcion": "Add an init script to the task that raises the driver JVM heap size",
         "es_correcta": false,
         "explicacion": "Serverless compute does not support init scripts."
       },
       {
-        "texto_opcion": "Set the **Memory** option to high memory in the notebook's Environment side pane",
+        "texto_opcion": "Set **Memory** to high memory in the notebook's Environment side pane",
         "es_correcta": true,
-        "explicacion": "Serverless notebook tasks can be configured to use a higher memory size; high memory is available only for notebook task types."
+        "explicacion": "Serverless notebook tasks can use high memory (32 GB instead of 16 GB). It enlarges the notebook REPL (driver Python) memory used by pandas, not the Spark session; it is available only for notebook tasks (Public Preview) and bills at a higher DBU rate."
       },
       {
-        "texto_opcion": "Choose a larger driver node type in the task's cluster settings",
+        "texto_opcion": "Choose a larger driver node type in the task's compute settings",
         "es_correcta": false,
         "explicacion": "Serverless has no user-selected node types."
       },
       {
-        "texto_opcion": "Set `spark.driver.memory` with `spark.conf.set` at the top of the notebook",
+        "texto_opcion": "Run `spark.conf.set('spark.driver.memory', '32g')` at the top of the notebook",
         "es_correcta": false,
         "explicacion": "Driver memory can't be changed at runtime, and serverless restricts supported Spark properties."
       }
@@ -63,22 +63,22 @@
     "pregunta": "A serverless job task calls an external payment API and is **not idempotent**: it must run at most once. What should the engineer configure?",
     "opciones": [
       {
-        "texto_opcion": "Switch the task to standard performance mode",
+        "texto_opcion": "Switch the serverless task from performance optimized mode to standard performance mode in the job settings",
         "es_correcta": false,
         "explicacion": "Performance mode trades startup latency for cost; it does not control retries."
       },
       {
-        "texto_opcion": "In the task's retry policy, uncheck **Enable serverless auto-optimization (may include additional retries)**",
+        "texto_opcion": "In the retry policy, uncheck **Enable serverless auto-optimization (may include additional retries)**",
         "es_correcta": true,
         "explicacion": "Serverless auto-optimization is on by default and can retry failed tasks. Databricks recommends keeping it on, except for workloads that must run at most once."
       },
       {
-        "texto_opcion": "Set `max_retries` to 3 so failures are visible sooner",
+        "texto_opcion": "Set `max_retries: 3` with a `min_retry_interval_millis` so failures surface sooner",
         "es_correcta": false,
         "explicacion": "Retries are exactly what must be avoided for an at-most-once task."
       },
       {
-        "texto_opcion": "Use a For each task with concurrency 1",
+        "texto_opcion": "Wrap the task in a For each task with `concurrency: 1` so it executes only once",
         "es_correcta": false,
         "explicacion": "Concurrency limits parallel iterations; it does not prevent automatic retries."
       }
@@ -94,22 +94,22 @@
     "pregunta": "A team wants serverless job runs to be reproducible across months, with their internal wheel and a few PyPI packages installed. Which configuration follows Databricks guidance?",
     "opciones": [
       {
-        "texto_opcion": "Bake the packages into a custom Docker image for serverless",
+        "texto_opcion": "Bake the wheel and PyPI packages into a custom image with Databricks Container Services",
         "es_correcta": false,
-        "explicacion": "Serverless does not use custom container images; dependencies go in the environment."
+        "explicacion": "Serverless does not use custom container images (Databricks Container Services is classic compute only); dependencies go in the environment."
       },
       {
-        "texto_opcion": "Attach the wheel as a cluster-scoped library and use a compute policy to pin versions",
+        "texto_opcion": "Attach the wheel as a cluster-scoped library and pin versions through a compute policy's libraries",
         "es_correcta": false,
         "explicacion": "Serverless does not support compute policies or cluster-scoped libraries."
       },
       {
-        "texto_opcion": "Leave the environment version unset and install packages with `%pip` inside each run",
+        "texto_opcion": "Leave the environment version unset and run `%pip install` for the packages at the start of each run",
         "es_correcta": false,
-        "explicacion": "Unpinned versions and runtime installs make runs less reproducible."
+        "explicacion": "If unset, a saved job gets the latest environment version at creation and keeps it, but runtime `%pip` installs of unpinned packages can resolve differently each run. Databricks recommends explicitly selecting the environment version and pinning dependencies."
       },
       {
-        "texto_opcion": "Explicitly select an environment version for the task's serverless environment and list dependencies in requirements.txt format, pointing to the wheel in workspace files or a Unity Catalog volume",
+        "texto_opcion": "Pin the serverless environment version and list pinned dependencies, with the wheel in a UC volume",
         "es_correcta": true,
         "explicacion": "Environment versions give a stable client API while Databricks upgrades the server side; pinning the version and dependencies keeps runs repeatable."
       }
@@ -125,22 +125,22 @@
     "pregunta": "A Structured Streaming notebook uses `trigger(processingTime='5 minutes')` and must move to serverless jobs compute. What change is required?",
     "opciones": [
       {
-        "texto_opcion": "Remove the checkpoint location, since serverless manages state",
+        "texto_opcion": "Remove the checkpoint location, because serverless compute manages streaming state itself",
         "es_correcta": false,
         "explicacion": "Checkpoints are still required for fault tolerance."
       },
       {
-        "texto_opcion": "None; all triggers are supported on serverless",
+        "texto_opcion": "Nothing; serverless supports `processingTime` triggers as long as the interval is under 1 hour",
         "es_correcta": false,
-        "explicacion": "Time-based trigger intervals aren't supported on serverless compute."
+        "explicacion": "Time-based trigger intervals aren't supported on serverless compute, whatever the interval."
       },
       {
-        "texto_opcion": "Use `trigger(availableNow=True)` and schedule the job (bounding batch size with `maxFilesPerTrigger`/`maxBytesPerTrigger` if needed)",
+        "texto_opcion": "Use `trigger(availableNow=True)` and run the job on a schedule or as a continuous job",
         "es_correcta": true,
-        "explicacion": "Serverless supports Structured Streaming with Trigger.AvailableNow. Limiting the data per micro-batch keeps memory predictable."
+        "explicacion": "Serverless supports Structured Streaming with Trigger.AvailableNow. Limiting the data per micro-batch keeps memory predictable. For near-continuous processing, run it in a continuous job with AvailableNow, or use a serverless pipeline in continuous mode."
       },
       {
-        "texto_opcion": "Switch to `trigger(continuous='1 second')`",
+        "texto_opcion": "Switch to `trigger(continuous='1 second')`, the low-latency mode serverless uses instead",
         "es_correcta": false,
         "explicacion": "Continuous processing isn't supported there either."
       }
@@ -155,22 +155,22 @@
     "pregunta": "Which workload should stay on classic jobs compute instead of moving to serverless?",
     "opciones": [
       {
-        "texto_opcion": "A notebook task that needs an extra PyPI package",
+        "texto_opcion": "A notebook task that needs a pinned PyPI package and a private wheel not in the base environment",
         "es_correcta": false,
-        "explicacion": "Serverless installs dependencies from the environment configuration."
+        "explicacion": "Serverless installs PyPI packages and wheels (from workspace files or UC volumes) from the environment configuration."
       },
       {
-        "texto_opcion": "A job that needs a cluster-scoped init script to install an OS-level agent, or a run that lasts longer than 7 days",
+        "texto_opcion": "A job that needs a cluster-scoped init script to install an OS agent, or runs longer than 7 days",
         "es_correcta": true,
         "explicacion": "Serverless doesn't support init scripts or compute policies, and serverless runs have a 7-day maximum runtime."
       },
       {
-        "texto_opcion": "A job that should start quickly without managing clusters",
+        "texto_opcion": "A job that should start in seconds without anyone sizing or managing clusters",
         "es_correcta": false,
         "explicacion": "That is the main benefit of serverless."
       },
       {
-        "texto_opcion": "A scheduled SQL and Python ETL job with a 30-minute runtime",
+        "texto_opcion": "A scheduled SQL and Python ETL job that runs nightly for about 30 minutes",
         "es_correcta": false,
         "explicacion": "A typical serverless use case."
       }
@@ -179,6 +179,38 @@
       "1.12",
       "Compute choice",
       "Serverless limitations"
+    ]
+  },
+  {
+    "pregunta": "A serverless job has two kinds of tasks. A fraud-feature task must finish within 5 minutes of the job being started by a table update trigger. Three backfill tasks have no deadline and use most of the DBUs. The team wants to cut cost on the backfill work without risking the 5-minute SLA.\n\nWhat should they do?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep the job performance-optimized and enable high memory on the backfill tasks so that they finish sooner and use fewer DBUs",
+        "es_correcta": false,
+        "explicacion": "High memory raises the DBU emission rate. It addresses out-of-memory errors, not cost."
+      },
+      {
+        "texto_opcion": "Switch the whole job to standard mode and set a 5-minute timeout with retries on the fraud-feature task to protect the SLA",
+        "es_correcta": false,
+        "explicacion": "Standard mode typically takes 4 to 6 minutes just to start, so the SLA would be missed. Retries add more delay."
+      },
+      {
+        "texto_opcion": "Turn off **Performance optimized** on the three backfill tasks only, and leave it on for the fraud-feature task",
+        "es_correcta": false,
+        "explicacion": "Performance mode is set at the job level and applies to every serverless task in the job. It cannot be set per task."
+      },
+      {
+        "texto_opcion": "Move the backfill tasks into a separate job in standard mode and call it from the original job with a Run Job task",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends splitting time-sensitive and deferrable tasks into separate jobs. A job run by a Run Job task uses its own performance mode."
+      }
+    ],
+    "tags": [
+      "1.12",
+      "Serverless",
+      "Performance mode",
+      "Lakeflow Jobs",
+      "Run Job task"
     ]
   }
 ]

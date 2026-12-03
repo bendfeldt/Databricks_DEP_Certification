@@ -1,26 +1,26 @@
 [
   {
-    "pregunta": "Operations wants an email when daily order volume drops by more than 30% versus the 7-day average. What is the most direct Databricks-native approach?",
+    "pregunta": "Operations wants an email when daily order volume drops more than 30% below the trailing 7-day average. The check must not create failed job runs (failures page the platform on-call), and recipients should receive mail only when the drop condition is met.\n\nWhat is the most direct approach?",
     "opciones": [
       {
-        "texto_opcion": "A job that fails intentionally when volume drops",
+        "texto_opcion": "An `expect_or_fail` expectation on the orders streaming table that checks the daily total against the 7-day average",
         "es_correcta": false,
-        "explicacion": "Misuses job failure semantics; alerts are the proper tool."
+        "explicacion": "Expectations validate individual records, and `expect_or_fail` stops the pipeline update, producing a failure instead of a notification."
       },
       {
-        "texto_opcion": "A dashboard refreshed daily that someone checks manually",
-        "es_correcta": false,
-        "explicacion": "No automatic notification."
-      },
-      {
-        "texto_opcion": "Create a Databricks SQL alert on a query computing the drop percentage, with a condition (e.g. `drop_pct > 30`), a schedule, and notification destinations",
+        "texto_opcion": "A SQL alert on a query computing `drop_pct`, with condition `drop_pct > 30`, a daily schedule and an email destination",
         "es_correcta": true,
-        "explicacion": "Alerts evaluate a query on a schedule and notify destinations (email, Slack, webhook, etc.) when the condition is met."
+        "explicacion": "Correct. SQL alerts run their query on a schedule and notify destinations only when the defined condition is met against the result, without any job failure."
       },
       {
-        "texto_opcion": "An expectation on the orders table",
+        "texto_opcion": "A notebook task that raises an exception when the drop exceeds 30%, with the job's on-failure email notification set to Operations",
         "es_correcta": false,
-        "explicacion": "Expectations validate individual rows, not aggregate business metrics."
+        "explicacion": "This works mechanically but deliberately creates failed runs, which the stem forbids, and conflates business signals with operational failures."
+      },
+      {
+        "texto_opcion": "A dashboard subscription on the orders dashboard that emails a snapshot to Operations every morning",
+        "es_correcta": false,
+        "explicacion": "Subscriptions send snapshots on schedule regardless of the data, so recipients get mail every day instead of only when volume drops."
       }
     ],
     "tags": [
@@ -30,27 +30,27 @@
     ]
   },
   {
-    "pregunta": "A job should run a remediation task only when an alert's condition is triggered. How can this be built?",
+    "pregunta": "A job contains a SQL alert task `check_late_orders`. A downstream remediation task must run only when the alert evaluates to TRIGGERED, and must be skipped when the alert is OK.\n\nHow should the dependency be configured?",
     "opciones": [
       {
-        "texto_opcion": "Add a SQL alert task to the job, then use an If/else condition task on the alert's evaluation result (e.g. triggered vs OK) to branch to the remediation task",
+        "texto_opcion": "Add an If/else condition task testing `{{tasks.check_late_orders.output.alert_state}} == \"TRIGGERED\"` and attach remediation to its true branch",
         "es_correcta": true,
-        "explicacion": "Alerts can be evaluated inside jobs and their outcome used for conditional branching."
+        "explicacion": "Correct. The dynamic value reference `tasks.<task>.output.alert_state` returns UNKNOWN, OK or TRIGGERED, and an If/else condition task branches on it."
       },
       {
-        "texto_opcion": "Configure the alert to delete the job",
+        "texto_opcion": "Set `run_if: ALL_DONE` on the remediation task and have its notebook re-run the alert query, exiting early if no rows return",
         "es_correcta": false,
-        "explicacion": "Not a branching mechanism."
+        "explicacion": "This always starts the remediation task and duplicates the alert logic in code instead of branching on the alert task's own result."
       },
       {
-        "texto_opcion": "Alerts cannot interact with jobs",
+        "texto_opcion": "Add an If/else condition task testing `{{tasks.check_late_orders.values.alert_state}} == \"TRIGGERED\"` and attach remediation to its true branch",
         "es_correcta": false,
-        "explicacion": "Alerts can be run as job tasks."
+        "explicacion": "`tasks.<task>.values.<name>` reads task values set with `dbutils.jobs.taskValues`; the alert state is exposed under `output.alert_state`, not as a task value."
       },
       {
-        "texto_opcion": "Use `run_if: AT_LEAST_ONE_FAILED` on all tasks",
+        "texto_opcion": "Set `run_if: AT_LEAST_ONE_FAILED` on the remediation task so it runs whenever the upstream alert task reports a triggered state",
         "es_correcta": false,
-        "explicacion": "Responds to failures, not alert conditions."
+        "explicacion": "A SQL alert task reports Succeeded whenever evaluation completes, whether or not the condition triggered, so this dependency would never fire on TRIGGERED."
       }
     ],
     "tags": [
@@ -60,27 +60,27 @@
     ]
   },
   {
-    "pregunta": "A platform team wants to be notified when any workspace's daily DBU usage exceeds a threshold. What is a suitable design?",
+    "pregunta": "A platform team must receive a Slack notification on any day when a single workspace's serverless and classic compute usage exceeds 5,000 DBUs. The check must cover all workspaces in the account and require no changes to running workloads.\n\nWhich design fits?",
     "opciones": [
       {
-        "texto_opcion": "A daily email of the cloud provider bill",
-        "es_correcta": false,
-        "explicacion": "Not Databricks-native and lagging."
-      },
-      {
-        "texto_opcion": "An alert on a query over `system.billing.usage` (optionally joined with `list_prices`) aggregating usage per workspace per day, with a threshold condition (budgets can also be used for account-level spend notifications)",
+        "texto_opcion": "A scheduled SQL alert on a query summing `system.billing.usage.usage_quantity` by `workspace_id` and `usage_date`, firing above 5,000",
         "es_correcta": true,
-        "explicacion": "Alerts can monitor any query result, including cost metrics from system tables."
+        "explicacion": "Correct. Billing usage covers all compute types across the account's workspaces; a SQL alert evaluates the threshold on a schedule and notifies a Slack destination."
       },
       {
-        "texto_opcion": "Cluster policies with a max DBU per hour only",
+        "texto_opcion": "A compute policy on every workspace setting a `dbus_per_hour` limit, with notifications when a cluster creation is rejected",
         "es_correcta": false,
-        "explicacion": "Policies limit cluster sizes but don't notify on aggregate usage."
+        "explicacion": "Policies cap cluster sizes at creation time; they do not measure daily usage, do not cover SQL warehouses or serverless, and change workloads."
       },
       {
-        "texto_opcion": "Set an alert on `system.access.audit` row count",
+        "texto_opcion": "A scheduled SQL alert on `system.compute.node_timeline` that sums CPU utilization per workspace and per day, firing above 5,000",
         "es_correcta": false,
-        "explicacion": "Measures activity, not cost."
+        "explicacion": "Node utilization metrics are not DBUs and exist only for classic compute nodes, so serverless usage would be missed entirely."
+      },
+      {
+        "texto_opcion": "A scheduled SQL alert on `system.query.history` summing `total_duration_ms` per workspace and per day, firing above a fixed threshold",
+        "es_correcta": false,
+        "explicacion": "Query history covers SQL statements only; execution time is not DBU consumption and jobs and pipelines on clusters are excluded."
       }
     ],
     "tags": [
@@ -93,22 +93,22 @@
     "pregunta": "A SQL warehouse occasionally has queries queued for several minutes. Which data source can an alert use to detect this?",
     "opciones": [
       {
-        "texto_opcion": "`system.billing.list_prices`",
+        "texto_opcion": "`system.billing.usage` filtered on `usage_metadata.warehouse_id`",
         "es_correcta": false,
-        "explicacion": "Prices only."
+        "explicacion": "Shows DBU usage, not queue times."
       },
       {
-        "texto_opcion": "The pipeline event log",
+        "texto_opcion": "The `flow_progress` events in the pipeline event log",
         "es_correcta": false,
         "explicacion": "Covers pipelines, not warehouse queries."
       },
       {
-        "texto_opcion": "The Delta transaction log of the queried tables",
+        "texto_opcion": "The Delta transaction log (`_delta_log`) of the tables the warehouse queries",
         "es_correcta": false,
         "explicacion": "Contains table commits, not query timings."
       },
       {
-        "texto_opcion": "`system.query.history` (e.g. queue/wait time and duration per statement on the warehouse)",
+        "texto_opcion": "`system.query.history`, using per-statement queue/wait time and duration",
         "es_correcta": true,
         "explicacion": "Query history exposes per-statement timings that alerts can evaluate."
       }
@@ -117,6 +117,68 @@
       "4.4",
       "Alerts",
       "Query health"
+    ]
+  },
+  {
+    "pregunta": "A schema contains about 400 bronze and silver tables written by many different jobs. The data platform team\nwants a Slack notification whenever any table in the schema is updated unusually late or receives far\nfewer rows than its history suggests. They do not want to define or maintain per-table thresholds, and\nnew tables added to the schema should be covered automatically.\n\nWhat should they configure?",
+    "opciones": [
+      {
+        "texto_opcion": "A data profiling monitor on each table with a custom metric for row count, plus a profile alert on the metric table",
+        "es_correcta": false,
+        "explicacion": "Profiling monitors are configured per table and require choosing metrics and thresholds; they do not learn freshness and completeness across a whole schema."
+      },
+      {
+        "texto_opcion": "Expectations with ON VIOLATION FAIL UPDATE on every table, so late or small loads fail the writing pipeline",
+        "es_correcta": false,
+        "explicacion": "Expectations validate row values inside Lakeflow pipelines; they cannot detect that a table was not updated or received fewer rows than usual."
+      },
+      {
+        "texto_opcion": "Enable anomaly detection on the schema and turn on its alert rule with a Slack notification destination",
+        "es_correcta": true,
+        "explicacion": "Anomaly detection learns per-table freshness and completeness from history across the schema, and a schema-level alert rule (which needs MANAGE on the schema) notifies a Slack destination for each unhealthy table."
+      },
+      {
+        "texto_opcion": "One Databricks SQL alert per table on DESCRIBE HISTORY output, with fixed thresholds for commit age and row count",
+        "es_correcta": false,
+        "explicacion": "This works only with hand-maintained per-table thresholds and alerts, which is exactly what the team wants to avoid."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "Anomaly detection",
+      "Data quality"
+    ]
+  },
+  {
+    "pregunta": "The finance team defines `net_revenue` once in the Unity Catalog metric view `fin.semantic.sales_mv`, and\nall dashboards query it with `MEASURE(net_revenue)`. Finance now wants an email when yesterday's net\nrevenue for any region falls below 80% of its 28-day average. The value in the alert must always match\nthe dashboards, even after finance changes the metric definition.\n\nHow should the alert be built?",
+    "opciones": [
+      {
+        "texto_opcion": "A Databricks SQL alert whose query reads MEASURE(net_revenue) from fin.semantic.sales_mv by region and date",
+        "es_correcta": true,
+        "explicacion": "Alerts can query a metric view by its fully qualified name, so the alert reuses the governed definition and stays aligned with the dashboards."
+      },
+      {
+        "texto_opcion": "Anomaly detection on the schema of fin.semantic.sales_mv, with an alert rule that fires when the metric view becomes unhealthy",
+        "es_correcta": false,
+        "explicacion": "Anomaly detection checks table freshness and completeness (and percent null), not the value of a business measure against a business rule."
+      },
+      {
+        "texto_opcion": "A data profiling monitor on the metric view with a custom metric for net revenue and a profile alert on its metric table",
+        "es_correcta": false,
+        "explicacion": "Profiling monitors are attached to tables and compute their own metrics; this duplicates the metric definition instead of reusing the metric view."
+      },
+      {
+        "texto_opcion": "A Databricks SQL alert whose query rebuilds the net revenue formula from the base order and refund tables for each region",
+        "es_correcta": false,
+        "explicacion": "Copying the formula creates a second definition that drifts when finance changes the metric view, which is what the requirement forbids."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "Metric views",
+      "Business metrics"
     ]
   }
 ]

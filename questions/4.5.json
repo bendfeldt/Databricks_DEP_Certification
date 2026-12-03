@@ -1,56 +1,57 @@
 [
   {
-    "pregunta": "A team needs to analyze job run durations from 8 months ago, but the Jobs UI no longer shows those runs. Why, and what should they use?",
+    "pregunta": "A team needs to compare per-task run durations of a nightly job over the last 8 months to show a quarter-over-quarter trend, using SQL and without building their own run-history archive.\n\nWhich source supports this?",
     "opciones": [
       {
-        "texto_opcion": "Old runs are moved to DBFS automatically",
+        "texto_opcion": "`system.query.history`, filtered on the job's `compute.job_id` and grouped by statement and week",
         "es_correcta": false,
-        "explicacion": "They are not."
+        "explicacion": "Query history records SQL statements on warehouses and serverless compute, not task-level runs of notebook or pipeline tasks."
       },
       {
-        "texto_opcion": "They must restore a workspace backup",
-        "es_correcta": false,
-        "explicacion": "Not required; system tables exist for this."
-      },
-      {
-        "texto_opcion": "The runs were deleted because they succeeded",
-        "es_correcta": false,
-        "explicacion": "Successful runs aren't deleted specially."
-      },
-      {
-        "texto_opcion": "The Jobs UI/API keeps run history for a limited period (60 days); use the `system.lakeflow` tables (e.g. `job_run_timeline`) for longer history",
+        "texto_opcion": "`system.lakeflow.job_task_run_timeline`, joined to `system.lakeflow.job_tasks` for task metadata",
         "es_correcta": true,
-        "explicacion": "System tables retain job run data for long-term analysis."
+        "explicacion": "Correct. The Lakeflow jobs system tables retain job and task run records for about a year (395 days), long enough for an 8-month trend, and are queryable with SQL."
+      },
+      {
+        "texto_opcion": "The job's runs matrix view in the Jobs UI, scrolled back to the first run eight months ago",
+        "es_correcta": false,
+        "explicacion": "The UI is backed by the same 60-day run history, so older runs are not available, and it offers no SQL access."
+      },
+      {
+        "texto_opcion": "The Jobs API `runs/list` with `start_time_from` set to 8 months ago and `expand_tasks=true`",
+        "es_correcta": false,
+        "explicacion": "The Jobs UI and API only keep run history for 60 days, so runs from 8 months ago are no longer returned."
       }
     ],
     "tags": [
       "4.5",
       "Jobs UI",
-      "Run history"
+      "Run history",
+      "System tables"
     ]
   },
   {
     "pregunta": "In the Jobs UI, which view helps spot a task that has gradually become slower or more flaky across recent runs?",
     "opciones": [
       {
-        "texto_opcion": "The workspace audit log in the admin console",
+        "texto_opcion": "The admin console's audit log, filtered on the `jobs` service and the job's ID",
         "es_correcta": false,
         "explicacion": "Not a per-task performance view."
       },
       {
-        "texto_opcion": "The job's runs matrix/timeline, which shows each task's status and duration across runs",
+        "texto_opcion": "The job's run history matrix, showing each task's status and duration across runs",
         "es_correcta": true,
         "explicacion": "The run history grid makes per-task trends and failures visible."
       },
       {
-        "texto_opcion": "The notebook revision history",
+        "texto_opcion": "The notebook revision history for each task's notebook, comparing versions used in recent runs",
         "es_correcta": false,
-        "explicacion": "Shows code versions."
+        "explicacion": "Shows code versions, not run durations or failures."
       },
       {
-        "texto_opcion": "The cluster event log",
+        "texto_opcion": "The cluster event log of the job cluster used by the most recent run",
         "es_correcta": false,
-        "explicacion": "Shows events for one cluster."
+        "explicacion": "Shows events for one cluster only."
       }
     ],
     "tags": [
@@ -63,22 +64,22 @@
     "pregunta": "Which Jobs API endpoint returns the error message or the `dbutils.notebook.exit` value of a specific task run?",
     "opciones": [
       {
-        "texto_opcion": "`jobs/list`",
+        "texto_opcion": "`jobs/runs/get` with the parent job run's `run_id`",
         "es_correcta": false,
-        "explicacion": "Lists job definitions."
+        "explicacion": "Returns run metadata and task states, not the task output or notebook exit value."
       },
       {
-        "texto_opcion": "`jobs/runs/get-output` (with the task's `run_id`)",
+        "texto_opcion": "`jobs/runs/get-output` with the task's `run_id`",
         "es_correcta": true,
         "explicacion": "Returns the task output, including the error, error trace, and notebook exit value."
       },
       {
-        "texto_opcion": "`jobs/runs/list`",
+        "texto_opcion": "`jobs/runs/list` with `expand_tasks=true`",
         "es_correcta": false,
-        "explicacion": "Lists runs and their states, without task outputs."
+        "explicacion": "Lists runs and their task states, without task outputs."
       },
       {
-        "texto_opcion": "`jobs/reset`",
+        "texto_opcion": "`jobs/reset` with the job's `job_id`",
         "es_correcta": false,
         "explicacion": "Overwrites job settings."
       }
@@ -93,24 +94,24 @@
     "pregunta": "A job usually takes 20 minutes. If it takes more than 45 minutes, on-call must be notified, but the run should continue. What should be configured?",
     "opciones": [
       {
-        "texto_opcion": "A duration warning threshold (e.g. `health` rule `RUN_DURATION_SECONDS > 2700`) with `on_duration_warning_threshold_exceeded` notifications",
+        "texto_opcion": "A `health` rule `RUN_DURATION_SECONDS > 2700` with `on_duration_warning_threshold_exceeded` notifications",
         "es_correcta": true,
         "explicacion": "Duration warnings notify without stopping the run."
       },
       {
-        "texto_opcion": "Max concurrent runs = 1",
+        "texto_opcion": "`max_concurrent_runs = 1` plus `on_start` and `on_failure` email notifications sent to the on-call distribution group",
         "es_correcta": false,
-        "explicacion": "Controls concurrency."
+        "explicacion": "Controls concurrency; the run neither fails nor triggers a duration alert."
       },
       {
-        "texto_opcion": "Retry on timeout",
+        "texto_opcion": "`max_retries = 1` with `retry_on_timeout = true` on the task",
         "es_correcta": false,
-        "explicacion": "The job doesn't fail."
+        "explicacion": "No timeout or failure occurs, so retries never trigger."
       },
       {
-        "texto_opcion": "`timeout_seconds = 2700`",
+        "texto_opcion": "`timeout_seconds = 2700` with `on_failure` notifications to the on-call group",
         "es_correcta": false,
-        "explicacion": "A timeout cancels the run."
+        "explicacion": "A timeout cancels the run, which the requirement forbids."
       }
     ],
     "tags": [
@@ -124,24 +125,24 @@
     "pregunta": "A Structured Streaming job on Auto Loader is falling behind. Which metric directly shows the backlog of unprocessed input?",
     "opciones": [
       {
-        "texto_opcion": "Auto Loader backlog metrics in the query progress, such as `numFilesOutstanding` / `numBytesOutstanding` (for Kafka, offsets behind latest)",
+        "texto_opcion": "Auto Loader's `numFilesOutstanding` / `numBytesOutstanding` in the streaming query progress",
         "es_correcta": true,
         "explicacion": "Backlog metrics show how much data is waiting, which reveals whether the stream keeps up."
       },
       {
-        "texto_opcion": "`stateOperators.numRowsTotal`",
+        "texto_opcion": "`stateOperators[0].numRowsTotal` and `memoryUsedBytes` in the streaming query progress",
         "es_correcta": false,
-        "explicacion": "State size, not backlog."
+        "explicacion": "State store size, not input backlog."
       },
       {
-        "texto_opcion": "Driver CPU usage",
+        "texto_opcion": "Driver CPU usage from the cluster's metrics page",
         "es_correcta": false,
         "explicacion": "Indirect."
       },
       {
-        "texto_opcion": "`numInputRows` of the last batch only",
+        "texto_opcion": "`numInputRows` and `processedRowsPerSecond` of the last batch",
         "es_correcta": false,
-        "explicacion": "Shows processed volume, not remaining backlog."
+        "explicacion": "Show processed volume and throughput, not remaining backlog."
       }
     ],
     "tags": [

@@ -1,92 +1,126 @@
 [
   {
-    "pregunta": "A company ingests new tables daily and needs PII columns to be identified and masked without manual review of every schema. Which combination is the Unity Catalog–native approach?",
+    "pregunta": "A company lands dozens of new tables per week in the `raw` catalog. Security requires that sensitive columns (emails, phone numbers, national IDs) are detected and masked without manual schema reviews, including in tables created later.\n\nWhich Unity Catalog-native approach meets this?",
     "opciones": [
       {
-        "texto_opcion": "Store all PII in CSV files outside Unity Catalog",
-        "es_correcta": false,
-        "explicacion": "Removes governance."
-      },
-      {
-        "texto_opcion": "Run `DESCRIBE TABLE` daily and grep for 'email'",
-        "es_correcta": false,
-        "explicacion": "Name-based heuristics miss many columns."
-      },
-      {
-        "texto_opcion": "Use Unity Catalog data classification to detect sensitive columns and apply governed tags, and ABAC policies keyed on those tags to mask them automatically",
+        "texto_opcion": "Enable data classification with automatic tagging on `raw`, plus ABAC mask policies keyed on the resulting tags",
         "es_correcta": true,
-        "explicacion": "Detection plus tag-driven policies protects new data as it arrives."
+        "explicacion": "Correct. Data classification incrementally scans and tags sensitive columns, including new data; ABAC policies then mask any column with those tags."
       },
       {
-        "texto_opcion": "Ask data owners to email the security team about new columns",
+        "texto_opcion": "Rely on Unity Catalog lineage to propagate PII tags from source systems to every downstream table",
         "es_correcta": false,
-        "explicacion": "Manual and error-prone."
+        "explicacion": "Lineage records data flow between tables; it doesn't propagate or create tags, so new columns stay untagged."
+      },
+      {
+        "texto_opcion": "Grant `BROWSE` on `raw` to the security team so they can review new schemas in Catalog Explorer weekly",
+        "es_correcta": false,
+        "explicacion": "This is a manual review process; columns stay unmasked until someone notices and acts."
+      },
+      {
+        "texto_opcion": "Create a data profiling monitor on each new table, with a custom metric that counts values matching PII regexes",
+        "es_correcta": false,
+        "explicacion": "Monitors compute metrics per table and must be set up per table; they neither tag nor mask columns."
       }
     ],
     "tags": [
       "6.4",
       "PII detection",
-      "Classification"
+      "Classification",
+      "ABAC"
     ]
   },
   {
-    "pregunta": "Free-text support messages arriving via a stream may contain names and phone numbers. Silver must contain the text with PII redacted. Which approach fits inside the pipeline?",
+    "pregunta": "Free-text support messages arrive through a streaming pipeline and may contain names and phone numbers. Compliance requires that the Silver table never stores the unredacted text; analysts read Silver directly.\n\nWhich approach meets this?",
     "opciones": [
       {
-        "texto_opcion": "Apply a column mask to Bronze only",
+        "texto_opcion": "Add an `expect_or_drop` expectation that drops messages matching phone-number or name patterns",
         "es_correcta": false,
-        "explicacion": "Masks control what readers see; Silver would still be derived from raw data and a mask doesn't detect PII inside free text."
+        "explicacion": "Dropping rows loses legitimate support data and doesn't redact names reliably; it removes records instead of masking PII."
       },
       {
-        "texto_opcion": "Transform the text in the streaming flow, e.g. `ai_mask(message, array('person', 'phone'))` or regex-based redaction, before writing Silver, and restrict access to Bronze",
+        "texto_opcion": "Apply `ai_mask()` (or regex redaction) to the message in the streaming flow that writes Silver",
         "es_correcta": true,
-        "explicacion": "Redaction during transformation works for both batch and streaming; raw data stays in tightly restricted Bronze."
+        "explicacion": "Correct. Redacting in the transformation means only masked text is persisted in Silver; Bronze stays restricted to the pipeline and stewards."
       },
       {
-        "texto_opcion": "Use `dropDuplicates` on the message column",
+        "texto_opcion": "Store raw text in Silver and attach a column mask that calls `ai_mask()` for non-privileged readers",
         "es_correcta": false,
-        "explicacion": "Unrelated."
+        "explicacion": "A column mask is applied at query time; the unredacted text is still stored in Silver, violating the requirement."
       },
       {
-        "texto_opcion": "Write Silver as Parquet instead of Delta",
+        "texto_opcion": "Enable data classification on the Silver catalog so the message column is tagged and masked by ABAC",
         "es_correcta": false,
-        "explicacion": "Format doesn't remove PII."
+        "explicacion": "Classification tags columns by detected content type, and ABAC masks at read time; raw text is still stored in Silver."
       }
     ],
     "tags": [
       "6.4",
       "PII",
-      "Streaming"
+      "Streaming",
+      "ai_mask"
     ]
   },
   {
     "pregunta": "Which layered design best limits exposure of raw PII in a medallion architecture?",
     "opciones": [
       {
-        "texto_opcion": "Store PII in Gold only",
+        "texto_opcion": "Keep raw PII only in Gold, where dashboards and Genie spaces can apply row filters",
         "es_correcta": false,
-        "explicacion": "Gold is the most widely consumed layer."
+        "explicacion": "Gold is the most widely consumed layer, so it is the worst place for raw PII."
       },
       {
-        "texto_opcion": "Restrict Bronze to the pipeline's service principal and a few stewards; pseudonymize/redact PII when building Silver; publish Gold without direct identifiers, with masks/ABAC on any remaining sensitive columns",
+        "texto_opcion": "Restrict Bronze to the pipeline's service principal, pseudonymize PII in Silver, publish Gold without direct identifiers",
         "es_correcta": true,
-        "explicacion": "Minimizing PII as early as possible reduces the blast radius."
+        "explicacion": "Minimizing PII as early as possible reduces the blast radius; masks/ABAC can cover any remaining sensitive columns."
       },
       {
-        "texto_opcion": "Copy raw PII into every layer for traceability",
+        "texto_opcion": "Copy raw PII into every layer for end-to-end traceability, with column comments and tags marking which columns are sensitive",
         "es_correcta": false,
-        "explicacion": "Multiplies exposure."
+        "explicacion": "Multiplies exposure; comments and tags alone don't protect anything."
       },
       {
-        "texto_opcion": "Give analysts SELECT on Bronze for flexibility",
+        "texto_opcion": "Grant analysts SELECT on Bronze for traceability back to source systems, and mask columns only in Gold",
         "es_correcta": false,
-        "explicacion": "Exposes raw PII."
+        "explicacion": "Exposes raw PII in Bronze."
       }
     ],
     "tags": [
       "6.4",
       "PII",
       "Layer design"
+    ]
+  },
+  {
+    "pregunta": "An ABAC policy masks every column tagged `pii` for `account users`. A Lakeflow pipeline whose run-as identity\nis the service principal `sp_etl` reads those tables and maintains a streaming table and a materialized view.\nDownstream, privacy stewards say the pipeline outputs contain only masked values, even for stewards who\nare excluded from the policy.\n\nWhat is the cause and the fix?",
+    "opciones": [
+      {
+        "texto_opcion": "The pipeline must use classic compute with dedicated access mode so that the policy is evaluated per user at read time",
+        "es_correcta": false,
+        "explicacion": "Policies are evaluated at refresh time by the pipeline identity regardless of compute; dedicated access mode also offloads FGAC enforcement to serverless."
+      },
+      {
+        "texto_opcion": "Stewards need SELECT on the source tables; until they hold it, masked values are returned to them from the pipeline outputs",
+        "es_correcta": false,
+        "explicacion": "Reading the outputs depends on grants on the outputs; the stored values were masked at refresh time, so source grants change nothing."
+      },
+      {
+        "texto_opcion": "Streaming tables and materialized views do not support ABAC policies; replace them with table-level masks set by ALTER TABLE",
+        "es_correcta": false,
+        "explicacion": "Pipeline datasets can be governed by ABAC; the issue is which identity the refresh runs as, not missing support."
+      },
+      {
+        "texto_opcion": "The refresh evaluated the policy as sp_etl, so masked values were stored; add sp_etl to the policy's EXCEPT clause",
+        "es_correcta": true,
+        "explicacion": "Pipelines evaluate policies with the owner or run-as identity; if it is subject to the policy, the outputs permanently hold masked data. Use TO to target who sees masked data."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "ABAC",
+      "Streaming tables",
+      "Materialized views",
+      "Pipeline identity"
     ]
   }
 ]

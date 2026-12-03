@@ -3,19 +3,19 @@
     "pregunta": "Analysts in group `bi_readers` must query only tables in `sales.gold`. Which grants follow least privilege?",
     "opciones": [
       {
-        "texto_opcion": "Make `bi_readers` the owner of `sales.gold`",
+        "texto_opcion": "`ALTER SCHEMA sales.gold OWNER TO bi_readers` so the group can read every table in the schema",
         "es_correcta": false,
-        "explicacion": "Ownership grants full control."
+        "explicacion": "Ownership grants full control, far beyond reading."
       },
       {
-        "texto_opcion": "`GRANT SELECT ON CATALOG sales TO bi_readers`",
+        "texto_opcion": "`GRANT USE CATALOG, SELECT ON CATALOG sales TO bi_readers` so SELECT is inherited by all schemas",
         "es_correcta": false,
-        "explicacion": "Grants SELECT on every schema, and still lacks USE privileges."
+        "explicacion": "SELECT at catalog level covers every schema in `sales`, and USE SCHEMA is still missing."
       },
       {
-        "texto_opcion": "`GRANT ALL PRIVILEGES ON CATALOG sales TO bi_readers`",
+        "texto_opcion": "`GRANT ALL PRIVILEGES ON SCHEMA sales.gold TO bi_readers` plus `GRANT USE CATALOG ON CATALOG sales`",
         "es_correcta": false,
-        "explicacion": "Far too broad."
+        "explicacion": "ALL PRIVILEGES includes MODIFY, CREATE TABLE and more; far beyond reading."
       },
       {
         "texto_opcion": "`GRANT USE CATALOG ON CATALOG sales TO bi_readers; GRANT USE SCHEMA, SELECT ON SCHEMA sales.gold TO bi_readers;`",
@@ -30,27 +30,27 @@
     ]
   },
   {
-    "pregunta": "Why should privileges be granted to groups rather than individual users?",
+    "pregunta": "About 40 analysts join or leave the finance team each quarter, and auditors review who can read `finance.gold`. Today, each analyst gets individual GRANTs, and a workspace-local group `fin_analysts` was also created in one workspace.\n\nWhich approach is most maintainable and works with Unity Catalog?",
     "opciones": [
       {
-        "texto_opcion": "Users can't receive grants",
+        "texto_opcion": "Grant to the workspace-local group `fin_analysts` and have workspace admins update its membership",
         "es_correcta": false,
-        "explicacion": "They can."
+        "explicacion": "Workspace-local groups cannot be granted access to Unity Catalog data; they must be migrated to account-level groups first."
       },
       {
-        "texto_opcion": "Group grants are easier to audit and maintain: membership changes (joiners, leavers) don't require changing grants on every object",
+        "texto_opcion": "Keep per-user grants but generate GRANT and REVOKE statements nightly from an HR export",
+        "es_correcta": false,
+        "explicacion": "This works but multiplies grants per object, makes audits harder, and duplicates what group membership provides."
+      },
+      {
+        "texto_opcion": "Grant to a service principal and let analysts run their queries through a shared job owned by it",
+        "es_correcta": false,
+        "explicacion": "Individual accountability is lost in audit logs and analysts can't run ad hoc queries under their own identity."
+      },
+      {
+        "texto_opcion": "Grant to an account-level group synced from the IdP via SCIM, and manage membership in the IdP",
         "es_correcta": true,
-        "explicacion": "Group-based access scales and reduces errors."
-      },
-      {
-        "texto_opcion": "Groups receive better query performance",
-        "es_correcta": false,
-        "explicacion": "Grants don't affect performance."
-      },
-      {
-        "texto_opcion": "Only groups can be granted SELECT",
-        "es_correcta": false,
-        "explicacion": "Not true."
+        "explicacion": "Correct. Unity Catalog grants require account-level principals; IdP-managed groups make joiners and leavers a membership change, not a grant change."
       }
     ],
     "tags": [
@@ -63,22 +63,22 @@
     "pregunta": "A support team must be able to view a production job's runs and trigger or cancel runs, but not edit its definition. Which job permission fits?",
     "opciones": [
       {
-        "texto_opcion": "`IS OWNER`",
+        "texto_opcion": "`IS OWNER` of the job",
         "es_correcta": false,
         "explicacion": "Full control."
       },
       {
-        "texto_opcion": "`CAN MANAGE`",
+        "texto_opcion": "`CAN MANAGE` on the job",
         "es_correcta": false,
         "explicacion": "Allows editing and permission changes."
       },
       {
-        "texto_opcion": "`CAN VIEW`",
+        "texto_opcion": "`CAN VIEW` on the job and its runs",
         "es_correcta": false,
-        "explicacion": "Read-only; can't trigger runs."
+        "explicacion": "Read-only: can view runs but can't trigger or cancel them."
       },
       {
-        "texto_opcion": "`CAN MANAGE RUN`",
+        "texto_opcion": "`CAN MANAGE RUN` on the job",
         "es_correcta": true,
         "explicacion": "Lets users run and cancel runs and view results without changing job settings."
       }
@@ -90,33 +90,34 @@
     ]
   },
   {
-    "pregunta": "Production jobs currently run as the engineer who created them. What is the recommended practice?",
+    "pregunta": "A production job's creator, who is both owner and Run as user, is leaving the company. The job must keep running with only the Unity Catalog privileges it needs, and the data engineering team must still be able to edit and run it.\n\nWhat should be configured?",
     "opciones": [
       {
-        "texto_opcion": "Run them with a shared personal access token",
+        "texto_opcion": "Keep the creator as Run as and grant the team CAN MANAGE so they can take over the job",
         "es_correcta": false,
-        "explicacion": "Shared secrets are insecure."
+        "explicacion": "Runs still use the departing user's identity and privileges, so the job breaks once that user is removed."
       },
       {
-        "texto_opcion": "Configure `run_as` to a service principal that has only the privileges the job needs",
+        "texto_opcion": "Set Run as to a workspace admin's user account so the job never lacks privileges again",
+        "es_correcta": false,
+        "explicacion": "This ties the job to another person and grants far more privileges than the job needs."
+      },
+      {
+        "texto_opcion": "Transfer ownership to the `data-eng` group, keeping the creator as Run as, so the job no longer depends on one person",
+        "es_correcta": false,
+        "explicacion": "A group can't be a job's owner (owners are a single user or service principal), and runs would still use the departing creator's identity and privileges."
+      },
+      {
+        "texto_opcion": "Set Run as to a service principal holding only the needed privileges, and give the team CAN MANAGE on the job",
         "es_correcta": true,
-        "explicacion": "Service principals provide stable, non-human identities with least privilege."
-      },
-      {
-        "texto_opcion": "Keep them as is; the creator is accountable",
-        "es_correcta": false,
-        "explicacion": "Breaks when the user leaves and grants the job excessive personal privileges."
-      },
-      {
-        "texto_opcion": "Run them as a workspace admin",
-        "es_correcta": false,
-        "explicacion": "Excessive privileges."
+        "explicacion": "Correct. Databricks recommends a service principal as Run as so privileges are separate from ownership and jobs don't break when people leave."
       }
     ],
     "tags": [
       "6.1",
       "Service principals",
-      "Jobs"
+      "Jobs",
+      "Run as"
     ]
   }
 ]

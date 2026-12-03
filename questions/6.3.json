@@ -8,19 +8,19 @@
         "explicacion": "The same input yields the same token, enabling joins, while the secret salt protects against dictionary attacks. This is pseudonymization, not anonymization."
       },
       {
-        "texto_opcion": "Random UUIDs generated per row",
+        "texto_opcion": "Random UUIDs generated per row with `uuid()` and stored in place of the email",
         "es_correcta": false,
-        "explicacion": "Not deterministic; joins fail."
+        "explicacion": "Not deterministic: the same email gets different tokens, so joins fail."
       },
       {
-        "texto_opcion": "Suppression (dropping the column)",
+        "texto_opcion": "Suppression: drop the email column from both datasets before sharing them",
         "es_correcta": false,
         "explicacion": "Makes joining impossible."
       },
       {
-        "texto_opcion": "Generalization to email domain only",
+        "texto_opcion": "Generalization to the domain only, e.g. `substring_index(email, '@', -1)`, in both datasets",
         "es_correcta": false,
-        "explicacion": "Loses uniqueness; joins become wrong."
+        "explicacion": "Loses uniqueness; many people share a domain, so joins become wrong."
       }
     ],
     "tags": [
@@ -30,54 +30,56 @@
     ]
   },
   {
-    "pregunta": "What is a key difference between tokenization and hashing?",
+    "pregunta": "Analysts must join three Gold tables on customer email without ever seeing it. The pseudonym must be stable across tables, and a small support team must be able to recover the real email for a customer on an approved ticket.\n\nWhich technique fits?",
     "opciones": [
       {
-        "texto_opcion": "Tokenization is irreversible; hashing is reversible",
+        "texto_opcion": "Replace email with `uuid()` in each Gold table load and store the UUIDs in each table separately",
         "es_correcta": false,
-        "explicacion": "The reverse is closer to true."
+        "explicacion": "A new random UUID per load and table isn't stable across tables, so analysts can't join on it."
       },
       {
-        "texto_opcion": "They are identical",
+        "texto_opcion": "The `mask(email)` function, replacing letters with X/x and digits with n before writing Gold",
         "es_correcta": false,
-        "explicacion": "They differ."
+        "explicacion": "mask() preserves format but not uniqueness; different emails can collapse to the same value, so joins break and it's irreversible."
       },
       {
-        "texto_opcion": "Tokenization only works on numeric data",
-        "es_correcta": false,
-        "explicacion": "Works on any data type."
-      },
-      {
-        "texto_opcion": "Tokenization replaces a value with a random token and stores the mapping in a secured vault table, so authorized users can re-identify; hashing uses a one-way function",
+        "texto_opcion": "Tokenization: replace email with a random token and keep the token-to-email map in a vault table only support can read",
         "es_correcta": true,
-        "explicacion": "Tokenization supports controlled re-identification and, by deleting the mapping, erasure."
+        "explicacion": "Correct. Tokens are stable join keys, and authorized users can re-identify via the restricted mapping; analysts never see emails."
+      },
+      {
+        "texto_opcion": "Deterministic keyed hashing, `sha2(concat(lower(email), secret), 256)`, applied to email by an ABAC column-mask policy",
+        "es_correcta": false,
+        "explicacion": "Hashing gives a stable join key, but it is one-way, so the support team cannot recover the email from the pseudonym."
       }
     ],
     "tags": [
       "6.3",
-      "Tokenization"
+      "Tokenization",
+      "Pseudonymization",
+      "Hashing"
     ]
   },
   {
     "pregunta": "Which pair correctly describes generalization and suppression?",
     "opciones": [
       {
-        "texto_opcion": "Generalization reduces precision (e.g. exact age to 30–39 band, ZIP code to first 3 digits); suppression removes or nulls values (or whole records) that are too identifying",
+        "texto_opcion": "Generalization lowers precision (age to 30–39, ZIP to 3 digits); suppression removes or nulls too-identifying values",
         "es_correcta": true,
-        "explicacion": "Both reduce re-identification risk while keeping data useful."
+        "explicacion": "Both reduce re-identification risk while keeping data useful; suppression can also drop whole records."
       },
       {
-        "texto_opcion": "Generalization adds random noise; suppression sorts data",
+        "texto_opcion": "Generalization adds calibrated random noise to each value; suppression sorts the records to break the link to their source",
         "es_correcta": false,
-        "explicacion": "Noise is perturbation; sorting is unrelated."
+        "explicacion": "Adding noise is perturbation; sorting doesn't hide anything."
       },
       {
-        "texto_opcion": "Generalization: deleting rows; suppression: averaging values",
+        "texto_opcion": "Generalization deletes outlier rows; suppression replaces values with their group average",
         "es_correcta": false,
         "explicacion": "Incorrect definitions."
       },
       {
-        "texto_opcion": "Both mean encrypting values",
+        "texto_opcion": "Both encrypt values with a key, differing only in whether the key is stored in the catalog",
         "es_correcta": false,
         "explicacion": "Neither is encryption."
       }
@@ -92,14 +94,14 @@
     "pregunta": "Which column mask shows full `ssn` to `compliance` and only the last 4 digits to everyone else?",
     "opciones": [
       {
-        "texto_opcion": "```sql\nGRANT SELECT(ssn) ON hr.people TO compliance;\n```",
+        "texto_opcion": "```sql\nGRANT SELECT(ssn) ON TABLE hr.people TO compliance;\nGRANT SELECT ON TABLE hr.people TO `account users`;\n```",
         "es_correcta": false,
-        "explicacion": "Not valid UC syntax for column masking."
+        "explicacion": "Column-level GRANTs aren't Unity Catalog syntax, and nothing here masks the value for others."
       },
       {
-        "texto_opcion": "```sql\nUPDATE hr.people SET ssn = right(ssn, 4);\n```",
+        "texto_opcion": "```sql\nUPDATE hr.people SET ssn = concat('***-**-', right(ssn, 4))\nWHERE NOT is_account_group_member('compliance');\n```",
         "es_correcta": false,
-        "explicacion": "Destroys the data for everyone."
+        "explicacion": "Permanently overwrites the stored data for everyone; the group check is evaluated once, for whoever runs the UPDATE."
       },
       {
         "texto_opcion": "```sql\nCREATE FUNCTION sec.mask_ssn(ssn STRING) RETURN\n  CASE WHEN is_account_group_member('compliance') THEN ssn\n       ELSE concat('***-**-', right(ssn, 4)) END;\nALTER TABLE hr.people ALTER COLUMN ssn SET MASK sec.mask_ssn;\n```",
@@ -107,15 +109,46 @@
         "explicacion": "The mask UDF returns the real value for authorized groups and a partially suppressed value otherwise."
       },
       {
-        "texto_opcion": "```sql\nALTER TABLE hr.people ALTER COLUMN ssn SET MASK 'XXX';\n```",
+        "texto_opcion": "```sql\nCREATE FUNCTION sec.mask_ssn(ssn STRING) RETURN\n  CASE WHEN current_user() = 'compliance' THEN ssn\n       ELSE concat('***-**-', right(ssn, 4)) END;\nALTER TABLE hr.people ALTER COLUMN ssn SET MASK sec.mask_ssn;\n```",
         "es_correcta": false,
-        "explicacion": "A mask must reference a function."
+        "explicacion": "`current_user()` returns the user's name (email), never a group name, so `compliance` members would also see the masked value; use `is_account_group_member()`."
       }
     ],
     "tags": [
       "6.3",
       "Column masks",
       "Pseudonymization"
+    ]
+  },
+  {
+    "pregunta": "Email addresses appear in dozens of tables (new ones arrive weekly), tagged with the governed tag `pii = email`. Analysts must\nnever see real emails but must be able to join and count distinct customers across tables using the\nmasked values. Security also requires a way to rotate the hashing input later without rewriting data.\n\nWhich column-mask design meets the requirements?",
+    "opciones": [
+      {
+        "texto_opcion": "An ABAC mask on pii=email calling a DETERMINISTIC UDF that returns SHA2(CONCAT(val, version), 256)",
+        "es_correcta": true,
+        "explicacion": "Consistent hashing yields the same pseudonym across tables, so joins and distinct counts work; a version input supports key rotation without breaking history."
+      },
+      {
+        "texto_opcion": "An ABAC mask returning uuid() for each value, so every query receives a fresh token that cannot be reversed",
+        "es_correcta": false,
+        "explicacion": "A random token differs across rows, tables and queries, so joins and distinct counts break; a non-deterministic mask also blocks filter pushdown and caching."
+      },
+      {
+        "texto_opcion": "Table-level ALTER COLUMN ... SET MASK on each email column with a UDF returning sha2(email, 256), applied by a weekly job",
+        "es_correcta": false,
+        "explicacion": "Per-table masks must be reapplied to every new table, and a plain hash with no version input offers no way to rotate the hashing input."
+      },
+      {
+        "texto_opcion": "An ABAC mask returning concat('***@', split(email, '@')[1]), so analysts still see the domain for grouping",
+        "es_correcta": false,
+        "explicacion": "Keeping only the domain is generalization: many customers share a domain, so it cannot be used as a join key or for distinct counts."
+      }
+    ],
+    "tags": [
+      "6.3",
+      "Pseudonymization",
+      "Consistent hashing",
+      "ABAC"
     ]
   }
 ]

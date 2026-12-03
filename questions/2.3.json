@@ -1,26 +1,26 @@
 [
   {
-    "pregunta": "What must be enabled on a SQL Server source before a Lakeflow Connect managed connector can ingest incremental changes?",
+    "pregunta": "A SQL Server database with 200 tables must be ingested with Lakeflow Connect. 180 tables have primary keys; 20 legacy tables have none. The DBA wants the lowest possible load on the source. What should be enabled?",
     "opciones": [
       {
-        "texto_opcion": "A Delta Sharing recipient for the database",
+        "texto_opcion": "Change tracking on all 200 tables, because change tracking works on any table and is the lightest option",
         "es_correcta": false,
-        "explicacion": "Sharing is for Databricks data, not source databases."
+        "explicacion": "Change tracking requires a primary key, so the 20 legacy tables cannot use it."
       },
       {
-        "texto_opcion": "A Kafka Connect cluster",
+        "texto_opcion": "Both change tracking and CDC on every table, so the connector can switch method per table at runtime",
         "es_correcta": false,
-        "explicacion": "Lakeflow Connect is a managed connector; no Kafka is required."
+        "explicacion": "Change tracking cannot be enabled without a primary key, and enabling both adds load; the connector uses change tracking when both exist."
       },
       {
-        "texto_opcion": "Change tracking or change data capture (CDC) on the database/tables, plus a user with the required permissions",
+        "texto_opcion": "Change tracking on the 180 tables with primary keys, and change data capture on the 20 tables without one",
         "es_correcta": true,
-        "explicacion": "The SQL Server connector relies on change tracking or CDC to read incremental changes."
+        "explicacion": "Databricks recommends change tracking for tables with a primary key because it is lightweight; CDC does not need a primary key."
       },
       {
-        "texto_opcion": "Nothing; Lakeflow Connect reads the transaction log without any configuration",
+        "texto_opcion": "Change data capture on all 200 tables, because the connector reads only CDC tables for incremental changes",
         "es_correcta": false,
-        "explicacion": "The connector needs SQL Server's change capture features."
+        "explicacion": "CDC works but adds more source load; change tracking is recommended for tables with primary keys."
       }
     ],
     "tags": [
@@ -30,27 +30,27 @@
     ]
   },
   {
-    "pregunta": "In Lakeflow Connect database ingestion, what are the roles of the ingestion gateway and the ingestion pipeline?",
+    "pregunta": "A team sets up Lakeflow Connect ingestion from SQL Server. Finance asks why the bill shows both classic and serverless Lakeflow pipelines DBUs for this one source, and the platform team asks whether it could run in a serverless-only workspace. Which answer is correct?",
     "opciones": [
       {
-        "texto_opcion": "The pipeline extracts data; the gateway writes to Delta",
+        "texto_opcion": "The classic DBUs come from a SQL warehouse that stages rows before writing to Delta, so a serverless warehouse removes them",
         "es_correcta": false,
-        "explicacion": "The roles are reversed."
+        "explicacion": "No SQL warehouse is involved; the classic charges are from the ingestion gateway."
       },
       {
-        "texto_opcion": "Both run on the same all-purpose cluster",
+        "texto_opcion": "The gateway runs serverless, while the pipeline uses classic Photon compute for streaming table writes; either type of workspace works",
         "es_correcta": false,
-        "explicacion": "They are separate components."
+        "explicacion": "The roles are reversed: the gateway is the component that needs classic compute."
       },
       {
-        "texto_opcion": "The gateway is a SQL warehouse; the pipeline is a dashboard",
+        "texto_opcion": "The initial snapshot runs on classic compute, then the connector switches to serverless for change capture; a serverless-only workspace works",
         "es_correcta": false,
-        "explicacion": "Neither is correct."
+        "explicacion": "The split is by component (gateway vs pipeline), not by load phase, and the gateway needs classic compute."
       },
       {
-        "texto_opcion": "The gateway connects to the source database, extracts snapshots and change logs, and stages them in a Unity Catalog volume; the ingestion pipeline (serverless) applies the staged changes to destination streaming tables",
+        "texto_opcion": "Gateway on classic compute stages changes; pipeline on serverless applies them; serverless-only workspaces cannot host it",
         "es_correcta": true,
-        "explicacion": "Splitting extraction from applying changes lets the gateway capture changes continuously while the pipeline runs on a schedule."
+        "explicacion": "For database connectors, gateways run on classic compute and ingestion pipelines on serverless; gateways cannot be deployed in workspaces without classic compute."
       }
     ],
     "tags": [
@@ -63,24 +63,24 @@
     "pregunta": "Which source-side setting is required for PostgreSQL CDC ingestion with Lakeflow Connect?",
     "opciones": [
       {
-        "texto_opcion": "Logical replication (`wal_level = logical`) with a publication and replication slot for the ingested tables",
+        "texto_opcion": "`wal_level = logical`, plus a publication and a replication slot for the ingested tables",
         "es_correcta": true,
-        "explicacion": "The connector reads changes via logical decoding."
+        "explicacion": "The connector reads changes through PostgreSQL logical decoding, which needs logical WAL, a publication and a replication slot."
       },
       {
-        "texto_opcion": "Binary logging in `STATEMENT` format",
+        "texto_opcion": "Binary logging enabled with `binlog_format = STATEMENT` and a 7-day binlog retention period",
         "es_correcta": false,
-        "explicacion": "That is a MySQL concept, and ROW format is what CDC requires there."
+        "explicacion": "Binary logs are a MySQL concept, and even there CDC requires `ROW` format."
       },
       {
-        "texto_opcion": "`wal_level = minimal`",
+        "texto_opcion": "`wal_level = replica` with `max_wal_senders` raised to cover every ingested table",
         "es_correcta": false,
-        "explicacion": "Minimal WAL cannot support logical decoding."
+        "explicacion": "`replica` WAL supports physical replication only; logical decoding requires `wal_level = logical`."
       },
       {
-        "texto_opcion": "A read replica with triggers on every table",
+        "texto_opcion": "Triggers on every ingested table that copy each change into an audit table",
         "es_correcta": false,
-        "explicacion": "Triggers are not required."
+        "explicacion": "Triggers and audit tables are not required; the connector reads the WAL via logical decoding."
       }
     ],
     "tags": [
@@ -90,27 +90,27 @@
     ]
   },
   {
-    "pregunta": "A MySQL source must be ingested with Lakeflow Connect. Which configuration is required on MySQL?",
+    "pregunta": "A MySQL server on Amazon RDS will be ingested with Lakeflow Connect. Its current settings are `binlog_format = MIXED`, `binlog_row_image = MINIMAL` and `binlog_row_value_options = PARTIAL_JSON`. Which changes are required?",
     "opciones": [
       {
-        "texto_opcion": "Disable binary logs to reduce load",
+        "texto_opcion": "Set `ROW` and `FULL`, but keep `PARTIAL_JSON` so JSON column updates do not bloat the binary logs",
         "es_correcta": false,
-        "explicacion": "Without binlogs there are no changes to read."
+        "explicacion": "`PARTIAL_JSON` is explicitly not supported; `binlog_row_value_options` must be empty."
       },
       {
-        "texto_opcion": "Export tables to CSV every hour",
+        "texto_opcion": "Set `binlog_format = ROW` only; the row image and row value options do not affect binlog-based change capture",
         "es_correcta": false,
-        "explicacion": "That is a batch file process, not CDC."
+        "explicacion": "The connector also requires `binlog_row_image = FULL` and empty `binlog_row_value_options`."
       },
       {
-        "texto_opcion": "Binary logging enabled with `binlog_format = ROW` and `binlog_row_image = FULL` (and adequate binlog retention)",
+        "texto_opcion": "Set `binlog_format = ROW`, set `binlog_row_image = FULL`, and leave `binlog_row_value_options` empty",
         "es_correcta": true,
-        "explicacion": "Row-based binlogs with full row images carry the row-level changes the connector reads."
+        "explicacion": "The MySQL connector requires ROW format, FULL row images and empty row value options; PARTIAL_JSON is not supported."
       },
       {
-        "texto_opcion": "`binlog_format = STATEMENT`",
+        "texto_opcion": "Keep `MIXED`, which logs row events for most DML, and set `binlog_row_image = FULL` so updates carry all columns",
         "es_correcta": false,
-        "explicacion": "Statement-based logs do not contain row images."
+        "explicacion": "The binlog format must be ROW; MIXED can log some changes as statements."
       }
     ],
     "tags": [
@@ -123,19 +123,19 @@
     "pregunta": "A Lakeflow Connect database ingestion must keep the history of changes to a customer table rather than overwriting rows. What should be configured?",
     "opciones": [
       {
-        "texto_opcion": "A separate Kafka topic per table",
+        "texto_opcion": "A separate Kafka topic per source table, each landed in its own Bronze table",
         "es_correcta": false,
-        "explicacion": "Not needed with managed connectors."
+        "explicacion": "Not needed: managed database connectors read the source change log directly, and history is controlled by the SCD setting."
       },
       {
-        "texto_opcion": "A nightly `CREATE TABLE ... CLONE`",
+        "texto_opcion": "A nightly `CREATE TABLE ... DEEP CLONE` of each destination table into a separate history schema",
         "es_correcta": false,
-        "explicacion": "Snapshots are not row-level history."
+        "explicacion": "A daily snapshot misses intermediate changes and is not row-level change history."
       },
       {
-        "texto_opcion": "Nothing; history is always kept",
+        "texto_opcion": "Nothing; managed connectors keep every row version (SCD Type 2) by default",
         "es_correcta": false,
-        "explicacion": "The default is SCD Type 1 (overwrite in place)."
+        "explicacion": "The default is SCD Type 1 (overwrite in place); Type 2 must be selected per table."
       },
       {
         "texto_opcion": "Set the destination table to SCD Type 2 in the ingestion pipeline's table configuration",

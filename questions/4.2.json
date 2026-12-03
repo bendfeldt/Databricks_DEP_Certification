@@ -1,26 +1,26 @@
 [
   {
-    "pregunta": "Which Python code lists the last 25 runs of job 4711 with their result state using the Databricks SDK?",
+    "pregunta": "An on-call script must print the run ID and result state of the 25 most recent *completed* runs of job 4711, using the Databricks SDK for Python with default authentication.\n\nWhich snippet does this?",
     "opciones": [
       {
-        "texto_opcion": "```python\ndbutils.jobs.list(4711)\n```",
+        "texto_opcion": "`for r in islice(w.jobs.list_runs(job_id=4711, active_only=True, limit=25), 25): print(r.run_id, r.state.result_state)`",
         "es_correcta": false,
-        "explicacion": "`dbutils.jobs` only offers task values."
+        "explicacion": "`active_only=True` returns only pending or running runs, so the completed runs (the ones with a final result state) are excluded."
       },
       {
-        "texto_opcion": "```python\nspark.sql(\"SHOW RUNS FOR JOB 4711\")\n```",
+        "texto_opcion": "`for r in islice(w.jobs.get(job_id=4711).runs, 25): print(r.run_id, r.state.result_state)`",
         "es_correcta": false,
-        "explicacion": "No such SQL command."
+        "explicacion": "`jobs.get` returns the job definition (settings, creator, etc.), not its run history, so there is no `runs` collection to iterate."
       },
       {
-        "texto_opcion": "```python\nimport requests; requests.get(\"https://jobs.databricks.com/4711\")\n```",
-        "es_correcta": false,
-        "explicacion": "Not a valid endpoint, and has no authentication."
-      },
-      {
-        "texto_opcion": "```python\nfrom itertools import islice\nfrom databricks.sdk import WorkspaceClient\nw = WorkspaceClient()\nfor r in islice(w.jobs.list_runs(job_id=4711), 25):\n    print(r.run_id, r.state.result_state)\n```",
+        "texto_opcion": "`for r in islice(w.jobs.list_runs(job_id=4711, completed_only=True), 25): print(r.run_id, r.state.result_state)`",
         "es_correcta": true,
-        "explicacion": "`WorkspaceClient` authenticates from the environment/config profile; `jobs.list_runs` wraps the Jobs API `runs/list` endpoint (newest first) and pages automatically, so `islice` keeps only the first 25."
+        "explicacion": "Correct. `list_runs` returns an iterator over runs of the job (newest first); `completed_only=True` excludes active runs and `islice` stops after 25 items."
+      },
+      {
+        "texto_opcion": "`r = w.jobs.get_run(run_id=4711); print(r.run_id, r.state.result_state)` repeated in a loop of 25 calls",
+        "es_correcta": false,
+        "explicacion": "`get_run` expects a run ID, not a job ID, and returns a single run; it cannot page through a job's recent runs."
       }
     ],
     "tags": [
@@ -33,22 +33,22 @@
     "pregunta": "An external monitoring tool must check the status of the latest update of a Lakeflow pipeline. Which API family is appropriate?",
     "opciones": [
       {
-        "texto_opcion": "Pipelines API, e.g. `GET /api/2.0/pipelines/{pipeline_id}` (latest updates and state) and `GET /api/2.0/pipelines/{pipeline_id}/events`",
+        "texto_opcion": "Pipelines API: `GET /api/2.0/pipelines/{pipeline_id}` for latest updates and state, or its `/events` endpoint",
         "es_correcta": true,
         "explicacion": "The Pipelines API exposes pipeline state, updates and event log entries."
       },
       {
-        "texto_opcion": "SQL Statement Execution API on the target table",
+        "texto_opcion": "SQL Statement Execution API (`POST /api/2.0/sql/statements`) running `DESCRIBE HISTORY` on the target table",
         "es_correcta": false,
-        "explicacion": "Shows data, not pipeline status."
+        "explicacion": "Shows table commits, not pipeline update status."
       },
       {
-        "texto_opcion": "Clusters API `clusters/get`",
+        "texto_opcion": "Clusters API `GET /api/2.1/clusters/get` with the pipeline's cluster ID",
         "es_correcta": false,
         "explicacion": "Pipeline compute details don't reveal update status."
       },
       {
-        "texto_opcion": "Jobs API `runs/get` with the pipeline ID",
+        "texto_opcion": "Jobs API `GET /api/2.2/jobs/runs/get` passing the pipeline ID as `run_id`",
         "es_correcta": false,
         "explicacion": "Pipeline IDs are not job run IDs."
       }
@@ -63,14 +63,14 @@
     "pregunta": "A shell script must parse job run information from the Databricks CLI with `jq`. Which flag helps?",
     "opciones": [
       {
-        "texto_opcion": "`--debug`",
+        "texto_opcion": "`--debug --log-format json`",
         "es_correcta": false,
-        "explicacion": "Adds HTTP debugging logs, not structured output."
+        "explicacion": "Adds debug logs (formatted as JSON on stderr), not structured command output."
       },
       {
-        "texto_opcion": "`--format=table`",
+        "texto_opcion": "`--output text`",
         "es_correcta": false,
-        "explicacion": "Human-readable output, harder to parse."
+        "explicacion": "Text is the default human-readable output, harder to parse with `jq`."
       },
       {
         "texto_opcion": "`--profile json`",
@@ -90,27 +90,27 @@
     ]
   },
   {
-    "pregunta": "What is the recommended way for an automated monitoring service to authenticate to the Databricks REST API?",
+    "pregunta": "An external monitoring service running in the company's Kubernetes cluster polls the Jobs and Pipelines REST APIs every five minutes. It must keep working when employees leave, use short-lived tokens, and have only read access to job runs.\n\nHow should it authenticate?",
     "opciones": [
       {
-        "texto_opcion": "A service principal using OAuth (machine-to-machine), with only the permissions it needs",
+        "texto_opcion": "With a personal access token belonging to the platform team lead, rotated every 90 days and stored in a vault",
+        "es_correcta": false,
+        "explicacion": "The token is bound to a person (access breaks or persists incorrectly when they leave) and PATs are long-lived credentials, contrary to the requirements."
+      },
+      {
+        "texto_opcion": "As a service principal that is a workspace admin, using a PAT with no expiry stored in a Kubernetes secret",
+        "es_correcta": false,
+        "explicacion": "A non-expiring PAT violates the short-lived-token requirement, and workspace admin far exceeds the read-only access needed."
+      },
+      {
+        "texto_opcion": "With OAuth U2M of the on-call engineer, caching the refresh token on the monitoring host",
+        "es_correcta": false,
+        "explicacion": "U2M is an interactive user flow; the identity is a person, so it breaks least privilege and continuity when people change roles."
+      },
+      {
+        "texto_opcion": "As a dedicated service principal using OAuth M2M, granted only CAN VIEW on the monitored jobs and pipelines",
         "es_correcta": true,
-        "explicacion": "OAuth M2M with a service principal provides short-lived tokens and non-personal identities."
-      },
-      {
-        "texto_opcion": "The workspace admin's username and password",
-        "es_correcta": false,
-        "explicacion": "Basic auth with user credentials is insecure and discouraged."
-      },
-      {
-        "texto_opcion": "A personal access token of the team lead",
-        "es_correcta": false,
-        "explicacion": "Tied to a person; breaks when they leave and violates least privilege."
-      },
-      {
-        "texto_opcion": "No authentication; the API is open inside the VPC",
-        "es_correcta": false,
-        "explicacion": "All REST calls require authentication."
+        "explicacion": "Correct. OAuth machine-to-machine issues short-lived access tokens to a service principal, which is not tied to an employee; CAN VIEW limits it to reading runs and status."
       }
     ],
     "tags": [

@@ -3,24 +3,24 @@
     "pregunta": "A 200 TB clickstream table is queried almost always by day and often by `user_id`. Which layout aligns with Databricks guidance?",
     "opciones": [
       {
-        "texto_opcion": "Partition by `(event_date, user_id, page_url)`",
+        "texto_opcion": "Partition by `(event_date, user_id, page_url)` so that every common filter can prune whole partition directories",
         "es_correcta": false,
-        "explicacion": "Over-partitioning."
+        "explicacion": "Over-partitioning creates huge numbers of tiny partitions and files."
       },
       {
-        "texto_opcion": "No layout; rely only on caching",
+        "texto_opcion": "No explicit layout; rely on the disk cache and the query result cache for repeated scans",
         "es_correcta": false,
         "explicacion": "Caching won't make 200 TB scans efficient."
       },
       {
-        "texto_opcion": "Partition by `user_id`",
+        "texto_opcion": "Partition by `user_id` and Z-ORDER each partition by `event_date` with a daily OPTIMIZE",
         "es_correcta": false,
-        "explicacion": "Extremely high cardinality."
+        "explicacion": "`user_id` has extremely high cardinality, producing millions of tiny partitions."
       },
       {
-        "texto_opcion": "Use Liquid Clustering on `(event_date, user_id)`; only if partitioning is required instead (e.g. lifecycle management by day), partition by the coarse date grain alone (liquid clustering can't be combined with partitioning) and keep files balanced with compaction",
+        "texto_opcion": "Liquid Clustering on `(event_date, user_id)`; if partitioning is required (e.g. daily retention), use date alone",
         "es_correcta": true,
-        "explicacion": "Partition (if at all) by the coarse grain that matches data lifecycle; cluster by access-pattern columns."
+        "explicacion": "Partition (if at all) by the coarse grain that matches data lifecycle and keep files compacted; cluster by access-pattern columns. Liquid clustering can't be combined with partitioning."
       }
     ],
     "tags": [
@@ -30,63 +30,157 @@
     ]
   },
   {
-    "pregunta": "A streaming job writes many small files every minute, slowing reads. Which features address this?",
+    "pregunta": "A Structured Streaming job appends to an *external* Delta table every minute (it must stay external for a downstream system), creating many small files that slow reads. The data must remain available within about one minute.\n\nWhich change addresses the small files while meeting the latency requirement?",
     "opciones": [
       {
-        "texto_opcion": "Optimized writes and auto compaction (`delta.autoOptimize.optimizeWrite`, `delta.autoOptimize.autoCompact`), plus OPTIMIZE (or Predictive Optimization on managed tables)",
+        "texto_opcion": "Add `.repartition(1)` before the write so every micro-batch writes exactly one file",
+        "es_correcta": false,
+        "explicacion": "One task writes each batch, limiting throughput, and you still accumulate one small file per minute with no compaction."
+      },
+      {
+        "texto_opcion": "Change the trigger to `processingTime='15 minutes'` so that each micro-batch writes fewer but considerably larger files",
+        "es_correcta": false,
+        "explicacion": "Fewer files per hour, but data would arrive up to 15 minutes late, violating the one-minute latency requirement."
+      },
+      {
+        "texto_opcion": "Set `delta.autoOptimize.optimizeWrite` and `delta.autoOptimize.autoCompact` on the table and run OPTIMIZE regularly",
         "es_correcta": true,
-        "explicacion": "These produce and maintain right-sized files."
+        "explicacion": "Correct. For external tables you configure optimized writes and auto compaction yourself; scheduled OPTIMIZE further consolidates files."
       },
       {
-        "texto_opcion": "Increase the trigger frequency",
+        "texto_opcion": "Schedule `VACUUM` every hour with a one-hour retention to remove the small files",
         "es_correcta": false,
-        "explicacion": "Even more small files."
-      },
-      {
-        "texto_opcion": "VACUUM every hour",
-        "es_correcta": false,
-        "explicacion": "VACUUM removes unreferenced files; doesn't compact."
-      },
-      {
-        "texto_opcion": "Convert to CSV",
-        "es_correcta": false,
-        "explicacion": "Worse performance."
+        "explicacion": "VACUUM removes files no longer referenced by the table; active small files remain, and short retention breaks time travel."
       }
     ],
     "tags": [
       "9.1",
       "Compaction",
-      "Small files"
+      "Small files",
+      "Streaming"
     ]
   },
   {
-    "pregunta": "A fact table is frequently joined to a large dimension on `product_id` and filtered on `sale_date`. How should clustering be aligned?",
+    "pregunta": "A 30 TB `sales_fact` table is almost always filtered on `sale_date` and joined to a 2 TB `product_dim` on `product_id`. Analysts occasionally filter on four other columns. The team wants a layout aligned with Databricks guidance.\n\nWhich layout fits best?",
     "opciones": [
       {
-        "texto_opcion": "Cluster the fact table on the columns used in filters and joins, e.g. `CLUSTER BY (sale_date, product_id)`, and cluster the dimension on its join key",
+        "texto_opcion": "Liquid clustering on `sales_fact` using all six filter and join columns to cover every query",
+        "es_correcta": false,
+        "explicacion": "At most four clustering keys are allowed, and extra keys dilute skipping on the main filter columns."
+      },
+      {
+        "texto_opcion": "`PARTITIONED BY (sale_date, product_id)` on `sales_fact` and Z-ORDER `product_dim` by `product_id`",
+        "es_correcta": false,
+        "explicacion": "Partitioning on a high-cardinality key like product_id creates huge numbers of tiny partitions and small files."
+      },
+      {
+        "texto_opcion": "Liquid clustering on `product_dim (product_id)` only, leaving `sales_fact` unclustered",
+        "es_correcta": false,
+        "explicacion": "The large fact table is where filters and joins scan most data; leaving it unclustered loses most of the benefit."
+      },
+      {
+        "texto_opcion": "Liquid clustering on `sales_fact (sale_date, product_id)` and on `product_dim (product_id)`",
         "es_correcta": true,
-        "explicacion": "Aligning clustering with relationship access patterns improves data skipping on both sides."
-      },
-      {
-        "texto_opcion": "Cluster on every column",
-        "es_correcta": false,
-        "explicacion": "More keys dilute effectiveness (up to 4 keys are supported)."
-      },
-      {
-        "texto_opcion": "Never cluster fact tables",
-        "es_correcta": false,
-        "explicacion": "Fact tables benefit most."
-      },
-      {
-        "texto_opcion": "Cluster on a random UUID",
-        "es_correcta": false,
-        "explicacion": "Provides no skipping."
+        "explicacion": "Correct. Clustering keys should be the columns most often used in filters; clustering both tables on the join key co-locates `product_id` values and improves data skipping on the join."
       }
     ],
     "tags": [
       "9.1",
       "Clustering",
-      "Joins"
+      "Joins",
+      "Liquid Clustering"
+    ]
+  },
+  {
+    "pregunta": "A 150 TB Delta table receives about 400 GB per day spread evenly across 2,000 stores. After benchmarking,\nthe team confirmed that Hive-style partitioning outperforms Liquid Clustering for this table and must keep\nit. Most queries filter on a date range, and many also filter on `store_id`.\n\nWhich layout follows Databricks guidance?",
+    "opciones": [
+      {
+        "texto_opcion": "PARTITIONED BY (event_date) together with CLUSTER BY (store_id) to cluster stores inside each date",
+        "es_correcta": false,
+        "explicacion": "Liquid clustering is not compatible with partitioning; a table cannot be both partitioned and liquid clustered."
+      },
+      {
+        "texto_opcion": "PARTITIONED BY (event_date) only, about 400 GB per partition, leaving store_id to data skipping",
+        "es_correcta": true,
+        "explicacion": "Partitions should hold at least 1 GB, and fewer, larger partitions perform better; the daily grain meets that, while date and store would not."
+      },
+      {
+        "texto_opcion": "PARTITIONED BY (event_date, store_id), so both common filters prune whole directories",
+        "es_correcta": false,
+        "explicacion": "Each date and store partition would hold about 200 MB, below the 1 GB minimum, creating many small partitions and files."
+      },
+      {
+        "texto_opcion": "PARTITIONED BY (event_hour), because finer time partitions give more pruning for date-range queries",
+        "es_correcta": false,
+        "explicacion": "Hourly partitions multiply the partition count with no benefit for date-range filters; fewer, larger partitions tend to perform better."
+      }
+    ],
+    "tags": [
+      "9.1",
+      "Partitioning by grain",
+      "Partition size"
+    ]
+  },
+  {
+    "pregunta": "An IoT table stores device metadata in a struct column `device` (fields `region`, `model`, `fw_version`).\nMost queries filter on `device.region` and join to a dimension on `device.model`. The team wants the data\norganized by these attributes for effective file skipping, without adding top-level columns that duplicate the struct fields.\n\nWhich layout supports this?",
+    "opciones": [
+      {
+        "texto_opcion": "CLUSTER BY (device.region, device.model), using liquid clustering keys on the struct fields themselves",
+        "es_correcta": true,
+        "explicacion": "Liquid clustering recognizes struct fields as clustering keys (dot notation), which is the documented way to organize a table by a struct field without extracting it into top-level columns."
+      },
+      {
+        "texto_opcion": "OPTIMIZE ... ZORDER BY (device) on the whole struct, so that every nested field benefits from the same multi-dimensional sort",
+        "es_correcta": false,
+        "explicacion": "Z-ordering by the whole struct does not target region and model; the documented way to organize a table by struct fields is liquid clustering with dot-notation keys."
+      },
+      {
+        "texto_opcion": "PARTITIONED BY (device.region), because Delta Lake allows partitioning by a field inside a top-level struct column",
+        "es_correcta": false,
+        "explicacion": "Partition columns must be top-level; Delta Lake treats a struct field in PARTITIONED BY as an expression, not a column."
+      },
+      {
+        "texto_opcion": "Generated columns region and model extracted from device, then PARTITIONED BY (region, model)",
+        "es_correcta": false,
+        "explicacion": "This duplicates the fields as top-level columns, which the team wanted to avoid, and partitioning by both is likely too granular."
+      }
+    ],
+    "tags": [
+      "9.1",
+      "Clustering",
+      "Struct fields",
+      "Access patterns"
+    ]
+  },
+  {
+    "pregunta": "A team using open-source Spark with the Unity Catalog Iceberg REST catalog creates a managed Iceberg table:\n`CREATE TABLE main.iot.readings (...) USING iceberg PARTITIONED BY (reading_date)`. Later they run\n`ALTER TABLE main.iot.readings ADD PARTITION FIELD sensor_id`.\n\nHow does Unity Catalog lay out and maintain this table?",
+    "opciones": [
+      {
+        "texto_opcion": "As Hive-style directories per reading_date and, after the change, per sensor_id, with compaction left to the external engine",
+        "es_correcta": false,
+        "explicacion": "For managed Iceberg tables, Unity Catalog does not create Hive-style partitions; it uses liquid clustering and manages compaction."
+      },
+      {
+        "texto_opcion": "It treats reading_date, then sensor_id, as liquid clustering keys and handles compaction and snapshot expiration",
+        "es_correcta": true,
+        "explicacion": "Partition columns become clustering keys, partition evolution changes the keys, and UC runs compaction and snapshot expiration for managed Iceberg."
+      },
+      {
+        "texto_opcion": "reading_date becomes a partition, while ADD PARTITION FIELD fails because partition evolution is unsupported on managed Iceberg tables",
+        "es_correcta": false,
+        "explicacion": "Partition evolution is supported on managed Iceberg tables from external engines, and it changes clustering keys."
+      },
+      {
+        "texto_opcion": "The CREATE is rejected, because managed Iceberg tables must be created from Databricks with CLUSTER BY rather than PARTITIONED BY",
+        "es_correcta": false,
+        "explicacion": "External engines may create managed Iceberg tables, and PARTITIONED BY is how they enable liquid clustering."
+      }
+    ],
+    "tags": [
+      "9.1",
+      "Iceberg",
+      "Liquid Clustering",
+      "External engines"
     ]
   }
 ]

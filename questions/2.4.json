@@ -3,22 +3,22 @@
     "pregunta": "A provider shares tables with a partner that also uses a Unity Catalog–enabled Databricks workspace. Which sharing model and identifier are used?",
     "opciones": [
       {
-        "texto_opcion": "Lakehouse Federation",
+        "texto_opcion": "Open sharing; the recipient downloads a credential file with a bearer token from an activation link",
         "es_correcta": false,
-        "explicacion": "Federation queries external databases; it does not share Databricks data."
+        "explicacion": "Open sharing is for recipients not on a Unity Catalog–enabled Databricks workspace; D2D needs no token."
       },
       {
-        "texto_opcion": "Databricks-to-Open sharing with a bearer token",
+        "texto_opcion": "Clean Rooms; the partner joins as a collaborator using its metastore's sharing identifier",
         "es_correcta": false,
-        "explicacion": "Used for recipients that are not on Databricks."
+        "explicacion": "Clean Rooms is for privacy-safe joint computation where neither side sees the other's raw data, not for sharing tables directly."
       },
       {
-        "texto_opcion": "Clean Rooms with a single collaborator",
+        "texto_opcion": "Databricks-to-Databricks sharing; the recipient is created with the partner's workspace URL and a personal access token",
         "es_correcta": false,
-        "explicacion": "Clean Rooms is for joint computation without exposing raw data."
+        "explicacion": "D2D recipients are identified by the metastore sharing identifier, not a workspace URL or PAT; there is no token management."
       },
       {
-        "texto_opcion": "Databricks-to-Databricks (D2D) sharing; the recipient is created with the partner metastore's sharing identifier",
+        "texto_opcion": "Databricks-to-Databricks sharing; the recipient is created with the partner metastore's sharing identifier",
         "es_correcta": true,
         "explicacion": "D2D needs no token management; access is governed in both Unity Catalog metastores."
       }
@@ -30,27 +30,27 @@
     ]
   },
   {
-    "pregunta": "A recipient uses pandas and Apache Spark outside Databricks. How do they access shared tables?",
+    "pregunta": "A provider must share three Gold tables with a partner who analyzes data with pandas and has no Databricks account. The provider must not copy the data and must be able to revoke access at any time. Which approach fits?",
     "opciones": [
       {
-        "texto_opcion": "Through a JDBC connection to the provider's SQL warehouse",
-        "es_correcta": false,
-        "explicacion": "Possible but not sharing; it consumes the provider's compute and credentials."
-      },
-      {
-        "texto_opcion": "Through Databricks-to-Open sharing: the provider creates an open recipient, and the recipient authenticates with a credential file (bearer token from the activation link) or OIDC federation and reads with an open sharing connector",
+        "texto_opcion": "Create an open recipient and share; the partner uses the credential file from the activation link with a sharing connector",
         "es_correcta": true,
-        "explicacion": "The open protocol lets any compatible client read shared data."
+        "explicacion": "Databricks-to-Open sharing uses a credential file (bearer token) or OIDC; revoking the recipient or its token ends access."
       },
       {
-        "texto_opcion": "They must create a Databricks workspace first",
+        "texto_opcion": "Give the partner a personal access token and the JDBC URL of a provider SQL warehouse, and revoke access by deleting the token",
         "es_correcta": false,
-        "explicacion": "Open sharing works without Databricks."
+        "explicacion": "This is not sharing: it exposes the provider's workspace and runs the partner's queries on provider compute."
       },
       {
-        "texto_opcion": "By downloading Parquet files from the provider's storage account",
+        "texto_opcion": "Create a Databricks-to-Databricks recipient with the partner's sharing identifier, and let them read with pandas via `spark.read.table`",
         "es_correcta": false,
-        "explicacion": "Recipients get no standing access to the provider's storage; OpenSharing issues only short-lived, read-only, table-scoped cloud tokens or pre-signed URLs through the sharing server."
+        "explicacion": "D2D sharing needs a Unity Catalog-enabled Databricks recipient with a metastore sharing identifier, which the partner lacks."
+      },
+      {
+        "texto_opcion": "Generate presigned URLs for the Parquet files under the Delta tables and send the partner a new list of URLs each day",
+        "es_correcta": false,
+        "explicacion": "Raw files bypass the Delta transaction log and governance, so readers can see removed or uncommitted files."
       }
     ],
     "tags": [
@@ -63,9 +63,9 @@
     "pregunta": "Which sequence correctly shares table `sales.gold.orders` with a D2D recipient?",
     "opciones": [
       {
-        "texto_opcion": "```sql\nGRANT SELECT ON TABLE sales.gold.orders TO `partner@corp.com`;\n```",
+        "texto_opcion": "```sql\nCREATE SHARE partner_share;\nALTER SHARE partner_share ADD TABLE sales.gold.orders;\nGRANT SELECT ON TABLE sales.gold.orders TO `partner@corp.com`;\n```",
         "es_correcta": false,
-        "explicacion": "That grants to an internal principal, not an external recipient."
+        "explicacion": "This grants to an internal workspace principal; no recipient is created and the share is never granted to one."
       },
       {
         "texto_opcion": "```sql\nCREATE SHARE partner_share;\nALTER SHARE partner_share ADD TABLE sales.gold.orders;\nCREATE RECIPIENT partner USING ID 'aws:us-west-2:<metastore-uuid>';\nGRANT SELECT ON SHARE partner_share TO RECIPIENT partner;\n```",
@@ -73,14 +73,14 @@
         "explicacion": "Providers create a share, add assets, create a recipient (D2D uses the sharing identifier), then grant the share to the recipient."
       },
       {
-        "texto_opcion": "```sql\nALTER TABLE sales.gold.orders SET TBLPROPERTIES ('delta.shared' = 'true');\n```",
+        "texto_opcion": "```sql\nALTER TABLE sales.gold.orders SET TBLPROPERTIES ('delta.enableChangeDataFeed' = 'true');\nCREATE RECIPIENT partner USING ID 'aws:us-west-2:<metastore-uuid>';\nGRANT SELECT ON TABLE sales.gold.orders TO RECIPIENT partner;\n```",
         "es_correcta": false,
-        "explicacion": "There is no such property; sharing is done with shares and recipients."
+        "explicacion": "CDF is optional, and recipients are granted shares, not tables; no share is created here."
       },
       {
-        "texto_opcion": "```sql\nCREATE RECIPIENT partner;\nCREATE CATALOG shared USING SHARE partner.orders;\n```",
+        "texto_opcion": "```sql\nCREATE RECIPIENT partner USING ID 'aws:us-west-2:<metastore-uuid>';\nCREATE CATALOG shared USING SHARE provider.partner_share;\n```",
         "es_correcta": false,
-        "explicacion": "`CREATE CATALOG ... USING SHARE` is run by the recipient, not the provider."
+        "explicacion": "`CREATE CATALOG ... USING SHARE` is run by the recipient, not the provider, and the provider never created or granted a share."
       }
     ],
     "tags": [
@@ -93,24 +93,24 @@
     "pregunta": "Two retailers want to compute overlap of their customer bases without either seeing the other's raw customer data. Which Databricks feature fits?",
     "opciones": [
       {
-        "texto_opcion": "Delta Sharing each other's customer table",
+        "texto_opcion": "Delta Sharing each customer table with the other retailer through a shared view that hashes the email column",
         "es_correcta": false,
-        "explicacion": "Each party would see the other's raw data."
+        "explicacion": "Each party still receives the other's row-level customer records, so raw data is exposed."
       },
       {
-        "texto_opcion": "Lakehouse Federation",
+        "texto_opcion": "Lakehouse Federation, with each retailer creating a foreign catalog over the other's database",
         "es_correcta": false,
         "explicacion": "Federation queries external databases; it provides no privacy guarantees between parties."
       },
       {
-        "texto_opcion": "Databricks Clean Rooms, where collaborators share data into a clean room and run only approved notebooks, receiving only the agreed outputs",
+        "texto_opcion": "Databricks Clean Rooms: each party adds data, only approved notebooks run, and only agreed outputs are returned",
         "es_correcta": true,
         "explicacion": "Clean Rooms enable privacy-preserving joint analysis without exposing underlying raw data."
       },
       {
-        "texto_opcion": "A shared all-purpose cluster with table ACLs",
+        "texto_opcion": "A shared all-purpose cluster in one workspace with table ACLs on each customer table",
         "es_correcta": false,
-        "explicacion": "Both parties would need workspace access, which leaks data."
+        "explicacion": "Both parties would need access to the same workspace, which leaks data."
       }
     ],
     "tags": [
@@ -122,30 +122,61 @@
     "pregunta": "A provider added a table to a share from a cluster running Databricks Runtime 15.4. The recipient now wants to read the table's row-level changes with `table_changes()` and stream from it. What must the provider do?",
     "opciones": [
       {
-        "texto_opcion": "Nothing; history is always shared",
+        "texto_opcion": "Nothing; on Databricks Runtime 15.4 tables are added `WITH HISTORY` by default and CDF is enabled automatically",
         "es_correcta": false,
-        "explicacion": "Tables added from DBR 16.2+ (or via ADD SCHEMA) default to WITH HISTORY, but on earlier runtimes the default is WITHOUT HISTORY, and CDF must be enabled for change reads."
+        "explicacion": "Tables added from DBR 16.2+ (or via ADD SCHEMA) default to WITH HISTORY; on earlier runtimes the default is WITHOUT HISTORY, and CDF must be enabled explicitly for change reads."
       },
       {
-        "texto_opcion": "Enable Change Data Feed on the table and share it with history (`ALTER SHARE s ADD TABLE t WITH HISTORY`, re-adding it if needed)",
+        "texto_opcion": "Enable Change Data Feed on the table, then share it `WITH HISTORY` (re-adding it to the share if needed)",
         "es_correcta": true,
         "explicacion": "Sharing history enables time travel and streaming reads; CDF, enabled before sharing, enables `table_changes()` reads."
       },
       {
-        "texto_opcion": "Grant `MODIFY` on the share",
+        "texto_opcion": "Grant the recipient `SELECT` and `MODIFY` on the share so it can stream from the table",
         "es_correcta": false,
-        "explicacion": "Recipients only read."
+        "explicacion": "Recipients are only granted read access (`SELECT`) to a share; this adds no history."
       },
       {
-        "texto_opcion": "Convert the table to a view",
+        "texto_opcion": "Re-add the table as a view with `ALTER SHARE s ADD VIEW` so the recipient can stream",
         "es_correcta": false,
-        "explicacion": "Views do not provide streaming history."
+        "explicacion": "Recipients cannot query a shared view's history or use it as a streaming source, so it gives no change or streaming reads."
       }
     ],
     "tags": [
       "2.4",
       "OpenSharing",
       "History sharing"
+    ]
+  },
+  {
+    "pregunta": "A retailer and an advertiser use a Databricks clean room. The retailer wants to add\n`ext.crm.loyalty_members`, an external table stored as Parquet. The advertiser has uploaded an overlap\nnotebook. The retailer's analysts must be able to work with the overlap result in their own workspace\nafterward, and neither party may see the other's rows.\n\nWhich plan works?",
+    "opciones": [
+      {
+        "texto_opcion": "Add the table through a view that selects from the Parquet table, then ask Databricks to approve the notebook as clean room admin",
+        "es_correcta": false,
+        "explicacion": "The central clean room has no admin with approval rights; collaborators approve notebooks, and wrapping a Parquet table in a view does not change the asset format rule."
+      },
+      {
+        "texto_opcion": "Share the Parquet table to the advertiser through a D2D share and let the advertiser run the overlap notebook in its own workspace",
+        "es_correcta": false,
+        "explicacion": "That gives the advertiser direct access to the retailer's rows, which defeats the privacy requirement; clean rooms share data only with the central clean room."
+      },
+      {
+        "texto_opcion": "Run CONVERT TO DELTA on the table and add it; then run the advertiser's notebook, which writes an output table the retailer reads",
+        "es_correcta": true,
+        "explicacion": "Data assets must be Delta or managed Iceberg (CONVERT TO DELTA works in place for Parquet); running the other party's notebook implicitly approves it, and output tables land read-only in the runner's metastore."
+      },
+      {
+        "texto_opcion": "Add the Parquet table as-is, then upload the retailer's own copy of the notebook and run it at once, since the clean room creator has elevated privileges",
+        "es_correcta": false,
+        "explicacion": "Parquet external tables cannot be data assets, and the clean room is no-trust: a notebook a party uploads itself must be approved by the other party before it can run."
+      }
+    ],
+    "tags": [
+      "2.4",
+      "Clean Rooms",
+      "Notebook approval",
+      "Output tables"
     ]
   }
 ]

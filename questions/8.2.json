@@ -1,26 +1,26 @@
 [
   {
-    "pregunta": "A 10-task job failed at task 7 due to a transient upstream outage; tasks 1–6 succeeded. What's the most efficient remediation?",
+    "pregunta": "A 10-task job failed at task 7 because an upstream API was briefly unavailable; tasks 8–10 depend on task 7 and were skipped. Tasks 1–6 succeeded but took three hours on a large cluster. The API is back.\n\nWhat is the most efficient remediation that keeps one consolidated run record?",
     "opciones": [
       {
-        "texto_opcion": "Manually run each remaining notebook interactively",
-        "es_correcta": false,
-        "explicacion": "Loses orchestration, parameters and run tracking."
-      },
-      {
-        "texto_opcion": "Delete the job and recreate it",
-        "es_correcta": false,
-        "explicacion": "Loses history and does nothing for the failure."
-      },
-      {
-        "texto_opcion": "Re-run the whole job with Run now",
-        "es_correcta": false,
-        "explicacion": "Recomputes 6 successful tasks."
-      },
-      {
-        "texto_opcion": "Use Repair run to re-run only the failed task and its dependents, reusing the successful tasks' results",
+        "texto_opcion": "Use Repair run on the failed run, re-running task 7 and its dependent tasks 8–10",
         "es_correcta": true,
-        "explicacion": "Repair saves time and cost; the repair is shown as part of the same run."
+        "explicacion": "Correct. Repair re-runs only unsuccessful tasks and their dependents in the same run, reusing results of tasks 1–6."
+      },
+      {
+        "texto_opcion": "Set `max_retries: 3` on task 7 and click Run now to start the job again",
+        "es_correcta": false,
+        "explicacion": "Retries help future runs, but Run now starts a new run that re-executes tasks 1–6 for three hours."
+      },
+      {
+        "texto_opcion": "Use Run now with different settings, overriding job parameters so that tasks 1–6 skip their work",
+        "es_correcta": false,
+        "explicacion": "It's a new run of the whole job, requires code changes to skip work, and doesn't repair the original run."
+      },
+      {
+        "texto_opcion": "Submit a one-time run with `runs/submit` containing only task 7's notebook and parameters",
+        "es_correcta": false,
+        "explicacion": "This creates a separate run, doesn't run dependents 8–10, and leaves the original run failed."
       }
     ],
     "tags": [
@@ -32,22 +32,22 @@
     "pregunta": "Task 7 failed because the `source_date` parameter was wrong. How do you fix it without changing the job definition?",
     "opciones": [
       {
-        "texto_opcion": "Repair the run and provide new parameter values (job parameter overrides) for the re-run tasks",
+        "texto_opcion": "Repair the run and pass a new `source_date` value to the re-run tasks",
         "es_correcta": true,
-        "explicacion": "Repair runs accept updated parameters."
+        "explicacion": "Repair runs accept updated job parameter values for the tasks being re-run."
       },
       {
-        "texto_opcion": "Clone the job with new defaults",
+        "texto_opcion": "Clone the job with a new default for `source_date` and run the clone",
         "es_correcta": false,
         "explicacion": "Unnecessary new job."
       },
       {
-        "texto_opcion": "Edit the notebook to hard-code the date",
+        "texto_opcion": "Edit the notebook to hard-code the date, then re-run task 7 only",
         "es_correcta": false,
         "explicacion": "Changes code for a one-off fix."
       },
       {
-        "texto_opcion": "Change the parameter in the cluster's Spark config",
+        "texto_opcion": "Set `source_date` in the job cluster's Spark config and re-run task 7",
         "es_correcta": false,
         "explicacion": "Not where job parameters live."
       }
@@ -62,19 +62,19 @@
     "pregunta": "Which API call re-runs all failed tasks of run 9001?",
     "opciones": [
       {
-        "texto_opcion": "`POST /api/2.2/jobs/reset {\"run_id\": 9001}`",
+        "texto_opcion": "`POST /api/2.2/jobs/reset {\"job_id\": 9001, \"new_settings\": {...}}`",
         "es_correcta": false,
-        "explicacion": "`reset` overwrites job settings."
+        "explicacion": "`reset` overwrites a job's settings; it takes a job ID and runs nothing."
       },
       {
-        "texto_opcion": "`POST /api/2.2/jobs/runs/cancel {\"run_id\": 9001}`",
+        "texto_opcion": "`POST /api/2.2/jobs/runs/submit {\"run_name\": \"rerun-9001\", \"tasks\": [...]}`",
         "es_correcta": false,
-        "explicacion": "Cancels a run."
+        "explicacion": "Submits a new one-time run; it doesn't re-run tasks of run 9001."
       },
       {
-        "texto_opcion": "`POST /api/2.2/jobs/run-now {\"run_id\": 9001}`",
+        "texto_opcion": "`POST /api/2.2/jobs/run-now {\"job_id\": 9001, \"job_parameters\": {}}`",
         "es_correcta": false,
-        "explicacion": "`run-now` takes a job ID and starts a new run."
+        "explicacion": "`run-now` takes a job ID and starts a new run of the whole job."
       },
       {
         "texto_opcion": "`POST /api/2.2/jobs/runs/repair {\"run_id\": 9001, \"rerun_all_failed_tasks\": true}`",
@@ -92,22 +92,22 @@
     "pregunta": "A task occasionally fails due to transient network errors, then succeeds on manual re-run. What should be configured to reduce manual repairs?",
     "opciones": [
       {
-        "texto_opcion": "A higher timeout only",
+        "texto_opcion": "A higher `timeout_seconds` on the task, plus a run-duration health rule that alerts on slow runs",
         "es_correcta": false,
-        "explicacion": "Doesn't retry."
+        "explicacion": "Timeouts and health alerts don't retry anything."
       },
       {
-        "texto_opcion": "Task-level retries (`max_retries`, `min_retry_interval_millis`, optionally `retry_on_timeout`)",
+        "texto_opcion": "Task retries: `max_retries`, `min_retry_interval_millis`, optionally `retry_on_timeout`",
         "es_correcta": true,
         "explicacion": "Automatic retries handle transient failures without human action."
       },
       {
-        "texto_opcion": "`run_if: ALL_DONE` on the failing task",
+        "texto_opcion": "`run_if: ALL_DONE` on the failing task so downstream tasks still run",
         "es_correcta": false,
-        "explicacion": "Affects when a task runs, not retries."
+        "explicacion": "Controls when a task runs based on its dependencies, not retries."
       },
       {
-        "texto_opcion": "`max_concurrent_runs = 10`",
+        "texto_opcion": "`max_concurrent_runs = 10` so a new run can start while the failed one finishes",
         "es_correcta": false,
         "explicacion": "Concurrency doesn't handle failures."
       }

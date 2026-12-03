@@ -3,12 +3,12 @@
     "pregunta": "A CI system must trigger an existing job (ID 4711) with a custom parameter `run_date=2026-11-30` and receive the run ID. Which call is correct?",
     "opciones": [
       {
-        "texto_opcion": "`GET /api/2.2/jobs/runs/get?job_id=4711`",
+        "texto_opcion": "`GET /api/2.2/jobs/runs/get?job_id=4711&run_date=2026-11-30`",
         "es_correcta": false,
-        "explicacion": "`runs/get` reads the status of a run; it does not start one."
+        "explicacion": "`runs/get` reads the status of a run by `run_id`; it does not start one."
       },
       {
-        "texto_opcion": "`POST /api/2.2/jobs/runs/submit` with `{\"job_id\": 4711}`",
+        "texto_opcion": "`POST /api/2.2/jobs/runs/submit` with `{\"job_id\": 4711, \"job_parameters\": {\"run_date\": \"2026-11-30\"}}`",
         "es_correcta": false,
         "explicacion": "`runs/submit` launches a one-time run from an inline task specification, not an existing job by ID."
       },
@@ -18,7 +18,7 @@
         "explicacion": "`run-now` triggers an existing job, accepts job-level parameter overrides, and returns the `run_id`."
       },
       {
-        "texto_opcion": "`POST /api/2.2/jobs/create` with `{\"job_id\": 4711}`",
+        "texto_opcion": "`POST /api/2.2/jobs/create` with `{\"job_id\": 4711, \"run_date\": \"2026-11-30\"}`",
         "es_correcta": false,
         "explicacion": "`create` defines a new job; it does not run an existing one."
       }
@@ -60,27 +60,27 @@
     ]
   },
   {
-    "pregunta": "A job has a job-level parameter `env` with default `dev`. A notebook task must read it. Which statement is true?",
+    "pregunta": "A job defines the job parameter `env` with default `dev`. One of its notebook tasks also defines a task parameter `env` with value `staging`. The job is started by its schedule without overrides. What does `dbutils.widgets.get(\"env\")` return in that notebook task?",
     "opciones": [
       {
-        "texto_opcion": "Job parameters must be declared as environment variables on the cluster",
+        "texto_opcion": "`staging` in the widget, while `{{job.parameters.env}}` used elsewhere in the same task resolves to `dev`",
         "es_correcta": false,
-        "explicacion": "Parameters are not environment variables."
+        "explicacion": "The widget also receives the pushed-down job parameter value `dev`; both references resolve to `dev`."
       },
       {
-        "texto_opcion": "Job parameters are passed to all tasks; the notebook can read it with `dbutils.widgets.get('env')`, and other fields can reference it as `{{job.parameters.env}}`",
+        "texto_opcion": "`staging`, because a task-level parameter overrides the job-level default for the specific task where it is defined",
+        "es_correcta": false,
+        "explicacion": "The precedence is the other way round: the job parameter takes precedence over a task parameter with the same key."
+      },
+      {
+        "texto_opcion": "`dev`, because job parameters are pushed down to key-value tasks and take precedence over a same-key task parameter",
         "es_correcta": true,
-        "explicacion": "Job-level parameters propagate to tasks and can be referenced via dynamic value references."
+        "explicacion": "For tasks with key-value parameters, job parameters are pushed down automatically and win when a task parameter shares the key."
       },
       {
-        "texto_opcion": "The notebook must call the Jobs API to fetch its own parameters",
+        "texto_opcion": "Nothing, because the job cannot be saved while a task parameter reuses the key of an existing job parameter",
         "es_correcta": false,
-        "explicacion": "Parameters are delivered to the task directly."
-      },
-      {
-        "texto_opcion": "Job parameters are only visible to the first task in the DAG",
-        "es_correcta": false,
-        "explicacion": "Job parameters are pushed down to every task."
+        "explicacion": "Duplicate keys are allowed; the documented rule is that the job parameter wins."
       }
     ],
     "tags": [
@@ -93,22 +93,22 @@
     "pregunta": "A nightly ETL job currently runs every task on an always-on all-purpose cluster. What change typically cuts cost the most without changing code?",
     "opciones": [
       {
-        "texto_opcion": "Increase the all-purpose cluster's auto-termination to 24 hours",
+        "texto_opcion": "Raise the all-purpose cluster's auto-termination to 24 hours to avoid cluster restarts",
         "es_correcta": false,
         "explicacion": "The cluster would idle and cost more."
       },
       {
-        "texto_opcion": "Run the tasks on job compute or serverless jobs compute instead of all-purpose compute",
+        "texto_opcion": "Move the tasks to job compute or serverless jobs compute instead of all-purpose",
         "es_correcta": true,
         "explicacion": "Job compute is billed at a lower DBU rate and terminates when the run ends; serverless removes idle time and startup management."
       },
       {
-        "texto_opcion": "Add more retries to each task",
+        "texto_opcion": "Add more retries and a longer `timeout_seconds` to each task in the job",
         "es_correcta": false,
-        "explicacion": "Retries do not reduce compute cost."
+        "explicacion": "Retries and timeouts do not reduce the cost of an always-on all-purpose cluster."
       },
       {
-        "texto_opcion": "Run every task on the same SQL warehouse",
+        "texto_opcion": "Run every task, including Python notebooks, on one serverless SQL warehouse",
         "es_correcta": false,
         "explicacion": "SQL warehouses run SQL, not arbitrary Python notebooks."
       }
@@ -123,22 +123,22 @@
     "pregunta": "New files land unpredictably in a UC external location and must be processed within minutes. Polling every minute with a schedule wastes compute. Which trigger fits?",
     "opciones": [
       {
-        "texto_opcion": "A continuous trigger with `pause_status: PAUSED`",
+        "texto_opcion": "A continuous trigger on the job with `pause_status: PAUSED`",
         "es_correcta": false,
         "explicacion": "A paused trigger never runs."
       },
       {
-        "texto_opcion": "A cron schedule of `* * * * *`",
+        "texto_opcion": "A Quartz cron schedule of `0 * * * * ?` (every minute)",
         "es_correcta": false,
-        "explicacion": "Cron in Databricks uses Quartz syntax and minute-level polling is the wasteful pattern being avoided."
+        "explicacion": "Databricks schedules use Quartz cron syntax, but polling every minute is exactly the wasteful pattern being avoided."
       },
       {
-        "texto_opcion": "A file arrival trigger on the external location/volume path",
+        "texto_opcion": "A file arrival trigger on the external location or volume path",
         "es_correcta": true,
         "explicacion": "File arrival triggers start a run when new files appear, avoiding needless scheduled runs."
       },
       {
-        "texto_opcion": "A table update trigger on the landing folder",
+        "texto_opcion": "A table update trigger that watches the landing folder's storage path",
         "es_correcta": false,
         "explicacion": "Table update triggers watch Unity Catalog tables, not file paths."
       }
@@ -147,6 +147,69 @@
       "1.5",
       "Lakeflow Jobs",
       "Triggers"
+    ]
+  },
+  {
+    "pregunta": "An admin switched the serverless job `nightly_etl` to standard mode in the UI to lower DBU usage. Later, a CI script redeployed the job's tasks by calling `POST /api/2.2/jobs/reset` with a `new_settings` body generated from a template that has no `performance_target` field. The next day, DBU usage per run went back up.\n\nWhat explains this, and what is the correct change to the script?",
+    "opciones": [
+      {
+        "texto_opcion": "`reset` replaces every setting, so the missing field defaulted to PERFORMANCE_OPTIMIZED; add `performance_target` or use `jobs/update`",
+        "es_correcta": true,
+        "explicacion": "Reset overwrites every job setting. Update applies the partial new_settings and leaves other fields as they are."
+      },
+      {
+        "texto_opcion": "Standard mode does not apply to tasks deployed through the API, only to tasks created in the UI; recreate the job in the UI and export it to the template",
+        "es_correcta": false,
+        "explicacion": "The performance mode applies whether a job is created in the UI, the API, bundles, Terraform or the SDKs."
+      },
+      {
+        "texto_opcion": "`reset` creates a new job ID that inherits workspace defaults; switch the script to `jobs/create` and delete the old job so the ID stays stable",
+        "es_correcta": false,
+        "explicacion": "Reset keeps the same job_id. Creating new jobs would break references and would still default to performance-optimized mode."
+      },
+      {
+        "texto_opcion": "`reset` keeps fields that the body omits, but performance mode is a per-run setting; pass `--performance-target STANDARD` on every `databricks jobs run-now` call",
+        "es_correcta": false,
+        "explicacion": "Reset does not keep omitted fields. Run-now can set the mode for a single run, but the job's own setting was what changed."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Lakeflow Jobs",
+      "REST API",
+      "jobs/reset",
+      "Performance mode"
+    ]
+  },
+  {
+    "pregunta": "A six-task job fails at task `load_silver` after it has appended part of a batch to a Delta table. Tasks `publish` and `notify` depend on it and were skipped. The engineer fixes the notebook path in the task configuration and clicks **Repair run**.\n\nWhich statement accurately describes what happens?",
+    "opciones": [
+      {
+        "texto_opcion": "Only `load_silver` re-runs, using the settings captured when the original run started; `publish` and `notify` have to be started manually afterward",
+        "es_correcta": false,
+        "explicacion": "Repair re-runs the unsuccessful task and its dependent tasks, and it uses the current job and task settings."
+      },
+      {
+        "texto_opcion": "All six tasks re-run on a new job cluster, because repair always starts the whole DAG again so that results stay consistent across tasks",
+        "es_correcta": false,
+        "explicacion": "Successful tasks and the tasks that depend on them are not re-run. Only shared job clusters get a new versioned cluster for the repair."
+      },
+      {
+        "texto_opcion": "`load_silver`, `publish` and `notify` re-run with current settings; `load_silver` can duplicate its partial append unless it is idempotent",
+        "es_correcta": true,
+        "explicacion": "Repair re-runs unsuccessful tasks and their dependents with the current settings. A task that wrote part of its output before failing can duplicate data when it re-runs."
+      },
+      {
+        "texto_opcion": "`load_silver` resumes from where it failed, because repair restores the task's last checkpoint, so the rows it already appended are not written again",
+        "es_correcta": false,
+        "explicacion": "Repair re-runs each unsuccessful task from the beginning. Lakeflow Jobs does not make tasks idempotent."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Lakeflow Jobs",
+      "Repair run",
+      "Idempotency"
     ]
   }
 ]

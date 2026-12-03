@@ -1,26 +1,26 @@
 [
   {
-    "pregunta": "Which statement correctly contrasts the Databricks disk cache with Spark's `df.cache()`?",
+    "pregunta": "On a classic cluster with SSD-backed workers (Databricks Runtime 15.4), a notebook repeatedly queries the Delta table `sales.silver.orders`, which another job updates with MERGE every 15 minutes. Results must always reflect the latest table version, with no code to refresh or invalidate cached data.\n\nWhich caching approach meets this?",
     "opciones": [
       {
-        "texto_opcion": "Both are identical; the disk cache is an alias",
-        "es_correcta": false,
-        "explicacion": "They differ in mechanism and scope."
-      },
-      {
-        "texto_opcion": "The disk cache automatically stores copies of remote Parquet/Delta data files on local SSDs and stays consistent when files change; `df.cache()` stores the result of a specific DataFrame computation in memory/disk and must be managed explicitly",
+        "texto_opcion": "Rely on the disk cache, which is enabled by default on these workers and caches Parquet files on local SSD",
         "es_correcta": true,
-        "explicacion": "The disk cache is transparent and file-based; Spark cache is explicit and plan-based."
+        "explicacion": "Correct. The disk cache detects created, modified or deleted files and evicts stale entries automatically, so reads stay consistent without code."
       },
       {
-        "texto_opcion": "The disk cache works for any data source, including JDBC",
+        "texto_opcion": "Call `df.cache()` on the table's DataFrame once at the start of the notebook and reuse it",
         "es_correcta": false,
-        "explicacion": "It caches Parquet-based files from cloud storage."
+        "explicacion": "Spark cache stores a snapshot of the computed DataFrame; it is triggered and released manually, so it can serve stale results after MERGEs."
       },
       {
-        "texto_opcion": "`df.cache()` is automatically invalidated when the underlying Delta table changes",
+        "texto_opcion": "Call `df.persist(StorageLevel.DISK_ONLY)` so cached blocks live on the local SSDs",
         "es_correcta": false,
-        "explicacion": "Spark cache can serve stale results until it is unpersisted or recomputed."
+        "explicacion": "This is still the Spark cache, just on disk; it must be managed explicitly with unpersist and is not refreshed when the table changes."
+      },
+      {
+        "texto_opcion": "Run `CACHE SELECT * FROM sales.silver.orders` at the start of the notebook to pre-warm the disk cache with the table",
+        "es_correcta": false,
+        "explicacion": "In Databricks Runtime 14.2 and above (and SQL warehouses), CACHE SELECT is ignored; the enhanced disk cache algorithm is used instead."
       }
     ],
     "tags": [
@@ -30,27 +30,27 @@
     ]
   },
   {
-    "pregunta": "A dashboard repeatedly reads the same Delta tables on a classic cluster. How do you ensure the disk cache is used?",
+    "pregunta": "A dashboard on a classic cluster with SSD-backed workers repeatedly queries a 200 GB table defined over CSV files in a volume. Query profiles show no reads served from the disk cache, while dashboards on Delta tables on the same cluster benefit from it.\n\nWhat is the most effective fix?",
     "opciones": [
       {
-        "texto_opcion": "Use worker instance types with local SSDs (where the cache is enabled by default) or set `spark.databricks.io.cache.enabled true`",
+        "texto_opcion": "Raise `spark.databricks.io.cache.maxDiskUsage` to 100g so the large CSV table fits in the cache",
+        "es_correcta": false,
+        "explicacion": "This only sizes the cache space; the CSV files are not eligible for disk caching at any size."
+      },
+      {
+        "texto_opcion": "Convert the data to a Delta table so reads go through Parquet files that the disk cache can store",
         "es_correcta": true,
-        "explicacion": "The disk cache is enabled by default on cache-accelerated instance types and can be enabled explicitly."
+        "explicacion": "Correct. The disk cache applies to Parquet data files, including Delta tables; CSV files are not cached."
       },
       {
-        "texto_opcion": "Increase the driver memory",
+        "texto_opcion": "Add `CACHE SELECT * FROM` the table to the dashboard's first query to pre-warm the cache",
         "es_correcta": false,
-        "explicacion": "The disk cache is on the workers."
+        "explicacion": "CACHE SELECT is ignored on Databricks Runtime 14.2+ and SQL warehouses, and would not make CSV eligible anyway."
       },
       {
-        "texto_opcion": "Convert the tables to CSV",
+        "texto_opcion": "Set `spark.databricks.io.cache.enabled true` in the cluster's Spark config and restart the cluster",
         "es_correcta": false,
-        "explicacion": "The cache works for Parquet-based formats."
-      },
-      {
-        "texto_opcion": "Call `spark.catalog.cacheTable` on all tables",
-        "es_correcta": false,
-        "explicacion": "That is Spark cache."
+        "explicacion": "The cache is already enabled by default on SSD-backed workers (Delta dashboards benefit); the setting doesn't extend it to CSV."
       }
     ],
     "tags": [
@@ -63,22 +63,22 @@
     "pregunta": "On a SQL warehouse, the same query run twice in a row returns instantly the second time even though no one cached anything. Why?",
     "opciones": [
       {
-        "texto_opcion": "SQL warehouses use a query result cache (and disk cache) that returns stored results when the query and underlying data are unchanged",
+        "texto_opcion": "The query result cache returned the stored result, since the query text and underlying table data were unchanged",
         "es_correcta": true,
-        "explicacion": "Result caching avoids re-executing identical queries."
+        "explicacion": "SQL warehouses cache query results (and data files in the disk cache); an identical query over unchanged data is answered from the result cache without re-executing."
       },
       {
-        "texto_opcion": "Photon recompiles the query faster",
+        "texto_opcion": "Photon cached the compiled plan from the first run, so the second run skipped executing the query entirely",
         "es_correcta": false,
-        "explicacion": "Doesn't explain an instant response."
+        "explicacion": "Photon is a vectorized execution engine; it still executes the query and doesn't explain an instant response."
       },
       {
-        "texto_opcion": "The table was converted to an in-memory table",
+        "texto_opcion": "The disk cache promoted the table to an in-memory table on first access, so no files were read",
         "es_correcta": false,
-        "explicacion": "No such conversion."
+        "explicacion": "No such conversion; the disk cache keeps copies of remote files on local SSDs, which speeds up scans but the query still executes."
       },
       {
-        "texto_opcion": "The warehouse automatically created a materialized view",
+        "texto_opcion": "The warehouse automatically created a materialized view after detecting the repeated query",
         "es_correcta": false,
         "explicacion": "Warehouses don't create MVs automatically."
       }
@@ -87,6 +87,37 @@
       "5.3",
       "Caching",
       "SQL warehouses"
+    ]
+  },
+  {
+    "pregunta": "An analytics notebook on a classic cluster (Databricks Runtime 16.4 LTS, i3 workers with local NVMe SSDs)\nre-reads the same 400 GB of a Delta table dozens of times. An hourly job MERGEs into that table. The\nteam wants faster repeated reads, no code changes to the notebook, and results that always reflect the\nlatest MERGE without manual invalidation.\n\nWhat should they rely on?",
+    "opciones": [
+      {
+        "texto_opcion": "Set spark.databricks.io.cache.compression.enabled to true so more data fits in memory, and persist the DataFrame to MEMORY_ONLY",
+        "es_correcta": false,
+        "explicacion": "Compression only changes how disk-cache data is stored on SSD; persisting to memory is Spark caching, which still needs code changes."
+      },
+      {
+        "texto_opcion": "Run CACHE SELECT * FROM the table after each MERGE so that the new files are preloaded onto the workers before analysts query",
+        "es_correcta": false,
+        "explicacion": "On Databricks Runtime 14.2 and above (and SQL warehouses) CACHE SELECT is ignored; an enhanced disk caching algorithm is used instead."
+      },
+      {
+        "texto_opcion": "Call df.cache() on the table DataFrame at the top of the notebook and run unpersist() after each hourly MERGE",
+        "es_correcta": false,
+        "explicacion": "Spark cache requires code changes and manual unpersist; it is evicted only by LRU or unpersist, not when underlying files change."
+      },
+      {
+        "texto_opcion": "The disk cache, which is enabled by default on SSD-backed worker types and invalidates entries when files change",
+        "es_correcta": true,
+        "explicacion": "The disk cache is applied automatically on first read of Parquet/Delta files, needs no code changes, and evicts stale entries when files are created, modified or deleted."
+      }
+    ],
+    "tags": [
+      "5.3",
+      "Disk cache",
+      "CACHE SELECT",
+      "Spark cache"
     ]
   }
 ]

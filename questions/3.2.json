@@ -1,26 +1,26 @@
 [
   {
-    "pregunta": "JSON event payloads with frequently changing structure are stored as STRING. What is the main advantage of storing them as VARIANT with `parse_json(payload)`?",
+    "pregunta": "JSON event payloads are stored as a STRING column, and dashboards extract ten fields with `get_json_object`, which is slow. Producers add fields every week. The team wants faster field access without maintaining a schema or restarting ingestion when fields change. Which approach fits best?",
     "opciones": [
       {
-        "texto_opcion": "VARIANT automatically flattens nested fields into columns",
+        "texto_opcion": "Flatten every field into columns with Auto Loader `schemaEvolutionMode = addNewColumns` and restart the stream on changes",
         "es_correcta": false,
-        "explicacion": "You extract fields explicitly with paths or `variant_get`."
+        "explicacion": "The stream stops when new columns appear, which is the restart the team wants to avoid."
       },
       {
-        "texto_opcion": "VARIANT columns can be used as Liquid Clustering keys",
-        "es_correcta": false,
-        "explicacion": "VARIANT columns cannot be used as clustering, partition or Z-order keys."
-      },
-      {
-        "texto_opcion": "VARIANT enforces a fixed schema and rejects new fields",
-        "es_correcta": false,
-        "explicacion": "VARIANT is schema-flexible."
-      },
-      {
-        "texto_opcion": "VARIANT stores semi-structured data in an efficient binary encoding, so field access is much faster than re-parsing JSON strings, while tolerating schema changes",
+        "texto_opcion": "Store the payload as VARIANT with `parse_json(payload)` and query fields with `payload:field::type`",
         "es_correcta": true,
-        "explicacion": "It combines flexibility with better query performance than STRING JSON."
+        "explicacion": "VARIANT keeps semi-structured data in an efficient binary encoding, so field access avoids reparsing JSON and tolerates new fields."
+      },
+      {
+        "texto_opcion": "Convert it to a STRUCT with `from_json`, using a schema rebuilt every week from `schema_of_json` on a sample",
+        "es_correcta": false,
+        "explicacion": "STRUCT access is fast, but someone must update the schema, and fields missing from the schema are dropped."
+      },
+      {
+        "texto_opcion": "Keep the STRING column and make `payload` a liquid clustering key so the dashboards scan fewer files",
+        "es_correcta": false,
+        "explicacion": "Clustering on a large JSON string does not avoid reparsing it in every query."
       }
     ],
     "tags": [
@@ -33,22 +33,22 @@
     "pregunta": "Given a VARIANT column `v` holding `{\"user\": {\"id\": 42, \"tags\": [\"a\",\"b\"]}}`, which SQL returns `42` as INT?",
     "opciones": [
       {
-        "texto_opcion": "`v['user']['id'] AS INT`",
+        "texto_opcion": "`CAST(v.user.id AS INT)`, using dot notation on the VARIANT",
         "es_correcta": false,
-        "explicacion": "Invalid syntax for VARIANT casting."
+        "explicacion": "Dot notation is for STRUCT fields; VARIANT paths use the `:` operator."
       },
       {
-        "texto_opcion": "`get_json_object(v, '$.user.id')`",
+        "texto_opcion": "`get_json_object(v, '$.user.id')` cast with `::int`",
         "es_correcta": false,
-        "explicacion": "Works on JSON strings, not VARIANT."
+        "explicacion": "`get_json_object` works on JSON strings, not VARIANT."
       },
       {
-        "texto_opcion": "`v.user.id`",
+        "texto_opcion": "`schema_of_variant(v:user.id)`",
         "es_correcta": false,
-        "explicacion": "Dot notation is for STRUCT fields, not VARIANT."
+        "explicacion": "Returns the schema of the value as a string (e.g. `BIGINT`), not the value itself."
       },
       {
-        "texto_opcion": "`v:user.id::int` (equivalently `variant_get(v, '$.user.id', 'int')`)",
+        "texto_opcion": "`v:user.id::int` or `variant_get(v, '$.user.id', 'int')`",
         "es_correcta": true,
         "explicacion": "The `:` operator extracts a VARIANT path and `::` casts the result."
       }
@@ -63,9 +63,9 @@
     "pregunta": "Some rows store `price` as a string such as `\"N/A\"`. Which call returns NULL instead of failing the query when the cast is impossible?",
     "opciones": [
       {
-        "texto_opcion": "`v:price::decimal(10,2)`",
+        "texto_opcion": "`CAST(v:price AS DECIMAL(10,2))`",
         "es_correcta": false,
-        "explicacion": "The `::` cast also errors on invalid values."
+        "explicacion": "A regular cast also errors on values that cannot be converted."
       },
       {
         "texto_opcion": "`try_variant_get(v, '$.price', 'decimal(10,2)')`",
@@ -78,9 +78,9 @@
         "explicacion": "Fails when the value cannot be cast."
       },
       {
-        "texto_opcion": "`schema_of_variant(v:price)`",
+        "texto_opcion": "`COALESCE(variant_get(v, '$.price', 'decimal(10,2)'), NULL)`",
         "es_correcta": false,
-        "explicacion": "Returns a schema string, not the value."
+        "explicacion": "`COALESCE` does not catch cast errors; `variant_get` still fails the query."
       }
     ],
     "tags": [
@@ -123,14 +123,14 @@
     "pregunta": "A VARIANT column `v` contains an array at `$.items`. Which approach produces one row per array element?",
     "opciones": [
       {
-        "texto_opcion": "`SELECT explode(v:items) FROM t`",
+        "texto_opcion": "`SELECT item FROM t LATERAL VIEW explode(v:items) AS item`",
         "es_correcta": false,
         "explicacion": "`explode` expects ARRAY or MAP types, not VARIANT."
       },
       {
-        "texto_opcion": "`SELECT flatten(v) FROM t`",
+        "texto_opcion": "`SELECT flatten(v:items::array<variant>) FROM t`",
         "es_correcta": false,
-        "explicacion": "`flatten` merges nested arrays of arrays."
+        "explicacion": "`flatten` merges an array of arrays into one array; it does not create rows."
       },
       {
         "texto_opcion": "`SELECT e.value FROM t, LATERAL variant_explode(v:items) AS e`",
@@ -138,9 +138,9 @@
         "explicacion": "`variant_explode` is the table-valued function that expands VARIANT arrays or objects into rows (pos, key, value)."
       },
       {
-        "texto_opcion": "`SELECT v:items[*] FROM t`",
+        "texto_opcion": "`SELECT inline(v:items) FROM t`, expanding the VARIANT array into rows",
         "es_correcta": false,
-        "explicacion": "Wildcard syntax does not create rows."
+        "explicacion": "`inline` expects an ARRAY of STRUCTs, not a VARIANT."
       }
     ],
     "tags": [

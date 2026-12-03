@@ -3,14 +3,14 @@
     "pregunta": "Which values can `_change_type` take when reading a Delta table's Change Data Feed?",
     "opciones": [
       {
-        "texto_opcion": "`added`, `removed`",
+        "texto_opcion": "`add`, `remove`, `metaData`, `protocol`, `commitInfo`",
         "es_correcta": false,
-        "explicacion": "These are transaction log actions, not CDF change types."
+        "explicacion": "These are Delta transaction log actions, not CDF change types."
       },
       {
-        "texto_opcion": "`INSERT`, `UPDATE`, `DELETE`, `MERGE`",
+        "texto_opcion": "`INSERT`, `UPDATE_BEFORE`, `UPDATE_AFTER`, `DELETE`",
         "es_correcta": false,
-        "explicacion": "MERGE isn't a change type."
+        "explicacion": "Wrong names and case; CDF uses lowercase `insert`, `update_preimage`, `update_postimage` and `delete`."
       },
       {
         "texto_opcion": "`insert`, `update_preimage`, `update_postimage`, `delete`",
@@ -18,9 +18,9 @@
         "explicacion": "Updates produce both a pre-image and a post-image row."
       },
       {
-        "texto_opcion": "`append`, `overwrite`",
+        "texto_opcion": "`append`, `overwrite`, `complete`, `update`",
         "es_correcta": false,
-        "explicacion": "These are write modes."
+        "explicacion": "These are write and streaming output modes, not CDF change types."
       }
     ],
     "tags": [
@@ -59,27 +59,27 @@
     ]
   },
   {
-    "pregunta": "A Gold aggregate is rebuilt nightly by scanning all of a 20 TB Silver table, although only ~0.1% of rows change each day. How can CDF reduce cost?",
+    "pregunta": "A Gold aggregate is rebuilt nightly by scanning a 20 TB Silver table, although only about 0.1% of rows change per day, through inserts, updates and deletes applied by MERGE. The team wants to reduce cost while keeping Gold exactly correct.\n\nWhich approach should they use?",
     "opciones": [
       {
-        "texto_opcion": "CDF compresses the Silver table",
+        "texto_opcion": "Compute `SELECT ... VERSION AS OF today EXCEPT SELECT ... VERSION AS OF yesterday` and merge the difference into Gold",
         "es_correcta": false,
-        "explicacion": "CDF records changes; it doesn't compress data."
+        "explicacion": "This scans two full versions of the 20 TB table, costing more than the current rebuild, and does not capture deletes cleanly."
       },
       {
-        "texto_opcion": "CDF caches Silver in memory",
+        "texto_opcion": "Filter Silver on an `ingest_ts` column greater than the last run time and merge those rows into Gold",
         "es_correcta": false,
-        "explicacion": "It doesn't cache."
+        "explicacion": "Deleted rows no longer exist to be filtered, and updates only appear if every writer reliably maintains the timestamp."
       },
       {
-        "texto_opcion": "Enable CDF on Silver and have the Gold job read only the changed rows since the last processed version, applying them with MERGE",
+        "texto_opcion": "Read Silver with `spark.readStream` and the `skipChangeCommits` option, then aggregate new rows into Gold with `foreachBatch`",
+        "es_correcta": false,
+        "explicacion": "skipChangeCommits ignores commits that update or delete rows, so Gold would miss those changes and drift from Silver."
+      },
+      {
+        "texto_opcion": "Enable Change Data Feed on Silver, read changes since the last processed version, recompute affected keys and MERGE into Gold",
         "es_correcta": true,
-        "explicacion": "Processing changes instead of the full table drastically cuts the data read."
-      },
-      {
-        "texto_opcion": "CDF makes the full scan run on GPUs",
-        "es_correcta": false,
-        "explicacion": "No."
+        "explicacion": "Correct. CDF exposes row-level inserts, update pre/post images and deletes, so only affected keys are reprocessed."
       }
     ],
     "tags": [
@@ -92,24 +92,24 @@
     "pregunta": "How is Change Data Feed enabled on an existing table, and which changes does it capture?",
     "opciones": [
       {
-        "texto_opcion": "`ALTER TABLE t SET TBLPROPERTIES (delta.enableChangeDataFeed = true)`; changes are recorded only for commits after enablement",
+        "texto_opcion": "`ALTER TABLE t SET TBLPROPERTIES (delta.enableChangeDataFeed = true)`; only later commits are captured",
         "es_correcta": true,
-        "explicacion": "CDF isn't retroactive."
+        "explicacion": "CDF isn't retroactive: changes are recorded only for commits made after it is enabled."
       },
       {
-        "texto_opcion": "`OPTIMIZE t WITH CDF`",
+        "texto_opcion": "`OPTIMIZE t WITH CDF`, which rewrites the table so all past versions become readable as changes",
         "es_correcta": false,
-        "explicacion": "Not a valid command."
+        "explicacion": "Not a valid command, and CDF can't be backfilled."
       },
       {
-        "texto_opcion": "`SET spark.databricks.delta.cdf = true`; it captures all historical changes since creation",
+        "texto_opcion": "`SET spark.databricks.delta.properties.defaults.enableChangeDataFeed = true`; it backfills all past changes",
         "es_correcta": false,
-        "explicacion": "It only captures changes made after enablement."
+        "explicacion": "That session default only applies to newly created tables, and CDF never captures changes made before enablement."
       },
       {
-        "texto_opcion": "It's always on and cannot be disabled",
+        "texto_opcion": "It's always on for Unity Catalog managed tables and records every commit since table creation",
         "es_correcta": false,
-        "explicacion": "It's off by default."
+        "explicacion": "CDF is off by default and must be enabled per table; it isn't retroactive."
       }
     ],
     "tags": [

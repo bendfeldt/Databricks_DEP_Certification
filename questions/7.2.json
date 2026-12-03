@@ -1,48 +1,49 @@
 [
   {
-    "pregunta": "`GRANT SELECT ON SCHEMA sales.gold TO analysts` is executed. Tomorrow, a new table is created in `sales.gold`. Can `analysts` read it (assuming USE CATALOG/USE SCHEMA)?",
+    "pregunta": "An admin ran `GRANT USE CATALOG, SELECT ON CATALOG sales TO analysts` and separately granted `USE SCHEMA` on the existing schemas. A week later the schema `sales.finance` is created with new tables, and analysts get a permission error when querying them.\n\nWhat is the cause and the most durable fix?",
     "opciones": [
       {
-        "texto_opcion": "No; grants apply only to existing tables",
+        "texto_opcion": "New schemas require the schema owner to grant SELECT on each table; automate per-table grants in the deployment job",
         "es_correcta": false,
-        "explicacion": "Unity Catalog grants on a container are inherited by future objects."
+        "explicacion": "Catalog-level SELECT is inherited by new tables; per-table grants are unnecessary and the usage privilege would still be missing."
       },
       {
-        "texto_opcion": "Only if the table owner re-runs the grant",
+        "texto_opcion": "SELECT applies only to schemas existing at grant time; re-run `GRANT SELECT ON CATALOG sales` after each new schema",
         "es_correcta": false,
-        "explicacion": "Not needed."
+        "explicacion": "Privileges granted on a catalog apply to all current and future child objects; re-granting doesn't fix the missing usage privilege."
       },
       {
-        "texto_opcion": "Only for views, not tables",
+        "texto_opcion": "Analysts need BROWSE on the catalog to see newly created schemas; grant `BROWSE ON CATALOG sales`",
         "es_correcta": false,
-        "explicacion": "Applies to tables and views."
+        "explicacion": "BROWSE allows viewing metadata only; it doesn't grant the USE SCHEMA needed to query tables."
       },
       {
-        "texto_opcion": "Yes; privileges granted on a schema (or catalog) are inherited by all current and future child objects",
+        "texto_opcion": "They lack USE SCHEMA on the new schema; grant `USE SCHEMA` on catalog `sales` so it's inherited by future schemas",
         "es_correcta": true,
-        "explicacion": "This is the Unity Catalog inheritance model."
+        "explicacion": "Correct. SELECT on the catalog already applies to future tables, but access also needs USE SCHEMA, which inherits when granted on the catalog."
       }
     ],
     "tags": [
       "7.2",
-      "Inheritance"
+      "Inheritance",
+      "USE privileges"
     ]
   },
   {
     "pregunta": "A user has `SELECT` on `main.sales.orders` but gets a permission error. What's most likely missing?",
     "opciones": [
       {
-        "texto_opcion": "`CREATE TABLE` on the schema",
+        "texto_opcion": "`CREATE TABLE` on the `main.sales` schema",
         "es_correcta": false,
         "explicacion": "Not needed for reading."
       },
       {
-        "texto_opcion": "`MODIFY` on the table",
+        "texto_opcion": "`MODIFY` on `main.sales.orders`, granted alongside SELECT",
         "es_correcta": false,
         "explicacion": "Not needed for reading."
       },
       {
-        "texto_opcion": "Ownership of the table",
+        "texto_opcion": "Ownership of `main.sales.orders` (or of the `main.sales` schema)",
         "es_correcta": false,
         "explicacion": "Not needed."
       },
@@ -97,25 +98,87 @@
         "explicacion": "MANAGE lets a principal manage privileges on an object without being its owner."
       },
       {
-        "texto_opcion": "`SELECT WITH GRANT OPTION`",
+        "texto_opcion": "`SELECT WITH GRANT OPTION` on each table in the schema",
         "es_correcta": false,
         "explicacion": "Unity Catalog doesn't use GRANT OPTION."
       },
       {
-        "texto_opcion": "`ALL PRIVILEGES`",
+        "texto_opcion": "`ALL PRIVILEGES` on the schema (inherited by its tables)",
         "es_correcta": false,
         "explicacion": "ALL PRIVILEGES does not include MANAGE and doesn't allow granting to others."
       },
       {
-        "texto_opcion": "`USE SCHEMA`",
+        "texto_opcion": "`USE SCHEMA` on the schema plus `BROWSE` on the catalog",
         "es_correcta": false,
-        "explicacion": "Traversal only."
+        "explicacion": "Traversal and metadata discovery only; neither allows managing privileges."
       }
     ],
     "tags": [
       "7.2",
       "Ownership",
       "MANAGE"
+    ]
+  },
+  {
+    "pregunta": "Priya owns the catalog `analytics`. A colleague creates the table `analytics.web.sessions` and owns it. No\nother grants exist for Priya. She runs `SELECT * FROM analytics.web.sessions`.\n\nWhat happens, and why?",
+    "opciones": [
+      {
+        "texto_opcion": "The query succeeds, because catalog owners hold ALL PRIVILEGES, which inherits down to all current and future tables",
+        "es_correcta": false,
+        "explicacion": "Owners are not explicitly granted ALL PRIVILEGES, and their capabilities apply to the owned object only, not data in child tables."
+      },
+      {
+        "texto_opcion": "The query fails; ownership does not inherit, but as catalog owner she can manage child objects and grant herself SELECT",
+        "es_correcta": true,
+        "explicacion": "Ownership does not inherit downward, so she has no data privileges on the table; catalog owners can implicitly manage all child objects (no MANAGE grant is recorded), so she can grant herself SELECT (and USE SCHEMA)."
+      },
+      {
+        "texto_opcion": "The query succeeds, because ownership of a catalog is inherited, making her an owner of every schema and table in it",
+        "es_correcta": false,
+        "explicacion": "Ownership does not inherit downward; she does not become the owner of child objects created by others."
+      },
+      {
+        "texto_opcion": "The query fails, and only the table owner or a metastore admin can grant her access; the catalog owner has no rights on it",
+        "es_correcta": false,
+        "explicacion": "Owners of the parent catalog or schema can manage privileges on contained objects."
+      }
+    ],
+    "tags": [
+      "7.2",
+      "Ownership",
+      "Inheritance",
+      "MANAGE"
+    ]
+  },
+  {
+    "pregunta": "Security auditors must inspect privilege grants, row filters, column masks and ABAC policies on every\nobject in the metastore, including catalogs created next year. They must not read data or change anything,\nand the team does not want to maintain usage grants for them on each catalog.\n\nWhich single grant meets the requirement?",
+    "opciones": [
+      {
+        "texto_opcion": "GRANT MANAGE ON CATALOG for every catalog to the auditors so they see all grants on child objects",
+        "es_correcta": false,
+        "explicacion": "MANAGE lets them change grants and ownership, violating read-only, and per-catalog grants miss new catalogs."
+      },
+      {
+        "texto_opcion": "GRANT BROWSE on each catalog to the auditors, re-run whenever a new catalog is created",
+        "es_correcta": false,
+        "explicacion": "BROWSE exposes names, descriptions and tags but not grants or policies, and per-catalog grants miss future catalogs."
+      },
+      {
+        "texto_opcion": "GRANT READ METADATA on each catalog, because privileges granted on the metastore never inherit",
+        "es_correcta": false,
+        "explicacion": "Per-catalog grants miss future catalogs; READ METADATA is the documented exception that inherits from the metastore."
+      },
+      {
+        "texto_opcion": "GRANT READ METADATA ON METASTORE to the auditors, once, with no catalog-level usage grants",
+        "es_correcta": true,
+        "explicacion": "READ METADATA on the metastore inherits to all objects, needs no usage privileges there, and exposes grants and policies without data access or modify rights."
+      }
+    ],
+    "tags": [
+      "7.2",
+      "READ METADATA",
+      "Metastore",
+      "Inheritance"
     ]
   }
 ]

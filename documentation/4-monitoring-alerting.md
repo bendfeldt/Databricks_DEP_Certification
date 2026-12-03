@@ -68,6 +68,22 @@ WHERE event_type = 'flow_progress';
 - **Job branching**: run an alert as a job task, then an If/else condition task on its result to route to remediation.
 - Duration alerts for jobs: `health` rules (`RUN_DURATION_SECONDS > N`) + `on_duration_warning_threshold_exceeded` notifications (run continues). Timeouts cancel.
 
+
+```yaml
+tasks:
+  - task_key: check_freshness
+    alert_task: {alert_id: "<alert-id>", warehouse_id: "<pro-or-serverless-wh>"}  # needs a current (non-legacy) SQL alert + CAN RUN on it
+  - task_key: is_triggered
+    depends_on: [{task_key: check_freshness}]
+    condition_task: {op: EQUAL_TO, left: "{{tasks.check_freshness.output.alert_state}}", right: "TRIGGERED"}
+  - task_key: remediate
+    depends_on: [{task_key: is_triggered, outcome: "true"}]
+```
+- Alert task status is **Succeeded whether or not the condition triggered** (Failed only on evaluation errors), so branch on `output.alert_state`. Task can override alert query parameters (scalar values, e.g. `{{job.parameters.x}}`); alert's own schedule is unaffected.
+- Current alerts own their query (no reuse of saved queries); states OK / TRIGGERED / ERROR (no UNKNOWN).
+- **Data quality monitoring** (UC, serverless): **anomaly detection** per schema (table **freshness** + **completeness**) with alert rules per catalog/schema (needs `MANAGE`), and **data profiling** (formerly Lakehouse Monitoring: stats, drift, inference tables, custom metrics).
+Sources: https://docs.databricks.com/aws/en/jobs/tasks/alert , https://docs.databricks.com/aws/en/jobs/dynamic-value-references , https://docs.databricks.com/aws/en/sql/user/alerts/ , https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-quality-monitoring/ , https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-quality-monitoring/anomaly-detection/alerts
+
 ## 4.5 Jobs UI and Jobs API
 
 - Jobs UI: runs matrix (task status/duration across runs), run timeline/Gantt, task output and logs, notifications.

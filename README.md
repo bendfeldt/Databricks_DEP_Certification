@@ -28,7 +28,9 @@ It is a companion to [DE_associate_databricks](https://github.com/AlejandroSPosa
   - **Mistakes mode**: replays every question you last answered wrong.
   - Options are shuffled on every attempt. Progress is saved in your browser (localStorage). Keyboard: `A`–`D` / `1`–`4`, `Enter`/`→`, `←`, `F` to flag.
   - **Load JSON files…** also accepts any bank in this format, including the Associate repo's `questions/*.json`.
-- **Question bank (`questions/`)**: one file per subtopic, covering every objective in the official guide, with an explanation for every right and wrong answer.
+- **Question bank (`questions/`)**: 239 scenario-style questions in 46 subtopic files, covering all 45 objectives in the official guide, with an explanation for every right and wrong answer.
+  - Each question was fact-checked against docs.databricks.com by independent reviewers.
+  - Distractors are plausible, real Databricks features applied wrongly. Answer length and position do not give away the correct option: it is the longest in about 8% of questions and the shortest in about 16%, against 25% by chance.
 - **Study notes (`documentation/`)**: one condensed guide per domain, with tables, syntax and decision rules.
 - **Validator (`tools/build_bank.py`)**: checks every question and rebuilds the bundle. It also runs in GitHub Actions.
 

@@ -26,12 +26,38 @@
 - Rate limits: `cloudFiles.maxFilesPerTrigger`, `cloudFiles.maxBytesPerTrigger`, Kafka `maxOffsetsPerTrigger`.
 - Auto Loader vs `COPY INTO`: Auto Loader for continuous/high-volume discovery; `COPY INTO` for simple idempotent batch loads of thousands of files.
 
+
+```sql
+CREATE OR REFRESH STREAMING TABLE raw_events AS
+SELECT CAST(value AS STRING) AS json, topic, partition, offset, timestamp   -- key/value are BINARY
+FROM STREAM read_kafka(bootstrapServers => 'kafka:9092', subscribe => 'events',
+                       startingOffsets => 'earliest');  -- default for streaming is 'latest'
+```
+- `startingOffsets` / `startingTimestamp` apply only on first start; restarts resume from the checkpoint. Rate limit: `maxOffsetsPerTrigger`.
+- Binary files: `format('binaryFile')` → columns `path`, `modificationTime`, `length`, `content`; filter with `pathGlobFilter='*.pdf'`, `recursiveFileLookup=true`; feed `content` to `ai_parse_document`.
+Sources: https://docs.databricks.com/aws/en/sql/language-manual/functions/read_kafka , https://docs.databricks.com/aws/en/query/formats/binary
+
 ## 2.2 Incremental CDC pipelines (Delta / Iceberg targets)
 
 - In pipelines: **AUTO CDC** into a streaming table (see Domain 1.7).
 - Between Delta tables: enable **Change Data Feed** and read `readChangeFeed`; columns `_change_type` (`insert`, `update_preimage`, `update_postimage`, `delete`), `_commit_version`, `_commit_timestamp`.
 - A plain Delta stream source fails on update/delete commits → `skipChangeCommits = true` (ignore them) or use CDF (process them).
 - Order changes with a strictly increasing sequence (LSN), not second-precision timestamps.
+
+
+**Iceberg-readable pipeline targets** (STs/MVs stay pipeline-managed; external engines read them):
+```sql
+CREATE OR REFRESH STREAMING TABLE silver.customers
+TBLPROPERTIES ('pipelines.externalMetadata.enabled' = 'true',   -- or pipeline config key, table wins
+               'delta.columnMapping.mode' = 'name',
+               'delta.enableRowTracking' = 'true',
+               'delta.universalFormat.enabledFormats' = 'iceberg',
+               'delta.enableIcebergCompatV3' = 'true');
+```
+- External data access: no copy, read-after-write consistency, DBR 17.3+, default publishing mode; reader needs `EXTERNAL USE SCHEMA` + `SELECT`, Iceberg v3 / Delta 4.0 REST client. Older clients → **compatibility mode** (read-only copy, refreshed on a schedule).
+- `CREATE MATERIALIZED VIEW … USING ICEBERG` (managed Iceberg MV, Public Preview) then `REPAIR TABLE … SYNC METADATA`; read-only for external readers.
+- UC **managed Iceberg** tables (`USING ICEBERG`) support Predictive Optimization, liquid clustering, MV incremental refresh as a source; **foreign Iceberg tables are read-only** and not incremental MV sources.
+Sources: https://docs.databricks.com/aws/en/external-access/external-for-pipelines , https://docs.databricks.com/aws/en/ldp/external-access , https://docs.databricks.com/aws/en/iceberg/ , https://docs.databricks.com/aws/en/ldp/incremental-refresh
 
 ## 2.3 Lakeflow Connect database connectors (SQL Server, MySQL, PostgreSQL)
 
@@ -71,6 +97,14 @@ CREATE CATALOG partner_data USING SHARE provider_name.partner_share;
 - No data copy; recipients get only short-lived, read-only, table-scoped cloud tokens or pre-signed URLs, never standing storage credentials.
 - `WITH HISTORY` is the default for tables added from DBR 16.2+ (and always for `ADD SCHEMA`). Enable CDF before sharing if recipients need `table_changes()`.
 - **Clean Rooms**: privacy-safe collaboration. Collaborators add data to a clean room; only **approved notebooks** run; parties see agreed outputs, not each other's raw data. Built on sharing, runs on serverless.
+
+
+**Clean Rooms details**
+- Every collaborator needs Databricks with UC, serverless, and OpenSharing enabled. Max **10 collaborators**; membership locked after creation; name can't be changed.
+- Assets (tables in **Delta or managed Iceberg** only, views, volumes, notebooks) are shared to the Databricks-managed **central clean room**, not to each other. Others see only aliases + column names/types.
+- **No-trust**: every notebook must be approved by the other collaborators before it runs (packaged/Genie clean rooms use a provider–consumer model instead).
+- Notebooks can write **output tables**: temporary, read-only, in the runner's metastore (task output: `{{tasks.t.output.catalog_name}}`/`schema_name`).
+Source: https://docs.databricks.com/aws/en/clean-rooms/
 
 ## 2.5 Lakehouse Federation
 

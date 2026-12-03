@@ -13,6 +13,10 @@
 
 Skew signature: max task duration ≫ median, and one task with a huge shuffle read. Fixes: AQE skew join (`spark.sql.adaptive.skewJoin.enabled`), salting, broadcasting, filtering hot keys.
 
+
+- **Serverless** notebooks/jobs: no Spark UI, no Spark logs (client-side application logs only), no compute event logs → use the **query profile** (job run → Timeline → statement) and **Query history** filtered by task run. Job run page logs mix output from multiple tasks; **serverless log delivery to a UC volume** (Beta, env version 5+, jobs only) organizes logs per task run.
+Sources: https://docs.databricks.com/aws/en/compute/serverless/limitations , https://docs.databricks.com/aws/en/jobs/run-serverless-jobs , https://docs.databricks.com/aws/en/compute/serverless/log-delivery
+
 ## 8.2 Repair runs and parameter overrides
 
 - **Repair run** re-runs only failed tasks (and their dependents), reusing successful results, inside the same run. It is cheaper than starting the whole job again.

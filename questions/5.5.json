@@ -3,24 +3,24 @@
     "pregunta": "In a query profile, a scan of a clustered table shows `files read: 9,800 of 10,000` for a query filtering on `customer_id = 42`. What does this suggest?",
     "opciones": [
       {
-        "texto_opcion": "The table is too small to benefit from skipping",
+        "texto_opcion": "The table is too small to benefit from data skipping, so the optimizer chose to read every file instead of pruning",
         "es_correcta": false,
-        "explicacion": "10,000 files is not small."
+        "explicacion": "10,000 files is not small, and the optimizer doesn't skip pruning on purpose."
       },
       {
-        "texto_opcion": "The query used the disk cache efficiently",
+        "texto_opcion": "The disk cache served most files locally, so the profile counts them as files read",
         "es_correcta": false,
-        "explicacion": "Cache doesn't reduce files read."
+        "explicacion": "The disk cache speeds up reads but doesn't change how many files pruning selects."
       },
       {
-        "texto_opcion": "Photon was disabled",
+        "texto_opcion": "Photon was disabled on the compute, so pruning with per-file min/max statistics was not applied",
         "es_correcta": false,
-        "explicacion": "Photon affects execution speed, not file pruning."
+        "explicacion": "Photon affects execution speed; data skipping happens with or without Photon."
       },
       {
-        "texto_opcion": "Data skipping is ineffective: the filter column isn't a clustering key (or data isn't clustered/statistics aren't collected on it), so almost all files are scanned",
+        "texto_opcion": "Skipping is ineffective: `customer_id` isn't a clustering key or lacks statistics, so most files are scanned",
         "es_correcta": true,
-        "explicacion": "Good skipping shows a small fraction of files read. Cluster on the filter column and optimize."
+        "explicacion": "Good skipping shows a small fraction of files read. Cluster on the filter column (or make sure statistics are collected on it) and run OPTIMIZE."
       }
     ],
     "tags": [
@@ -33,24 +33,24 @@
     "pregunta": "A query profile shows a large `Shuffle` on both sides of a join followed by a `SortMergeJoin`, where one side is only a few MB after filtering. What should you check or change?",
     "opciones": [
       {
-        "texto_opcion": "Disable AQE",
+        "texto_opcion": "Disable AQE with `spark.sql.adaptive.enabled = false` so the planner keeps the sort-merge join it chose at planning time",
         "es_correcta": false,
-        "explicacion": "AQE can convert to a broadcast join at runtime."
+        "explicacion": "AQE is what can convert the join to a broadcast join at runtime; disabling it makes things worse."
       },
       {
-        "texto_opcion": "Make sure statistics are up to date / AQE is enabled, or add a `BROADCAST` hint so the small side is broadcast instead of shuffling both sides",
+        "texto_opcion": "Check that statistics are current and AQE is on, or add a `BROADCAST` hint so the small side is broadcast",
         "es_correcta": true,
-        "explicacion": "A broadcast hash join avoids shuffling the large side."
+        "explicacion": "A broadcast hash join ships the small side to every executor and avoids shuffling the large side."
       },
       {
-        "texto_opcion": "Convert the join to a CROSS JOIN",
+        "texto_opcion": "Rewrite the join as a CROSS JOIN with a filter so no shuffle is needed on either side",
         "es_correcta": false,
-        "explicacion": "Wrong semantics."
+        "explicacion": "Changes the semantics and multiplies rows before filtering."
       },
       {
-        "texto_opcion": "Add more partitions to both sides",
+        "texto_opcion": "Increase `spark.sql.shuffle.partitions` so both sides are split into more, smaller partitions",
         "es_correcta": false,
-        "explicacion": "Increases shuffle."
+        "explicacion": "More partitions don't remove the shuffle of the large side."
       }
     ],
     "tags": [
@@ -63,24 +63,24 @@
     "pregunta": "The profile shows significant 'spill to disk' in an aggregation operator. What is the likely cause and remedy?",
     "opciones": [
       {
-        "texto_opcion": "The result is too big for the driver",
+        "texto_opcion": "The aggregated result is too big for the driver; raise `spark.driver.maxResultSize`",
         "es_correcta": false,
-        "explicacion": "Spill happens on executors in operators."
+        "explicacion": "Spill happens on executors inside operators, not when results are collected to the driver."
       },
       {
-        "texto_opcion": "Too much disk cache; disable it",
+        "texto_opcion": "The disk cache is using too much local SSD; disable it with `spark.databricks.io.cache.enabled = false`",
         "es_correcta": false,
         "explicacion": "Spill isn't related to the disk cache."
       },
       {
-        "texto_opcion": "The operator's data per task exceeds available memory; increase parallelism/shuffle partitions (or let AQE coalesce appropriately), fix skew, or use larger-memory workers",
+        "texto_opcion": "Data per task exceeds executor memory; raise parallelism, fix skew, or use larger-memory workers",
         "es_correcta": true,
-        "explicacion": "Spill indicates memory pressure; spreading data across more tasks or adding memory reduces it."
+        "explicacion": "Spill indicates memory pressure; spreading data across more tasks (more shuffle partitions, or letting AQE size them), fixing skew or adding memory reduces it."
       },
       {
-        "texto_opcion": "The table needs VACUUM",
+        "texto_opcion": "The table has too many stale files; run VACUUM so the aggregation reads less data",
         "es_correcta": false,
-        "explicacion": "VACUUM doesn't affect memory pressure."
+        "explicacion": "VACUUM removes unreferenced files; it doesn't change what the query reads or its memory pressure."
       }
     ],
     "tags": [
@@ -98,17 +98,17 @@
         "explicacion": "The query profile gives per-operator metrics for SQL warehouses and serverless compute."
       },
       {
-        "texto_opcion": "In `system.billing.usage`",
+        "texto_opcion": "In `system.billing.usage`, filtered by the query's warehouse or compute ID",
         "es_correcta": false,
-        "explicacion": "Shows cost, not operator details."
+        "explicacion": "Shows DBU usage and cost, not operator-level details."
       },
       {
-        "texto_opcion": "In the driver's log4j file",
+        "texto_opcion": "In the driver's log4j output, downloaded from the compute's Driver logs tab for that run",
         "es_correcta": false,
-        "explicacion": "Not accessible on serverless."
+        "explicacion": "Driver logs aren't accessible on serverless compute."
       },
       {
-        "texto_opcion": "In the cluster's Spark UI",
+        "texto_opcion": "In the Spark UI tab of the compute, under the SQL / DataFrame view",
         "es_correcta": false,
         "explicacion": "Not available for serverless."
       }

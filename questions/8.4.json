@@ -3,22 +3,22 @@
     "pregunta": "Which statement about Databricks Git folders is correct?",
     "opciones": [
       {
-        "texto_opcion": "Git folders automatically deploy jobs to production when a branch is pushed",
+        "texto_opcion": "Git folders automatically deploy jobs to production whenever a branch is pushed to the remote Git provider",
         "es_correcta": false,
         "explicacion": "Deployment requires CI/CD, e.g. bundles or the Repos API."
       },
       {
-        "texto_opcion": "A Git folder is a workspace folder backed by a remote Git repository, supporting clone, branch, commit, push, pull, merge and conflict resolution from the workspace",
+        "texto_opcion": "A workspace folder backed by a remote Git repo, supporting clone, branch, commit, push, pull and merge",
         "es_correcta": true,
-        "explicacion": "Git folders bring Git workflows into the workspace."
+        "explicacion": "Git folders bring Git workflows, including conflict resolution, into the workspace."
       },
       {
-        "texto_opcion": "Git folders only support GitHub",
+        "texto_opcion": "Git folders support only GitHub, so GitLab or Azure DevOps repos need the Repos API",
         "es_correcta": false,
         "explicacion": "Many providers are supported (GitHub, GitLab, Azure DevOps, Bitbucket, etc.)."
       },
       {
-        "texto_opcion": "Git folders store data tables",
+        "texto_opcion": "Git folders store Delta tables alongside notebooks so data is versioned in Git",
         "es_correcta": false,
         "explicacion": "They store code and files, not tables."
       }
@@ -29,27 +29,27 @@
     ]
   },
   {
-    "pregunta": "A team deploys notebooks by keeping a production Git folder in sync with `main`. After a PR merge, what should CI do?",
+    "pregunta": "A team deploys notebook code (no bundles) through a production Git folder on branch `main`; jobs reference notebooks in that folder. After each PR merge, the folder must reflect the new commit automatically, without giving engineers edit access to it.\n\nWhat should the merge pipeline do?",
     "opciones": [
       {
-        "texto_opcion": "Ask an engineer to click Pull in the production folder",
+        "texto_opcion": "Call `databricks repos update <id> --branch main` from GitHub Actions with the PAT of the engineer who merged the PR",
         "es_correcta": false,
-        "explicacion": "Manual and inconsistent."
+        "explicacion": "Updates would depend on and be attributed to individual users' credentials rather than an automation identity."
       },
       {
-        "texto_opcion": "Call the Repos API/CLI (e.g. `databricks repos update <repo-id> --branch main`) as a service principal to update the production Git folder to the latest commit",
+        "texto_opcion": "Configure a webhook in the Git provider so the production Git folder pulls automatically on push",
+        "es_correcta": false,
+        "explicacion": "Git folders don't pull on their own; sync is done by external CI/CD or a scheduled job calling the Repos API."
+      },
+      {
+        "texto_opcion": "A GitHub Actions job calls the Repos API (e.g. `databricks repos update <id> --branch main`) as a service principal",
         "es_correcta": true,
-        "explicacion": "Automating the pull keeps production aligned with the reviewed branch. (Bundles are the more complete option for deploying jobs and pipelines.)"
+        "explicacion": "Correct. Production Git folders should be updated only by automation after merges, using the Repos API under an automation identity."
       },
       {
-        "texto_opcion": "Delete and recreate the workspace",
+        "texto_opcion": "Grant engineers CAN EDIT on the production folder and have the PR author click Pull after merging",
         "es_correcta": false,
-        "explicacion": "Disruptive and unnecessary."
-      },
-      {
-        "texto_opcion": "Copy notebooks with `dbutils.fs.cp`",
-        "es_correcta": false,
-        "explicacion": "Notebooks aren't deployed this way."
+        "explicacion": "This is manual and gives engineers edit rights; guidance is run-only access for most users, with edits by admins and SPs."
       }
     ],
     "tags": [
@@ -59,33 +59,96 @@
     ]
   },
   {
-    "pregunta": "Engineers edit code directly in the production Git folder to hotfix issues. What is the main risk, and the recommended practice?",
+    "pregunta": "Engineers have been hotfixing code directly in the production Git folder, causing drift from the reviewed `main` branch. The team wants to stop this while letting project users run the production jobs and keeping hotfixes fast.\n\nWhich setup follows Databricks guidance?",
     "opciones": [
       {
-        "texto_opcion": "Production drifts from the reviewed source; instead develop in personal Git folders on feature branches, use pull requests and CI, and restrict production folders/jobs to the CI service principal",
+        "texto_opcion": "Give users CAN RUN on the production folder, allow edits only by admins and the CI SP, and ship hotfixes via PRs",
         "es_correcta": true,
-        "explicacion": "Restricting write access to production enforces the review and deploy process."
+        "explicacion": "Correct. Production Git folders should be run-only for most users and updated only by automation when PRs merge."
       },
       {
-        "texto_opcion": "Git folders can't be edited",
+        "texto_opcion": "Keep CAN EDIT for engineers but require them to commit and push every hotfix from the production folder directly to `main`",
         "es_correcta": false,
-        "explicacion": "They can."
+        "explicacion": "The folder still runs unreviewed code until pushed, and direct pushes bypass the pull request and CI process."
       },
       {
-        "texto_opcion": "The risk is only performance",
+        "texto_opcion": "Remove CAN RUN from users and point production jobs at each on-call engineer's personal Git folder",
         "es_correcta": false,
-        "explicacion": "The risk is governance and reproducibility."
+        "explicacion": "Jobs would depend on personal checkouts that can contain any branch, which increases drift instead of preventing it."
       },
       {
-        "texto_opcion": "No risk; Git folders track every keystroke",
+        "texto_opcion": "Grant the on-call group CAN MANAGE so they can switch the folder to a `hotfix` branch during incidents",
         "es_correcta": false,
-        "explicacion": "Uncommitted edits aren't tracked, and production drifts."
+        "explicacion": "Production would run an unreviewed branch, and CAN MANAGE also allows changing permissions on the folder."
       }
     ],
     "tags": [
       "8.4",
       "Git folders",
-      "Best practice"
+      "Best practice",
+      "Permissions"
+    ]
+  },
+  {
+    "pregunta": "A production job has five notebook tasks. Today, CI updates a production Git folder after each merge, and\nonce a run picked up a half-updated folder (some tasks ran the old commit, some the new one). The team\nwants every run to execute a single release tag, with the commit SHA visible in run details, and no folder\nsynchronization step.\n\nWhat should they configure?",
+    "opciones": [
+      {
+        "texto_opcion": "A remote Git source on the job referencing tag release-x.y; each run snapshots that reference for all tasks",
+        "es_correcta": true,
+        "explicacion": "Jobs can check out code from a remote repo; all tasks use the same commit snapshotted at run start, and run details show the commit SHA."
+      },
+      {
+        "texto_opcion": "Export the notebooks from Git as workspace files during CI and point each task at the exported workspace path",
+        "es_correcta": false,
+        "explicacion": "This replaces syncing a Git folder with syncing exported files and does not record which commit each run used."
+      },
+      {
+        "texto_opcion": "Keep the Git folder, but add a first task that calls the Repos API to check out the tag before the notebook tasks start",
+        "es_correcta": false,
+        "explicacion": "It still depends on syncing a workspace folder, and other runs can change it mid-run; Databricks recommends remote Git sources for production."
+      },
+      {
+        "texto_opcion": "Use a Git folder with sparse checkout of the notebooks directory so that updates complete faster and runs see one commit",
+        "es_correcta": false,
+        "explicacion": "Sparse checkout reduces checkout size; it does not make a workspace Git folder update atomic with respect to runs."
+      }
+    ],
+    "tags": [
+      "8.4",
+      "Lakeflow Jobs",
+      "Remote Git",
+      "Production"
+    ]
+  },
+  {
+    "pregunta": "After a job's notebook task was switched from a workspace Git folder to a remote Git repository reference,\nit fails while writing an intermediate CSV to a path relative to the notebook (`./tmp/stage.csv`). Later\ntasks need that file, and MLflow runs logged by the task disappear a few days after the job finishes.\n\nWhat change fixes both issues?",
+    "opciones": [
+      {
+        "texto_opcion": "Switch the task to a SQL file task, because only notebook tasks are prevented from writing files when they use remote Git",
+        "es_correcta": false,
+        "explicacion": "SQL file tasks also support remote Git, and the restriction applies to tasks configured with a remote repository, not only notebooks."
+      },
+      {
+        "texto_opcion": "Enable sparse checkout including the tmp directory so it is writable, and log MLflow runs to the notebook experiment",
+        "es_correcta": false,
+        "explicacion": "Sparse checkout only limits which directories are imported; notebook experiments are what become inaccessible after the run."
+      },
+      {
+        "texto_opcion": "Write persistent data to a volume or table, and call mlflow.set_experiment() with a workspace path outside a Git folder",
+        "es_correcta": true,
+        "explicacion": "Remote Git tasks cannot write workspace files (use driver storage for temp data, volumes or tables for persistent data), and runs need a workspace experiment."
+      },
+      {
+        "texto_opcion": "Grant the job's run-as principal CAN EDIT on the Git folder path so it may write workspace files, and keep the default experiment",
+        "es_correcta": false,
+        "explicacion": "Remote Git tasks do not run from a workspace Git folder; they cannot write workspace files regardless of folder permissions."
+      }
+    ],
+    "tags": [
+      "8.4",
+      "Lakeflow Jobs",
+      "Remote Git",
+      "Troubleshooting"
     ]
   }
 ]

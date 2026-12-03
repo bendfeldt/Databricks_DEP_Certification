@@ -3,19 +3,19 @@
     "pregunta": "A table receives frequent small MERGEs that update a few rows scattered across many large files. Write latency is high because whole files are rewritten. Which feature helps most?",
     "opciones": [
       {
-        "texto_opcion": "Z-ORDER on the merge key",
+        "texto_opcion": "Z-ORDER on the merge key with `OPTIMIZE t ZORDER BY (id)`",
         "es_correcta": false,
         "explicacion": "Improves read skipping, not write amplification."
       },
       {
-        "texto_opcion": "Increasing `spark.sql.shuffle.partitions`",
+        "texto_opcion": "Raising `spark.sql.shuffle.partitions` for the MERGE job",
         "es_correcta": false,
         "explicacion": "Doesn't avoid file rewrites."
       },
       {
-        "texto_opcion": "Disabling the transaction log checkpoint",
+        "texto_opcion": "Lowering `delta.checkpointInterval` so checkpoints are written more often",
         "es_correcta": false,
-        "explicacion": "Unsafe and unrelated."
+        "explicacion": "Checkpoint frequency affects how fast the transaction log is read, not whether whole data files are rewritten."
       },
       {
         "texto_opcion": "Deletion vectors (`delta.enableDeletionVectors = true`)",
@@ -30,54 +30,55 @@
     ]
   },
   {
-    "pregunta": "A new managed table's query patterns are unknown and are expected to change. Which layout option fits best?",
+    "pregunta": "A new Unity Catalog managed table (about 3 TB) will serve several teams whose filter columns are not yet known and will shift over time. Predictive optimization is enabled. The team wants good data skipping without having to choose or revisit layout keys.\n\nWhich DDL fits best?",
     "opciones": [
-      {
-        "texto_opcion": "No layout optimization at all",
-        "es_correcta": false,
-        "explicacion": "Gives up data skipping."
-      },
       {
         "texto_opcion": "`CREATE TABLE ... CLUSTER BY AUTO`",
         "es_correcta": true,
-        "explicacion": "With automatic liquid clustering, Predictive Optimization analyzes the workload and selects (and updates) clustering keys."
+        "explicacion": "Correct. Automatic liquid clustering lets predictive optimization select and evolve clustering keys from the observed query workload on managed tables."
       },
       {
-        "texto_opcion": "Partition by `customer_id`",
+        "texto_opcion": "`CREATE TABLE ...` with no layout, plus a nightly `OPTIMIZE ... ZORDER BY`",
         "es_correcta": false,
-        "explicacion": "High-cardinality partitioning creates many small files."
+        "explicacion": "ZORDER columns must still be chosen manually, Z-ordering isn't incremental, and predictive optimization ignores Z-ordered files."
       },
       {
-        "texto_opcion": "Z-ORDER by all columns",
+        "texto_opcion": "`CREATE TABLE ... CLUSTER BY (event_date)` and revisit later",
         "es_correcta": false,
-        "explicacion": "Z-ORDER effectiveness drops with many columns and requires manual OPTIMIZE."
+        "explicacion": "Valid DDL, but it requires the team to guess and periodically revise keys, which is exactly what they want to avoid."
+      },
+      {
+        "texto_opcion": "`CREATE TABLE ... PARTITIONED BY (event_date)`",
+        "es_correcta": false,
+        "explicacion": "Partitioning fixes the layout on a column chosen up front, can't be combined with liquid clustering, and Databricks recommends liquid clustering for new tables instead."
       }
     ],
     "tags": [
       "5.2",
-      "CLUSTER BY AUTO"
+      "CLUSTER BY AUTO",
+      "Liquid Clustering"
     ]
   },
   {
     "pregunta": "Queries on a 5 TB events table filter mostly on `event_date` and `customer_id`. Which DDL is recommended?",
     "opciones": [
       {
-        "texto_opcion": "`PARTITIONED BY (event_date) ZORDER BY (customer_id)` in the DDL",
+        "texto_opcion": "`PARTITIONED BY (event_date) ZORDER BY (customer_id)` in the CREATE TABLE statement",
         "es_correcta": false,
         "explicacion": "ZORDER is an OPTIMIZE option, not DDL, and can't be combined with liquid clustering."
       },
       {
-        "texto_opcion": "`PARTITIONED BY (customer_id)`",
+        "texto_opcion": "`PARTITIONED BY (customer_id)` so each customer's events get their own directory",
         "es_correcta": false,
-        "explicacion": "Millions of tiny partitions."
+        "explicacion": "Partitioning on a high-cardinality column creates millions of tiny partitions and files."
       },
       {
-        "texto_opcion": "`ALTER TABLE events CLUSTER BY (event_date, customer_id)` followed by `OPTIMIZE events FULL`",
+        "texto_opcion": "`ALTER TABLE events CLUSTER BY (event_date, customer_id)`, then `OPTIMIZE events FULL`",
         "es_correcta": true,
         "explicacion": "Clustering on the common filter columns enables data skipping; `OPTIMIZE ... FULL` reclusters existing data once, and later OPTIMIZE runs (or Predictive Optimization) cluster new data incrementally."
       },
       {
-        "texto_opcion": "`CLUSTER BY (event_payload)` where the payload is VARIANT",
+        "texto_opcion": "`ALTER TABLE events CLUSTER BY (event_payload)`, where the payload column is VARIANT",
         "es_correcta": false,
         "explicacion": "VARIANT columns can't be clustering keys."
       }
@@ -92,24 +93,24 @@
     "pregunta": "After deleting rows from a table with deletion vectors enabled, which statement is true?",
     "opciones": [
       {
-        "texto_opcion": "Deletion vectors prevent DELETE statements",
+        "texto_opcion": "Deletion vectors block DELETE statements, so you must first set `delta.enableDeletionVectors = false` and rewrite the whole table",
         "es_correcta": false,
-        "explicacion": "They make deletes cheaper."
+        "explicacion": "They don't block deletes; they make deletes cheaper by marking rows instead of rewriting files."
       },
       {
-        "texto_opcion": "VACUUM alone immediately removes the data",
+        "texto_opcion": "A plain `VACUUM t RETAIN 0 HOURS` immediately removes the deleted rows without rewriting any files",
         "es_correcta": false,
-        "explicacion": "VACUUM removes unreferenced files; files still referenced with deletion vectors remain until rewritten."
+        "explicacion": "VACUUM removes only files no longer referenced by the table; files still referenced with deletion vectors remain until rewritten (and 0 hours also requires disabling the retention safety check)."
       },
       {
-        "texto_opcion": "The rows are physically removed from Parquet files immediately",
+        "texto_opcion": "The rows are physically removed from the Parquet files as part of the DELETE commit itself",
         "es_correcta": false,
-        "explicacion": "They are only marked as deleted."
+        "explicacion": "With deletion vectors the rows are only marked as deleted; the files aren't rewritten at DELETE time."
       },
       {
-        "texto_opcion": "The deleted rows remain in the original data files until those files are rewritten (e.g. by OPTIMIZE or `REORG TABLE ... APPLY (PURGE)`); then VACUUM removes the old files after the retention period",
+        "texto_opcion": "Rows stay in the files until rewritten (e.g. `REORG TABLE ... APPLY (PURGE)`), then VACUUM removes old files after retention",
         "es_correcta": true,
-        "explicacion": "This matters for compliance deletes."
+        "explicacion": "Deletion vectors only mark rows as deleted. The data is physically gone only after the files are rewritten (OPTIMIZE or REORG ... APPLY (PURGE)) and VACUUM deletes the old files after the retention period. This matters for compliance deletes."
       }
     ],
     "tags": [

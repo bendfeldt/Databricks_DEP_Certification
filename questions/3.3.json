@@ -1,26 +1,26 @@
 [
   {
-    "pregunta": "A pipeline must classify 50 million support tickets into custom categories using a model served on a Databricks endpoint. Which SQL is the standard pattern?",
+    "pregunta": "A team fine-tuned a model that assigns 12 company-specific categories to support tickets and deployed it to the Model Serving endpoint `ticket-clf`. A SQL batch pipeline must classify 50 million tickets with that model. Which approach is the standard pattern?",
     "opciones": [
       {
-        "texto_opcion": "`SELECT *, predict(body) FROM tickets`",
+        "texto_opcion": "`SELECT *, ai_classify(body, ARRAY('billing', 'outage', ...)) FROM tickets` with the 12 labels",
         "es_correcta": false,
-        "explicacion": "There is no generic `predict` SQL function."
+        "explicacion": "`ai_classify` uses a Databricks-managed model, not the team's fine-tuned endpoint."
       },
       {
-        "texto_opcion": "`SELECT *, ai_summarize('ticket-classifier', body) FROM tickets`",
-        "es_correcta": false,
-        "explicacion": "`ai_summarize` produces summaries and does not take a custom endpoint for classification."
-      },
-      {
-        "texto_opcion": "`SELECT *, ai_query('ticket-classifier', CONCAT('Classify: ', body)) AS category FROM tickets`",
+        "texto_opcion": "`SELECT *, ai_query('ticket-clf', body) AS category FROM tickets` in the pipeline's SQL batch step",
         "es_correcta": true,
-        "explicacion": "`ai_query` calls a model serving endpoint row-by-row from SQL or PySpark, with Databricks parallelizing the batch inference."
+        "explicacion": "`ai_query` calls a custom model serving endpoint from SQL and is designed for batch inference over tables."
       },
       {
-        "texto_opcion": "Export tickets to CSV, call the endpoint from a laptop, then reload",
+        "texto_opcion": "A Python UDF that calls the endpoint's REST API with `requests` for each row and returns the label",
         "es_correcta": false,
-        "explicacion": "Slow, ungoverned and not a pipeline."
+        "explicacion": "It can work, but per-row HTTP calls from a UDF give up the batching and scaling that `ai_query` provides."
+      },
+      {
+        "texto_opcion": "`ai_query('databricks-meta-llama-3-3-70b-instruct', CONCAT('Pick one of 12 categories: ', body))`",
+        "es_correcta": false,
+        "explicacion": "This calls a general foundation model, not the fine-tuned `ticket-clf` model the team must use."
       }
     ],
     "tags": [
@@ -30,27 +30,27 @@
     ]
   },
   {
-    "pregunta": "During batch inference with `ai_query`, a few rows exceed the model's context window and fail, aborting the whole query. How can the pipeline keep running and capture the errors?",
+    "pregunta": "A nightly batch job enriches 2 million documents with `ai_query`. A few hundred documents exceed the model's context window, the endpoint returns errors for them, and the whole query aborts. The job must finish and keep a list of failed rows for review. What should be changed?",
     "opciones": [
       {
-        "texto_opcion": "Use `TRY(ai_query(...))`",
-        "es_correcta": false,
-        "explicacion": "`try` does not cover failures inside AI functions in this way."
-      },
-      {
-        "texto_opcion": "Call `ai_query(..., failOnError => false)`, which returns a struct with `result` and `errorMessage`, then route rows with errors to a quarantine table",
+        "texto_opcion": "Call `ai_query(..., failOnError => false)` and route rows whose `errorMessage` is not null to a review table",
         "es_correcta": true,
-        "explicacion": "With `failOnError => false`, failing rows don't abort the query and errors are reported per row."
+        "explicacion": "With failOnError false, ai_query returns a struct with the response and an error message, so failed rows do not abort the query."
       },
       {
-        "texto_opcion": "Wrap the query in a Python `try/except`",
+        "texto_opcion": "Truncate the input with `left(body, 8000)` before calling `ai_query`, so no request exceeds the context window",
         "es_correcta": false,
-        "explicacion": "The entire query still fails."
+        "explicacion": "Characters are not tokens, so some rows can still fail, and the job still does not record which rows failed."
       },
       {
-        "texto_opcion": "Increase the cluster size",
+        "texto_opcion": "Add a `responseFormat` JSON schema so the endpoint returns a valid structure even for oversized inputs",
         "es_correcta": false,
-        "explicacion": "Errors are per-row model failures, not resource limits."
+        "explicacion": "Response formats shape successful outputs; they do not stop context-window errors."
+      },
+      {
+        "texto_opcion": "Pass `modelParameters => named_struct('max_tokens', 4096)` so the endpoint limits request size to fit the model",
+        "es_correcta": false,
+        "explicacion": "`max_tokens` limits the generated output, not the input that exceeds the context window."
       }
     ],
     "tags": [
@@ -63,19 +63,19 @@
     "pregunta": "Which built-in, task-specific AI function returns sentiment for a text column without specifying a model endpoint?",
     "opciones": [
       {
-        "texto_opcion": "`ai_translate(text)`",
+        "texto_opcion": "`ai_translate(text, 'en')`",
         "es_correcta": false,
-        "explicacion": "Translates text and requires a target language."
+        "explicacion": "Translates text into the target language; it does not return sentiment."
       },
       {
-        "texto_opcion": "`ai_mask(text)`",
+        "texto_opcion": "`ai_mask(text, ARRAY('person'))`",
         "es_correcta": false,
-        "explicacion": "Masks entities such as names or emails."
+        "explicacion": "Masks the listed entity types, such as names or emails."
       },
       {
-        "texto_opcion": "`ai_query(text)`",
+        "texto_opcion": "`ai_query('sentiment', text)`",
         "es_correcta": false,
-        "explicacion": "`ai_query` requires an endpoint name."
+        "explicacion": "`ai_query` is general-purpose and its first argument must be a model serving endpoint name."
       },
       {
         "texto_opcion": "`ai_analyze_sentiment(text)`",
@@ -90,27 +90,27 @@
     ]
   },
   {
-    "pregunta": "An `ai_query` enrichment must return a consistent structure (e.g. `{\"category\": string, \"urgency\": int}`) that can be parsed into columns. What helps most?",
+    "pregunta": "An `ai_query` call to a chat foundation model returns `category` and `urgency` for each email. About 3% of outputs have extra prose or missing keys, so downstream `from_json` parsing fails. The team runs Databricks Runtime 15.4 LTS. What most directly makes the output conform to a defined structure?",
     "opciones": [
       {
-        "texto_opcion": "Run the query on a smaller cluster",
+        "texto_opcion": "Extract both fields with `regexp_extract` and send rows that do not match the pattern to a quarantine table",
         "es_correcta": false,
-        "explicacion": "Cluster size doesn't affect output format."
+        "explicacion": "This handles bad outputs after the fact instead of making the model return the required structure."
       },
       {
-        "texto_opcion": "Set temperature to 2.0",
+        "texto_opcion": "Add 'Respond only with JSON' to the prompt and set `modelParameters => named_struct('temperature', 0.0)`",
         "es_correcta": false,
-        "explicacion": "Higher temperature makes output less consistent."
+        "explicacion": "Prompting and low temperature reduce variation but do not enforce a schema."
       },
       {
-        "texto_opcion": "Use a regex on the free-text output",
+        "texto_opcion": "Set `failOnError => false` and drop rows whose `errorMessage` is not null before parsing them with `from_json`",
         "es_correcta": false,
-        "explicacion": "Brittle and error-prone."
+        "explicacion": "`failOnError` captures endpoint errors; badly formatted but successful responses still have no error message."
       },
       {
-        "texto_opcion": "Specify `responseFormat` (JSON schema / structured output) or `returnType` so the model output conforms to a defined structure",
+        "texto_opcion": "Pass `responseFormat` with a JSON schema for `category` and `urgency`, then parse the result into columns",
         "es_correcta": true,
-        "explicacion": "Structured output constrains the model's responses, making downstream parsing reliable."
+        "explicacion": "`responseFormat` (DBR 15.4 LTS and above) makes chat foundation models follow the given response format."
       }
     ],
     "tags": [

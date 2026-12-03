@@ -3,22 +3,22 @@
     "pregunta": "A customer invokes the right to erasure. Their rows exist in a Delta table with deletion vectors enabled. Which sequence physically removes the data?",
     "opciones": [
       {
-        "texto_opcion": "`VACUUM` only",
+        "texto_opcion": "`VACUUM t RETAIN 0 HOURS` after setting `spark.databricks.delta.retentionDurationCheck.enabled = false`",
         "es_correcta": false,
-        "explicacion": "Doesn't delete the customer's rows."
+        "explicacion": "VACUUM alone doesn't delete the customer's rows; it only removes unreferenced files (and disabling the check is risky)."
       },
       {
-        "texto_opcion": "`DELETE` only",
+        "texto_opcion": "`DELETE FROM t WHERE customer_id = ...` alone, since deletion vectors drop the rows at commit",
         "es_correcta": false,
         "explicacion": "Rows are only marked deleted; data files plus older versions still contain them."
       },
       {
-        "texto_opcion": "`OPTIMIZE t ZORDER BY (customer_id)`",
+        "texto_opcion": "`OPTIMIZE t ZORDER BY (customer_id)` followed by `DESCRIBE HISTORY t` to confirm",
         "es_correcta": false,
         "explicacion": "Rewrites layout, but old files remain until VACUUM, and deletion isn't performed."
       },
       {
-        "texto_opcion": "`DELETE FROM t WHERE customer_id = ...`; `REORG TABLE t APPLY (PURGE)` to rewrite files with deletion vectors; then `VACUUM t` after the retention period",
+        "texto_opcion": "`DELETE` the rows, `REORG TABLE t APPLY (PURGE)`, then `VACUUM t` after the retention period",
         "es_correcta": true,
         "explicacion": "DELETE logically removes, REORG PURGE rewrites affected files, and VACUUM removes old files so time travel can't recover the data."
       }
@@ -30,57 +30,58 @@
     ]
   },
   {
-    "pregunta": "The customer's data also exists in Silver and Gold tables derived from Bronze. How should deletion propagate reliably?",
+    "pregunta": "In a Lakeflow pipeline, the streaming table `clicks_silver` streams from the Delta table `clicks_bronze`. Bronze is fed from Kafka, which retains data for only 7 days. A GDPR erasure request requires removing one customer's rows from both tables without reprocessing history.\n\nWhich procedure follows Databricks guidance?",
     "opciones": [
       {
-        "texto_opcion": "Deleting from Bronze is enough; downstream tables update automatically",
+        "texto_opcion": "DELETE from Bronze only; the Silver streaming read picks up the delete commit and removes matching rows",
         "es_correcta": false,
-        "explicacion": "Streaming tables don't automatically remove already-processed rows."
+        "explicacion": "Streaming from a Delta table accepts only appends; a DELETE on the source makes the stream fail, not propagate."
       },
       {
-        "texto_opcion": "Use Change Data Feed (or a deletion request table) to identify the deleted keys and apply deletes downstream (e.g. MERGE ... WHEN MATCHED THEN DELETE), then VACUUM each table",
+        "texto_opcion": "DELETE from Bronze only, and set `skipChangeCommits` on the Silver streaming read so the delete is applied downstream",
+        "es_correcta": false,
+        "explicacion": "skipChangeCommits ignores delete commits, so the customer's rows remain in `clicks_silver`."
+      },
+      {
+        "texto_opcion": "DELETE from Bronze, then run a full refresh of `clicks_silver` so it is rebuilt without the deleted rows",
+        "es_correcta": false,
+        "explicacion": "Full refresh reprocesses all data; source data beyond Kafka's 7-day retention can't be reloaded, risking data loss."
+      },
+      {
+        "texto_opcion": "DELETE from Bronze, DELETE from `clicks_silver` with DML, and set `skipChangeCommits` on the Silver streaming read",
         "es_correcta": true,
-        "explicacion": "Erasure must be applied to every copy, including derived tables."
-      },
-      {
-        "texto_opcion": "Rely on time travel to hide the rows",
-        "es_correcta": false,
-        "explicacion": "Time travel exposes old versions; it doesn't hide them."
-      },
-      {
-        "texto_opcion": "Drop and recreate all tables daily",
-        "es_correcta": false,
-        "explicacion": "Expensive and disruptive."
+        "explicacion": "Correct. This removes the rows at both layers; skipChangeCommits keeps the stream from failing on the Bronze delete commit."
       }
     ],
     "tags": [
       "6.5",
       "GDPR",
-      "Downstream propagation"
+      "Downstream propagation",
+      "Streaming tables"
     ]
   },
   {
     "pregunta": "A policy requires deleted data to become unrecoverable about 7 days after deletion. Which configuration supports this?",
     "opciones": [
       {
-        "texto_opcion": "Disable the transaction log",
+        "texto_opcion": "Disable the transaction log for the table so deleted files aren't tracked in history",
         "es_correcta": false,
-        "explicacion": "Not possible."
+        "explicacion": "Not possible; Delta tables always have a transaction log."
       },
       {
-        "texto_opcion": "Keep `delta.deletedFileRetentionDuration` at its default `interval 7 days` and make sure VACUUM runs regularly (e.g. Predictive Optimization or a scheduled job); with deletion vectors, run `REORG TABLE ... APPLY (PURGE)` first",
+        "texto_opcion": "Keep `delta.deletedFileRetentionDuration` at 7 days and VACUUM regularly (after `REORG ... APPLY (PURGE)` with deletion vectors)",
         "es_correcta": true,
-        "explicacion": "VACUUM removes files older than the retention threshold; without VACUUM, files remain. Shorter retention requires disabling the retention safety check and is not recommended."
+        "explicacion": "VACUUM removes files older than the retention threshold; without it (e.g. Predictive Optimization or a scheduled job), files remain. Shorter retention requires disabling the retention safety check and is not recommended."
       },
       {
-        "texto_opcion": "`delta.logRetentionDuration = 'interval 365 days'` only",
+        "texto_opcion": "Set `delta.logRetentionDuration = 'interval 7 days'` and rely on automatic log cleanup at checkpoints to delete the old data files",
         "es_correcta": false,
-        "explicacion": "Controls how long history is kept, not file deletion."
+        "explicacion": "Log retention controls how long history is kept; data files are removed only by VACUUM."
       },
       {
-        "texto_opcion": "Set `delta.appendOnly = true`",
+        "texto_opcion": "Set `delta.appendOnly = true` so deleted data can never be rewritten into new files",
         "es_correcta": false,
-        "explicacion": "Blocks deletes entirely."
+        "explicacion": "Blocks deletes and updates entirely."
       }
     ],
     "tags": [
@@ -93,22 +94,22 @@
     "pregunta": "Customer PII is tokenized, with the token-to-value mapping in a separate secured vault table. How can a right-to-be-forgotten request be fulfilled efficiently across many downstream tables?",
     "opciones": [
       {
-        "texto_opcion": "Delete the customer's mapping row from the vault (and purge it with VACUUM); the tokens remaining in downstream tables can no longer be re-identified",
+        "texto_opcion": "Delete the customer's vault mapping row (and VACUUM it); downstream tokens can no longer be re-identified",
         "es_correcta": true,
         "explicacion": "Removing the key/mapping renders pseudonymized data effectively anonymous, avoiding rewrites of every table."
       },
       {
-        "texto_opcion": "Add a `deleted` flag in the vault but keep the mapping",
+        "texto_opcion": "Set a `deleted = true` flag on the customer's vault row, keeping the token mapping in place for audit purposes",
         "es_correcta": false,
         "explicacion": "The data stays re-identifiable."
       },
       {
-        "texto_opcion": "Use time travel to restore a version before the customer joined",
+        "texto_opcion": "Use `RESTORE TABLE ... TO VERSION AS OF` a version from before the customer first appeared",
         "es_correcta": false,
-        "explicacion": "Loses all other customers' data."
+        "explicacion": "Loses all other customers' later data."
       },
       {
-        "texto_opcion": "Re-tokenize all downstream tables",
+        "texto_opcion": "Re-tokenize every downstream table with a new salt so that all existing tokens change",
         "es_correcta": false,
         "explicacion": "Expensive and unnecessary."
       }

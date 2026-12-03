@@ -1,56 +1,57 @@
 [
   {
-    "pregunta": "Databricks guidance on partitioning Delta tables is best summarized as:",
+    "pregunta": "A 400 GB Delta table is partitioned by `event_date` (about 1,100 partitions) and queries also filter on `customer_id`. The team, on Databricks Runtime 18.1, wants to move to liquid clustering while keeping table history and permissions and minimizing reader and writer downtime.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "Partition every table by a high-cardinality ID",
+        "texto_opcion": "`ALTER TABLE events CLUSTER BY (event_date, customer_id)` followed by `OPTIMIZE events FULL`",
         "es_correcta": false,
-        "explicacion": "Creates millions of tiny files."
+        "explicacion": "Liquid clustering is not compatible with partitioning; ALTER ... CLUSTER BY only enables clustering on unpartitioned tables."
       },
       {
-        "texto_opcion": "Partitioning and Liquid Clustering should be combined on the same table",
+        "texto_opcion": "`CREATE TABLE events_v2 CLUSTER BY (event_date, customer_id) AS SELECT * FROM events`, then swap names",
         "es_correcta": false,
-        "explicacion": "They are mutually exclusive."
+        "explicacion": "This rewrites the whole table into a new object, losing history and grants, and requires a cut-over window."
       },
       {
-        "texto_opcion": "Use Liquid Clustering for new tables; don't partition tables under ~1 TB, and consider partitioning only very large tables (~100 TB+, after trying Liquid Clustering) on a low-cardinality column such as date, so each partition holds at least ~1 GB",
+        "texto_opcion": "`ALTER TABLE events REPLACE PARTITIONED BY WITH CLUSTER BY (event_date, customer_id)`",
         "es_correcta": true,
-        "explicacion": "Small partitions create small-file problems; for 1–100 TB tables Databricks recommends Liquid Clustering instead of partitioning."
+        "explicacion": "Correct. This converts a partitioned table to liquid clustering in place (managed or external) with minimal downtime; kept partition columns become hierarchical clustering keys."
       },
       {
-        "texto_opcion": "Always partition by every column used in WHERE clauses",
+        "texto_opcion": "Keep the date partitions and add a nightly `OPTIMIZE events ZORDER BY (customer_id)` job",
         "es_correcta": false,
-        "explicacion": "Leads to over-partitioning."
+        "explicacion": "Guidance is not to partition tables under 1 TB; small partitions remain, and Z-ordering needs ongoing manual jobs."
       }
     ],
     "tags": [
       "5.6",
       "Partitioning",
-      "Liquid Clustering"
+      "Liquid Clustering",
+      "Conversion"
     ]
   },
   {
     "pregunta": "A table uses `OPTIMIZE ... ZORDER BY (device_id)`. Query patterns now shift to `site_id`. What is the main operational advantage of migrating to Liquid Clustering?",
     "opciones": [
       {
-        "texto_opcion": "Z-ORDER is incompatible with Photon",
+        "texto_opcion": "Z-ORDER is incompatible with Photon, so Z-ordered tables fall back to the non-Photon engine",
         "es_correcta": false,
-        "explicacion": "Not true."
+        "explicacion": "Not true; Photon reads Z-ordered tables normally."
       },
       {
-        "texto_opcion": "Z-ORDER can't be run more than once",
+        "texto_opcion": "Z-ORDER can run only once per table, so the existing `device_id` ordering can't be replaced",
         "es_correcta": false,
         "explicacion": "It can be re-run but rewrites data."
       },
       {
-        "texto_opcion": "With Liquid Clustering, you change keys with `ALTER TABLE ... CLUSTER BY (site_id)` without rewriting existing data; new data is clustered incrementally by later OPTIMIZE runs, and `OPTIMIZE ... FULL` can recluster old data when needed",
+        "texto_opcion": "`ALTER TABLE ... CLUSTER BY (site_id)` changes keys without rewriting old data; later OPTIMIZE runs cluster new data",
         "es_correcta": true,
-        "explicacion": "Liquid Clustering adapts to new patterns with less rewrite work than re-Z-ordering."
+        "explicacion": "Liquid Clustering adapts to new patterns with less rewrite work than re-Z-ordering; `OPTIMIZE ... FULL` can recluster old data when needed."
       },
       {
-        "texto_opcion": "Liquid Clustering requires partitioning by `site_id` first",
+        "texto_opcion": "Liquid Clustering lets you keep Hive-style partitioning by `site_id` and then clusters files within each partition directory",
         "es_correcta": false,
-        "explicacion": "Liquid Clustering replaces partitioning."
+        "explicacion": "Liquid Clustering can't be combined with partitioning; it replaces it."
       }
     ],
     "tags": [
@@ -63,30 +64,61 @@
     "pregunta": "A 50 GB dimension table is partitioned by `country` (200 values) and by `day`. Queries are slow. Why?",
     "opciones": [
       {
-        "texto_opcion": "The table needs more partition columns",
+        "texto_opcion": "The table needs a third partition column such as `hour` to prune files more precisely",
         "es_correcta": false,
-        "explicacion": "That makes it worse."
+        "explicacion": "More partition columns make the small-file problem worse."
       },
       {
-        "texto_opcion": "Over-partitioning produces many tiny files and partitions, increasing metadata and file-open overhead; remove partitioning and use Liquid Clustering",
+        "texto_opcion": "Over-partitioning creates many tiny files and partitions; drop partitioning and use Liquid Clustering",
         "es_correcta": true,
-        "explicacion": "Tables under ~1 TB generally shouldn't be partitioned."
+        "explicacion": "Tables under ~1 TB generally shouldn't be partitioned; tiny files increase metadata and file-open overhead."
       },
       {
-        "texto_opcion": "50 GB is too large for Delta",
+        "texto_opcion": "50 GB exceeds the size Delta handles well for a single table without sharding",
         "es_correcta": false,
         "explicacion": "Delta handles far larger tables."
       },
       {
-        "texto_opcion": "Partitioned tables can't use data skipping",
+        "texto_opcion": "Partitioned tables can't use per-file min/max statistics for data skipping, only directory-level partition pruning",
         "es_correcta": false,
-        "explicacion": "They can, but small files dominate here."
+        "explicacion": "They can; the small files dominate here."
       }
     ],
     "tags": [
       "5.6",
       "Partitioning",
       "Small tables"
+    ]
+  },
+  {
+    "pregunta": "A 60 TB Delta table is partitioned by `event_date` and maintained with `OPTIMIZE ... ZORDER BY (customer_id)`.\nMany partitions are now well below 1 GB. On Databricks Runtime 18.1, the team wants to move to Liquid\nClustering while keeping date-based pruning prioritized, keeping the same table (history and grants), and\nminimizing reader and writer downtime.\n\nWhich statement should they run?",
+    "opciones": [
+      {
+        "texto_opcion": "ALTER TABLE events REPLACE PARTITIONED BY WITH CLUSTER BY (event_date, customer_id), converting in place",
+        "es_correcta": true,
+        "explicacion": "In DBR 18.1+ this converts a partitioned table in place with minimal downtime; kept partition columns become hierarchical clustering keys, so event_date stays prioritized."
+      },
+      {
+        "texto_opcion": "CREATE OR REPLACE TABLE events CLUSTER BY (event_date, customer_id) AS SELECT * FROM events, then reapply the grants",
+        "es_correcta": false,
+        "explicacion": "A full rewrite of 60 TB maximizes cost and downtime, and the docs provide an in-place conversion that avoids it."
+      },
+      {
+        "texto_opcion": "Set delta.liquid.hierarchicalClusteringColumns = 'event_date,customer_id' and keep running OPTIMIZE ZORDER BY (customer_id)",
+        "es_correcta": false,
+        "explicacion": "Hierarchical clustering applies only to liquid-clustered tables, and ZORDER is not compatible with liquid clustering."
+      },
+      {
+        "texto_opcion": "ALTER TABLE events CLUSTER BY (event_date, customer_id), then run OPTIMIZE events FULL to recluster existing data",
+        "es_correcta": false,
+        "explicacion": "ALTER TABLE ... CLUSTER BY is for unpartitioned tables; clustering is not compatible with partitioning, so the partition spec must be replaced."
+      }
+    ],
+    "tags": [
+      "5.6",
+      "Liquid Clustering",
+      "Partitioning",
+      "Migration"
     ]
   }
 ]

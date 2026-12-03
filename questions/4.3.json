@@ -3,24 +3,24 @@
     "pregunta": "How do you query data quality metrics (passed/failed records per expectation) for a pipeline's streaming table?",
     "opciones": [
       {
-        "texto_opcion": "`system.billing.usage` filtered on the pipeline ID",
+        "texto_opcion": "Query `system.billing.usage` filtered on `usage_metadata.dlt_pipeline_id`",
         "es_correcta": false,
-        "explicacion": "Billing only."
+        "explicacion": "Billing usage only, no expectation metrics."
       },
       {
-        "texto_opcion": "The Spark UI SQL tab",
+        "texto_opcion": "Open the Spark UI SQL/DataFrame tab for the update and read the metrics of each `Filter` node",
         "es_correcta": false,
-        "explicacion": "Shows query plans, not expectation metrics."
+        "explicacion": "Shows query plans and operator metrics, not pass/fail counts per expectation."
       },
       {
-        "texto_opcion": "Query the event log, e.g. `SELECT ... FROM event_log(TABLE(catalog.schema.silver_orders)) WHERE event_type = 'flow_progress'`, parsing `details:flow_progress.data_quality.expectations`",
+        "texto_opcion": "Query `event_log(TABLE(catalog.schema.silver_orders))` for `flow_progress` events and parse `details:flow_progress.data_quality.expectations`",
         "es_correcta": true,
         "explicacion": "Expectation results are recorded in `flow_progress` events in the pipeline event log."
       },
       {
-        "texto_opcion": "`DESCRIBE HISTORY silver_orders`",
+        "texto_opcion": "`DESCRIBE HISTORY silver_orders`, reading `operationMetrics` such as `numOutputRows`",
         "es_correcta": false,
-        "explicacion": "Shows Delta commits, not expectation metrics."
+        "explicacion": "Shows Delta commits and row counts, not expectation metrics."
       }
     ],
     "tags": [
@@ -33,22 +33,22 @@
     "pregunta": "Which event log event types are most useful to monitor overall pipeline update health and failures?",
     "opciones": [
       {
-        "texto_opcion": "`planning_information` only",
+        "texto_opcion": "`planning_information` events, which record the refresh technique chosen for each materialized view update",
         "es_correcta": false,
-        "explicacion": "Explains refresh techniques for materialized views."
+        "explicacion": "Explains refresh techniques for materialized views, not overall update outcome."
       },
       {
-        "texto_opcion": "`update_progress` (update state transitions such as RUNNING, COMPLETED, FAILED) together with error-level events (`level = 'ERROR'`)",
+        "texto_opcion": "`update_progress` events (states such as RUNNING, COMPLETED, FAILED) plus events with `level = 'ERROR'`",
         "es_correcta": true,
         "explicacion": "These show whether updates succeeded and why they failed."
       },
       {
-        "texto_opcion": "`user_action` only",
+        "texto_opcion": "`user_action` events, which record who started, stopped or edited the pipeline",
         "es_correcta": false,
-        "explicacion": "Records user actions such as starting or editing a pipeline."
+        "explicacion": "Records user actions, not whether updates succeeded."
       },
       {
-        "texto_opcion": "`cluster_resources` only",
+        "texto_opcion": "`cluster_resources` events, which record autoscaling decisions and executor counts",
         "es_correcta": false,
         "explicacion": "Shows autoscaling/resource decisions, not overall outcome."
       }
@@ -63,22 +63,22 @@
     "pregunta": "A team wants to build a dashboard over the event logs of many pipelines with SQL and access controls. What should they configure?",
     "opciones": [
       {
-        "texto_opcion": "Use Spark UI history server exports",
+        "texto_opcion": "Export Spark UI history server logs for each update into a volume and query them with `read_files`",
         "es_correcta": false,
-        "explicacion": "Spark UI data does not include pipeline-level semantics."
+        "explicacion": "Spark UI data does not include pipeline-level semantics such as updates or expectations."
       },
       {
-        "texto_opcion": "Copy the event log JSON files from the pipeline storage location daily",
+        "texto_opcion": "Copy the event log JSON files from each pipeline's storage location into a Delta table daily",
         "es_correcta": false,
         "explicacion": "Manual and fragile."
       },
       {
-        "texto_opcion": "Enable `spark.eventLog.enabled` on a SQL warehouse",
+        "texto_opcion": "Enable `spark.eventLog.enabled` in each pipeline's Spark configuration and build the dashboards from those log files",
         "es_correcta": false,
-        "explicacion": "Unrelated to pipeline event logs."
+        "explicacion": "Spark event logs are unrelated to the pipeline event log."
       },
       {
-        "texto_opcion": "Publish each pipeline's event log to a Unity Catalog table (event log settings in the pipeline configuration) and query/govern it like any table",
+        "texto_opcion": "Publish each pipeline's event log to a Unity Catalog table in its settings, then query and govern it like any table",
         "es_correcta": true,
         "explicacion": "Publishing the event log to UC makes it queryable and governable from SQL warehouses and dashboards."
       }
@@ -93,22 +93,22 @@
     "pregunta": "How can you find whether a materialized view refresh was incremental or a full recompute?",
     "opciones": [
       {
-        "texto_opcion": "Run `DESCRIBE DETAIL`",
+        "texto_opcion": "Run `SHOW TBLPROPERTIES` on the materialized view and look for a refresh-mode property",
         "es_correcta": false,
-        "explicacion": "Shows table details, not refresh technique."
+        "explicacion": "No table property records the technique used for each refresh."
       },
       {
-        "texto_opcion": "Check the cluster event log",
+        "texto_opcion": "Check the cluster event log for `RESIZING` events during the refresh",
         "es_correcta": false,
         "explicacion": "Shows cluster events only."
       },
       {
-        "texto_opcion": "Compare the table size before and after",
+        "texto_opcion": "Compare the materialized view's `numFiles` and `sizeInBytes` from `DESCRIBE DETAIL` before and after each refresh",
         "es_correcta": false,
-        "explicacion": "Inconclusive."
+        "explicacion": "Size changes are inconclusive about the refresh technique."
       },
       {
-        "texto_opcion": "Look at `planning_information` events in the pipeline event log, which record the chosen refresh technique (e.g. incremental vs complete recompute) and why",
+        "texto_opcion": "Read the `planning_information` events in the pipeline event log, which record the chosen refresh technique",
         "es_correcta": true,
         "explicacion": "The planner records its decision per refresh."
       }

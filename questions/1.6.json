@@ -38,7 +38,7 @@
         "explicacion": "Materialized views reflect source changes."
       },
       {
-        "texto_opcion": "Low-latency, append-only ingestion of high-volume events where each record should be processed exactly once",
+        "texto_opcion": "Low-latency, append-only ingestion of high-volume events, each processed exactly once",
         "es_correcta": true,
         "explicacion": "Streaming tables process new data incrementally with exactly-once guarantees, ideal for append-only sources such as Auto Loader or Kafka."
       },
@@ -48,7 +48,7 @@
         "explicacion": "That requires a materialized view."
       },
       {
-        "texto_opcion": "A one-off report that runs once a quarter",
+        "texto_opcion": "A one-off quarterly finance report that joins and aggregates several large historical tables",
         "es_correcta": false,
         "explicacion": "A simple query or materialized view is more appropriate."
       }
@@ -60,27 +60,27 @@
     ]
   },
   {
-    "pregunta": "A materialized view on serverless pipeline compute refreshes in 2 minutes most days but occasionally takes 40 minutes. What is the most likely explanation?",
+    "pregunta": "A materialized view on serverless pipeline compute refreshes in about 2 minutes, except on Mondays when it takes 40 minutes. Every Monday an upstream job reloads the `dim_product` source with `CREATE OR REPLACE TABLE`, although only a few hundred rows actually change. What explains this, and what is the best fix?",
     "opciones": [
       {
-        "texto_opcion": "Most refreshes are incremental, but some changes (e.g. non-deterministic functions or source operations that cannot be tracked incrementally) force a full recompute",
+        "texto_opcion": "Large reloads exceed the serverless incremental changeset limit; run the Monday refreshes on classic compute with Photon",
+        "es_correcta": false,
+        "explicacion": "Incremental refresh requires serverless compute, so moving to classic compute would make every refresh a full recompute."
+      },
+      {
+        "texto_opcion": "Replacing the table gives the source a new identity, which forces a full recompute; load `dim_product` with a keyed MERGE instead",
         "es_correcta": true,
-        "explicacion": "The engine chooses incremental refresh when it can prove correctness and falls back to full recompute otherwise; the pipeline event log records which technique was used."
+        "explicacion": "`CREATE OR REPLACE TABLE` makes the next refresh of every downstream materialized view a full recompute (reported as QUERY_FINGERPRINT_CHANGED); a MERGE keeps the changeset small."
       },
       {
-        "texto_opcion": "Materialized views can only be refreshed by a SQL warehouse",
+        "texto_opcion": "The reload disables row tracking on the source; keep `CREATE OR REPLACE` but re-enable `delta.enableRowTracking` after each reload",
         "es_correcta": false,
-        "explicacion": "They can be refreshed by pipelines and scheduled refreshes."
+        "explicacion": "Even with row tracking, a replaced table has a new identity, so the next refresh is still a full recompute."
       },
       {
-        "texto_opcion": "Materialized views always fully recompute; the variation is random",
+        "texto_opcion": "The reload invalidates the view's streaming checkpoint, so all offsets are replayed; set `pipelines.reset.allowed = false` on the view",
         "es_correcta": false,
-        "explicacion": "On serverless, materialized views use incremental refresh when possible."
-      },
-      {
-        "texto_opcion": "The materialized view became a streaming table automatically",
-        "es_correcta": false,
-        "explicacion": "Dataset types do not change automatically."
+        "explicacion": "Materialized views do not replay stream offsets, and `pipelines.reset.allowed` only blocks full refreshes of a table."
       }
     ],
     "tags": [
@@ -116,6 +116,37 @@
     "tags": [
       "1.6",
       "Streaming tables",
+      "Cost"
+    ]
+  },
+  {
+    "pregunta": "A Gold materialized view in a Lakeflow pipeline aggregates 5 TB of Silver data for hourly dashboards. Finance found that some refreshes silently ran as full recomputes and cost 20 times more than usual. The team would rather a refresh fail and alert them than recompute the whole view, but a full refresh is still acceptable when the view is first created or must be reinitialized.\n\nWhich change implements this?",
+    "opciones": [
+      {
+        "texto_opcion": "Convert the view to a streaming table with a windowed aggregation, because a streaming table never needs a full recompute",
+        "es_correcta": false,
+        "explicacion": "A streaming table does not reflect updates or deletes in its Silver sources the way a materialized view does, so the aggregates would become incorrect."
+      },
+      {
+        "texto_opcion": "Keep the default `REFRESH POLICY AUTO` and set the pipeline to standard performance mode so that full recomputes cost fewer DBUs",
+        "es_correcta": false,
+        "explicacion": "With AUTO, the cost model chooses between incremental and full refresh, so full recomputes can still happen. Standard mode changes startup and scaling behavior, not which kind of refresh runs."
+      },
+      {
+        "texto_opcion": "Add `REFRESH POLICY INCREMENTAL` to the view definition so the system always tries an incremental refresh first",
+        "es_correcta": false,
+        "explicacion": "INCREMENTAL still falls back to a full refresh when an incremental refresh is not possible. It only fails at create time if the query cannot be incrementalized."
+      },
+      {
+        "texto_opcion": "Add `REFRESH POLICY INCREMENTAL STRICT` so that a refresh that cannot be incremental fails instead of recomputing",
+        "es_correcta": true,
+        "explicacion": "INCREMENTAL STRICT fails instead of falling back. It still runs a full refresh when the view is created or reinitialized and the query can be incrementalized."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Materialized views",
+      "Refresh policy",
       "Cost"
     ]
   }

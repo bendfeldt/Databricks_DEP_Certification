@@ -3,7 +3,7 @@
     "pregunta": "For each `customer_id`, keep only the most recent row by `updated_at`. Which PySpark is correct and scalable?",
     "opciones": [
       {
-        "texto_opcion": "`df.orderBy('updated_at').dropDuplicates(['customer_id'])`",
+        "texto_opcion": "`df.orderBy(F.col('updated_at').desc()).dropDuplicates(['customer_id'])`",
         "es_correcta": false,
         "explicacion": "`dropDuplicates` does not guarantee which row is kept after a sort in a distributed plan."
       },
@@ -13,12 +13,12 @@
         "explicacion": "`row_number` over a partitioned, descending window picks exactly one latest row per key while keeping all columns."
       },
       {
-        "texto_opcion": "`df.select(F.first('*')).groupBy('customer_id')`",
+        "texto_opcion": "`df.orderBy(F.desc('updated_at')).groupBy('customer_id').agg(F.first('updated_at'), F.first('amount'))`",
         "es_correcta": false,
-        "explicacion": "Invalid usage."
+        "explicacion": "`first` after a sort is not deterministic in a distributed aggregation, and every column must be listed by hand."
       },
       {
-        "texto_opcion": "`df.groupBy('customer_id').agg(F.max('updated_at'))`",
+        "texto_opcion": "`df.groupBy('customer_id').agg(F.max('updated_at').alias('updated_at'))`",
         "es_correcta": false,
         "explicacion": "Returns only the key and max timestamp, losing the other columns."
       }
@@ -63,19 +63,19 @@
     "pregunta": "Which SQL computes a 7-day rolling sum of `amount` per store, including the current day, assuming one row per store per day?",
     "opciones": [
       {
-        "texto_opcion": "`SUM(amount) OVER (PARTITION BY store_id)`",
+        "texto_opcion": "`SUM(amount) OVER (PARTITION BY store_id ORDER BY sale_date ROWS BETWEEN 7 PRECEDING AND CURRENT ROW)`",
         "es_correcta": false,
-        "explicacion": "Sums the entire partition."
+        "explicacion": "The frame covers 8 rows (7 preceding plus the current one), i.e. 8 days."
       },
       {
-        "texto_opcion": "`SUM(amount) GROUP BY store_id, sale_date`",
+        "texto_opcion": "`SUM(amount) OVER (PARTITION BY store_id)` with `WHERE sale_date >= current_date() - 6`",
         "es_correcta": false,
-        "explicacion": "Sums one day only."
+        "explicacion": "Sums the entire filtered partition for the last 7 days relative to today, not a rolling window per row."
       },
       {
-        "texto_opcion": "`SUM(amount) OVER (ORDER BY sale_date ROWS 7 PRECEDING)`",
+        "texto_opcion": "`SUM(amount) OVER (ORDER BY sale_date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)`",
         "es_correcta": false,
-        "explicacion": "Not partitioned by store, and covers 8 rows."
+        "explicacion": "Not partitioned by store, so rows from different stores are mixed in the frame."
       },
       {
         "texto_opcion": "`SUM(amount) OVER (PARTITION BY store_id ORDER BY sale_date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)`",
@@ -90,27 +90,27 @@
     ]
   },
   {
-    "pregunta": "A 4 TB fact table is joined to a 30 MB dimension. The query plan shows a SortMergeJoin with a large shuffle. What is the most direct fix?",
+    "pregunta": "A 4 TB fact table is joined to a 30 MB dimension table on `product_id`. The dimension is larger than the configured auto-broadcast threshold, and the query plan shows a SortMergeJoin with a multi-terabyte shuffle. Which change most directly removes the large shuffle?",
     "opciones": [
       {
-        "texto_opcion": "Repartition the fact table to 10,000 partitions",
+        "texto_opcion": "Repartition both tables by `product_id` into four times `spark.sql.shuffle.partitions` partitions before joining",
         "es_correcta": false,
-        "explicacion": "More shuffle, not less."
+        "explicacion": "Repartitioning is itself a full shuffle of the fact table, so it adds work rather than removing it."
       },
       {
-        "texto_opcion": "Use a cross join and filter afterwards",
+        "texto_opcion": "Enable `spark.sql.adaptive.skewJoin.enabled` so AQE splits the largest shuffle partitions at runtime",
         "es_correcta": false,
-        "explicacion": "Cross joins explode row counts."
+        "explicacion": "Skew join handling balances partition sizes but keeps the sort-merge join and its shuffle."
       },
       {
-        "texto_opcion": "Broadcast the dimension, e.g. `fact.join(F.broadcast(dim), 'key')` or a `BROADCAST` hint (or raise `spark.sql.autoBroadcastJoinThreshold`)",
+        "texto_opcion": "Add a `SHUFFLE_HASH` hint on the fact table so the join builds a hash table and skips the expensive sort step",
+        "es_correcta": false,
+        "explicacion": "A shuffle hash join still shuffles both sides, including the 4 TB fact table."
+      },
+      {
+        "texto_opcion": "Add a `BROADCAST` hint on the dimension (or use `F.broadcast(dim)`) so it is sent to every executor",
         "es_correcta": true,
-        "explicacion": "Broadcasting the small side sends it to every executor and avoids shuffling the large table."
-      },
-      {
-        "texto_opcion": "Cache the fact table before the join",
-        "es_correcta": false,
-        "explicacion": "Caching does not change the join strategy."
+        "explicacion": "Broadcasting the small side lets the fact table be joined in place without shuffling it."
       }
     ],
     "tags": [
@@ -123,14 +123,14 @@
     "pregunta": "Which expression returns one row per `region` with one column per `quarter` containing total revenue?",
     "opciones": [
       {
-        "texto_opcion": "`df.groupBy('region', 'quarter').count()`",
+        "texto_opcion": "`df.groupBy('region', 'quarter').agg(F.sum('revenue').alias('total_revenue'))`",
         "es_correcta": false,
-        "explicacion": "Counts rows, one row per region/quarter."
+        "explicacion": "Totals are correct but the result has one row per region/quarter (long format), not one column per quarter."
       },
       {
-        "texto_opcion": "`df.select('region', F.explode('quarter'))`",
+        "texto_opcion": "`df.groupBy('region').agg(F.collect_list('quarter'), F.sum('revenue'))`",
         "es_correcta": false,
-        "explicacion": "`explode` works on arrays/maps."
+        "explicacion": "Returns an array of quarters and a single total per region, not one column per quarter."
       },
       {
         "texto_opcion": "`df.groupBy('region').pivot('quarter', ['Q1','Q2','Q3','Q4']).sum('revenue')`",
@@ -138,7 +138,7 @@
         "explicacion": "`pivot` turns distinct values into columns; listing the values avoids an extra job to compute them."
       },
       {
-        "texto_opcion": "`df.groupBy('quarter').pivot('region').sum('revenue')`",
+        "texto_opcion": "`df.groupBy('quarter').pivot('region', ['EMEA','AMER','APAC']).sum('revenue')`",
         "es_correcta": false,
         "explicacion": "That produces one row per quarter with region columns, the opposite shape."
       }
