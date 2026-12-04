@@ -31,7 +31,7 @@ It is a companion to [DE_associate_databricks](https://github.com/AlejandroSPosa
 - **Question bank (`questions/`)**: 1,000 exam-style questions in 46 subtopic files: 22 for each of the 45 official objectives, plus 10 for the supporting MERGE topic (3.5). Every question has an explanation for every option and a `fuente` link to the official documentation.
   - Only generally available behaviour is tested. Questions that depended on Beta or Private Preview features were removed during review.
   - Each question was fact-checked against docs.databricks.com by independent reviewers.
-  - Distractors are plausible, real Databricks features applied wrongly. Answer length and position do not give away the correct option: it is the longest in about LONGEST_PCT of questions and the shortest in about SHORTEST_PCT, against 25% by chance.
+  - Distractors are plausible, real Databricks features applied wrongly. Answer length and position do not give away the correct option: it is the longest in about 12% of questions and the shortest in about 21%, against 25% by chance.
 - **Study notes (`documentation/`)**: one condensed guide per domain, with tables, syntax and decision rules.
 - **Validator (`tools/build_bank.py`)**: checks every question and rebuilds the bundle. It also runs in GitHub Actions.
 
