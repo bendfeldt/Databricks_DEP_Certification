@@ -27,6 +27,10 @@
       "1.5",
       "Lakeflow Jobs",
       "REST API"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/api/workspace/jobs/runnow",
+      "https://docs.databricks.com/aws/en/jobs/job-parameters"
     ]
   },
   {
@@ -57,6 +61,9 @@
       "1.5",
       "Lakeflow Jobs",
       "CLI"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands"
     ]
   },
   {
@@ -87,6 +94,9 @@
       "1.5",
       "Lakeflow Jobs",
       "Job parameters"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/job-parameters"
     ]
   },
   {
@@ -117,6 +127,11 @@
       "1.5",
       "Lakeflow Jobs",
       "Compute"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/run-classic-jobs",
+      "https://docs.databricks.com/aws/en/lakehouse-architecture/cost-optimization/best-practices",
+      "https://docs.databricks.com/aws/en/jobs/compute"
     ]
   },
   {
@@ -147,6 +162,10 @@
       "1.5",
       "Lakeflow Jobs",
       "Triggers"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/file-arrival-triggers",
+      "https://docs.databricks.com/aws/en/jobs/triggers"
     ]
   },
   {
@@ -179,6 +198,9 @@
       "REST API",
       "jobs/reset",
       "Performance mode"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/performance-modes"
     ]
   },
   {
@@ -210,6 +232,518 @@
       "Lakeflow Jobs",
       "Repair run",
       "Idempotency"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/repair-job-failures"
+    ]
+  },
+  {
+    "pregunta": "A Gold job must run only after BOTH `sales.silver.orders` and `sales.silver.returns` have received new commits. The two Silver tables are written by different teams on unpredictable schedules, and the data engineer wants no always-on compute and no polling notebooks. Both tables are Unity Catalog managed Delta tables. The job's run-as service principal has `SELECT` on both tables.\n\nWhich trigger configuration BEST meets the requirement?",
+    "opciones": [
+      {
+        "texto_opcion": "A table update trigger monitoring both tables with Trigger when set to Any table updated",
+        "es_correcta": false,
+        "explicacion": "Any fires on the first table that commits, so the job could run with only orders or only returns refreshed, violating the both-updated requirement."
+      },
+      {
+        "texto_opcion": "A file arrival trigger on the storage paths of the two tables' managed locations",
+        "es_correcta": false,
+        "explicacion": "File arrival triggers watch volumes or external locations for new files; the documented limitation is that the monitored path must not contain external tables or managed locations of catalogs and schemas."
+      },
+      {
+        "texto_opcion": "A table update trigger monitoring both tables with Trigger when set to All tables updated",
+        "es_correcta": true,
+        "explicacion": "Table update triggers monitor UC Delta tables (and MVs/STs) for commits and, when several tables are selected, can fire only when all of them are updated. They cost nothing beyond the cloud provider listing costs, so no compute runs while waiting."
+      },
+      {
+        "texto_opcion": "A continuous trigger whose first task checks the latest version of each table and exits early",
+        "es_correcta": false,
+        "explicacion": "A continuous job keeps starting runs back to back, which is the always-running pattern the team wants to avoid, and the check logic is exactly the polling the trigger feature replaces."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Lakeflow Jobs",
+      "Table update trigger"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/trigger-table-update",
+      "https://docs.databricks.com/aws/en/jobs/file-arrival-triggers"
+    ]
+  },
+  {
+    "pregunta": "An upstream system drops a batch of 30-80 CSV files into a Unity Catalog volume roughly every 10 minutes; all files of one batch land within about 40 seconds. A job with a file arrival trigger currently starts several runs per batch, and some runs process a half-delivered batch. The team wants exactly one run per batch after the whole batch has landed.\n\nWhich advanced setting should they configure on the trigger?",
+    "opciones": [
+      {
+        "texto_opcion": "Minimum time between triggers in seconds set to `600`, so the trigger waits ten minutes after each completed run",
+        "es_correcta": false,
+        "explicacion": "This is a cooldown that caps run frequency; the first file of a batch can still start a run before the rest of the batch has arrived."
+      },
+      {
+        "texto_opcion": "Minimum time between triggers in seconds set to `30`, so every file that arrives inside 30 seconds is coalesced",
+        "es_correcta": false,
+        "explicacion": "A cooldown applies after a run completes and does not wait for the batch to finish; a 30-second cooldown still starts runs mid-batch."
+      },
+      {
+        "texto_opcion": "Wait after last change in seconds set to `90`, so a run starts only after 90 seconds without new files",
+        "es_correcta": true,
+        "explicacion": "Wait after last change is a debounce: each arrival resets the timer, so a run starts only after the batch finishes landing. The value must exceed the gap between files in a batch and be shorter than the gap between batches."
+      },
+      {
+        "texto_opcion": "Maximum concurrent runs set to `1` with queueing enabled, so overlapping runs wait for the previous one to finish",
+        "es_correcta": false,
+        "explicacion": "Concurrency and queueing serialize runs but do not delay the start until the batch has completely arrived, so partial batches are still processed."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Lakeflow Jobs",
+      "File arrival trigger"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/file-arrival-triggers"
+    ]
+  },
+  {
+    "pregunta": "A platform engineer must change only the `max_concurrent_runs` setting of production job `8812` from a CI pipeline using the Databricks CLI. The job has 14 tasks, a schedule, notifications and permissions that other teams maintain, and the CI step should not need to know any of those settings.\n\n```bash\ndatabricks jobs ______ 8812 --json '{\"new_settings\": {\"max_concurrent_runs\": 3}}'\n```\n\nWhich command fills the blank correctly?",
+    "opciones": [
+      {
+        "texto_opcion": "`repair-run`, because it re-applies the current job settings to the latest run with the new value",
+        "es_correcta": false,
+        "explicacion": "`repair-run` re-runs tasks of an existing run; it does not change job settings."
+      },
+      {
+        "texto_opcion": "`update`, because it adds, changes or removes only the specific settings supplied in the request body",
+        "es_correcta": true,
+        "explicacion": "`databricks jobs update JOB_ID` updates job settings partially, so other tasks, schedules and notifications remain as they are."
+      },
+      {
+        "texto_opcion": "`create`, because supplying an existing job ID makes the command patch that job in place",
+        "es_correcta": false,
+        "explicacion": "`jobs create` creates a new job and does not take a JOB_ID argument to modify an existing one."
+      },
+      {
+        "texto_opcion": "`reset`, because it applies the supplied settings and keeps all settings that are omitted from the body",
+        "es_correcta": false,
+        "explicacion": "`databricks jobs reset` overwrites all settings for the job; omitting the tasks and schedule would remove them."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Databricks CLI",
+      "jobs update vs reset"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands"
+    ]
+  },
+  {
+    "pregunta": "A single-task job that loads a Silver table failed because a notebook path was wrong. The engineer fixes the path in the task configuration and wants the job to process the same input again with minimum effort. The job runs on serverless compute and has no other tasks.\n\nWhat should the engineer do?",
+    "opciones": [
+      {
+        "texto_opcion": "Trigger the job again with Run now, because repair runs are supported only for jobs that orchestrate two or more tasks",
+        "es_correcta": true,
+        "explicacion": "Databricks documents that repair is supported only with jobs that orchestrate two or more tasks; a failed single-task job is re-run with Run now."
+      },
+      {
+        "texto_opcion": "Submit the notebook with `databricks jobs submit`, because a failed job cannot be started again until its run is deleted",
+        "es_correcta": false,
+        "explicacion": "A failed job can simply be run again; `jobs submit` creates an unsaved one-time run that does not appear in the job's history."
+      },
+      {
+        "texto_opcion": "Call `databricks jobs repair-run` with `--rerun-all-failed-tasks` so the CLI bypasses the UI restriction for single-task jobs",
+        "es_correcta": false,
+        "explicacion": "The restriction is not a UI limitation; repair applies to multi-task jobs regardless of the interface used."
+      },
+      {
+        "texto_opcion": "Click Repair run on the failed run; the repair re-uses the notebook path that was configured when the run originally started",
+        "es_correcta": false,
+        "explicacion": "Repair is unavailable for single-task jobs, and when repair does apply it uses the current job and task settings, not the original ones."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Lakeflow Jobs",
+      "Repair run"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/repair-job-failures"
+    ]
+  },
+  {
+    "pregunta": "A job has the task chain `ingest -> clean -> enrich -> publish -> notify`. After a bug fix in `enrich`, an on-call engineer must start a run of the existing job from an automation script that executes `enrich` and everything downstream of it, but not `ingest` or `clean`.\n\nWhich request achieves this?",
+    "opciones": [
+      {
+        "texto_opcion": "`POST /api/2.2/jobs/runs/repair` with `{\"run_id\": 5521, \"rerun_tasks\": [\"enrich\"]}`",
+        "es_correcta": false,
+        "explicacion": "Repair re-runs tasks of an existing, finished run; it does not start a new run of the job, and here the ID passed is a job ID."
+      },
+      {
+        "texto_opcion": "`POST /api/2.2/jobs/run-now` with `{\"job_id\": 5521, \"only\": [\"enrich\"]}`",
+        "es_correcta": false,
+        "explicacion": "Without the `+` modifier only `enrich` runs; its downstream tasks `publish` and `notify` are not executed."
+      },
+      {
+        "texto_opcion": "`POST /api/2.2/jobs/run-now` with `{\"job_id\": 5521, \"only\": [\"enrich+\"]}`",
+        "es_correcta": true,
+        "explicacion": "The `only` field of `jobs/run-now` selects tasks by key, and the `+` suffix expands the selection to the task and all of its downstream tasks."
+      },
+      {
+        "texto_opcion": "`POST /api/2.2/jobs/run-now` with `{\"job_id\": 5521, \"only\": [\"+enrich\"]}`",
+        "es_correcta": false,
+        "explicacion": "A leading `+` adds the upstream tasks, so this would run `ingest`, `clean` and `enrich` but not `publish` and `notify`."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Jobs REST API",
+      "Partial run with only"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/run-now"
+    ]
+  },
+  {
+    "pregunta": "A team moves an always-on Auto Loader ingestion notebook to a job and selects the Continuous trigger. The notebook currently uses `.trigger(processingTime=\"30 seconds\")` and the team plans to run it on serverless compute for jobs. They also want an upstream validation task that must succeed before the ingestion task starts.\n\nWhat should the team do?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep the design and raise maximum concurrent runs to 2 so validation and ingestion can overlap",
+        "es_correcta": false,
+        "explicacion": "A continuous job can have only one running instance, and raising concurrency does not make processing-time triggers valid on serverless."
+      },
+      {
+        "texto_opcion": "Keep the design and add a task retry policy with unlimited retries so the stream stays alive",
+        "es_correcta": false,
+        "explicacion": "Continuous jobs do not support retry policies; they retry automatically using exponential backoff, and the trigger and dependency problems remain."
+      },
+      {
+        "texto_opcion": "Replace the trigger with `availableNow` and move validation into the notebook; continuous jobs can't have task dependencies",
+        "es_correcta": true,
+        "explicacion": "On serverless, continuous jobs work with bounded triggers such as `Trigger.AvailableNow` (the scheduler restarts the task and the checkpoint avoids reprocessing), time-based triggers are not supported, and task dependencies cannot be used with a continuous job."
+      },
+      {
+        "texto_opcion": "Change only the trigger and keep validation upstream, since continuous jobs restart only the failed task",
+        "es_correcta": false,
+        "explicacion": "Task dependencies cannot be used with a continuous job, so the upstream validation task is still invalid."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Lakeflow Jobs",
+      "Continuous jobs"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/continuous",
+      "https://docs.databricks.com/aws/en/compute/serverless/limitations"
+    ]
+  },
+  {
+    "pregunta": "User A created a production job that reads restricted HR tables. An operations group must be able to start and cancel runs of this job but must not edit its tasks. The job must keep working if user A leaves the company, and operators should not need any grants on the HR tables.\n\nWhich configuration BEST satisfies these requirements?",
+    "opciones": [
+      {
+        "texto_opcion": "Grant the operations group IS OWNER on the job so that runs they start use their own identity",
+        "es_correcta": false,
+        "explicacion": "A group cannot be assigned IS OWNER on a job (a job has exactly one owner, a user or service principal). Ownership also does not decide the run identity: runs use the Run as identity, and an owner can edit tasks, which the requirement forbids."
+      },
+      {
+        "texto_opcion": "Set Run as to a service principal with the HR table grants, and grant the operations group CAN MANAGE RUN on the job",
+        "es_correcta": true,
+        "explicacion": "Runs use the Run as identity's privileges regardless of who triggers them, CAN MANAGE RUN allows triggering and cancelling runs, and a service principal avoids breakage when the owner leaves."
+      },
+      {
+        "texto_opcion": "Keep user A as Run as, and grant the operations group CAN MANAGE so that they can restart and fix runs if user A leaves",
+        "es_correcta": false,
+        "explicacion": "The job would still break when user A leaves, and CAN MANAGE lets the group edit tasks, which effectively lets them run arbitrary code as the Run as identity."
+      },
+      {
+        "texto_opcion": "Set Run as to the operations group, and grant that group CAN VIEW on the job and SELECT on the HR tables",
+        "es_correcta": false,
+        "explicacion": "Operators would then need the HR grants themselves, and CAN VIEW does not allow triggering or cancelling runs."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Lakeflow Jobs",
+      "Run as",
+      "Permissions"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/privileges"
+    ]
+  },
+  {
+    "pregunta": "A job is triggered by an external scheduler through the API every 15 minutes. Occasionally a run takes 25 minutes, and the run history then shows the next run as Skipped. The job was created in 2023 through the API, keeps the default maximum concurrent runs of 1, and its runs must never overlap because they update the same table.\n\nWhat should the engineer change so that no trigger is lost?",
+    "opciones": [
+      {
+        "texto_opcion": "Set a Timeout of 15 minutes on the job so a slow run is cancelled before the next trigger arrives",
+        "es_correcta": false,
+        "explicacion": "Timing out the slow run marks it Timed Out and abandons its work; it does not preserve the run that was skipped."
+      },
+      {
+        "texto_opcion": "Switch the job to a Continuous trigger so that each run starts as soon as the previous one completes",
+        "es_correcta": false,
+        "explicacion": "Continuous runs restart back to back regardless of the external schedule; it changes the cadence rather than preserving the scheduler's triggers."
+      },
+      {
+        "texto_opcion": "Raise maximum concurrent runs to 2 so the overlapping trigger can start immediately alongside the active run",
+        "es_correcta": false,
+        "explicacion": "That allows overlapping runs on the same table, which the requirement forbids."
+      },
+      {
+        "texto_opcion": "Enable queueing for the job so that a run that hits the concurrency limit waits until the active run finishes",
+        "es_correcta": true,
+        "explicacion": "With queueing enabled, a run that cannot start because of the job's concurrency limit is queued (for up to 48 hours) instead of skipped; keeping max concurrent runs at 1 preserves non-overlap."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Lakeflow Jobs",
+      "Queueing",
+      "Concurrency"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/configure-job",
+      "https://docs.databricks.com/aws/en/jobs/triggers"
+    ]
+  },
+  {
+    "pregunta": "A job defines the job parameter `env` with value `prod`. It has a notebook task and a Python script task. The notebook reads `env` with `dbutils.widgets.get(\"env\")` and works. The Python script task is configured with these parameters and fails because `--env` is missing:\n\n```json\n[\"--input\", \"/Volumes/main/raw/landing\"]\n```\n\nHow should the engineer pass the job parameter to the script?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `\"--env\", \"{{job.parameters.env}}\"` to the script task's JSON array",
+        "es_correcta": true,
+        "explicacion": "Python script tasks take JSON-array parameters, and job parameters are not pushed down automatically to such tasks; they must be referenced explicitly with the dynamic value reference `{{job.parameters.<name>}}`."
+      },
+      {
+        "texto_opcion": "Reference it in the array as `\"{{tasks.env.values.env}}\"`, which resolves job-level values for any task type",
+        "es_correcta": false,
+        "explicacion": "`{{tasks.<task_name>.values.<key>}}` references task values set by an upstream task with `dbutils.jobs.taskValues.set()`, not job parameters."
+      },
+      {
+        "texto_opcion": "Read it in the script with `dbutils.widgets.get(\"env\")`, as job parameters are pushed down to every task type",
+        "es_correcta": false,
+        "explicacion": "Automatic pushdown applies only to tasks that take key-value parameters, such as notebooks; JSON-array tasks receive command-line arguments."
+      },
+      {
+        "texto_opcion": "Add a task parameter `env` with value `prod` to the script task, since task values override job parameters",
+        "es_correcta": false,
+        "explicacion": "Python script tasks do not take key-value parameters, and for key-value tasks a job parameter actually takes precedence over a task parameter with the same key."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Lakeflow Jobs",
+      "Job parameters",
+      "JSON array parameters"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/task-parameters",
+      "https://docs.databricks.com/aws/en/jobs/job-parameters"
+    ]
+  },
+  {
+    "pregunta": "An hourly job takes the parameter `process_hour = {{job.trigger.time.iso_datetime}}`. A bug caused wrong output for 9 and 10 August. The data engineer wants to reprocess those 48 hours using the same job, as quickly as possible. The job contains only notebook tasks.\n\nWhich approach is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "Run backfill over the two days at a 1-hour interval, override `process_hour` with `{{backfill.iso_datetime}}`, raise max concurrency",
+        "es_correcta": true,
+        "explicacion": "A backfill splits the range into runs by interval (up to 48 here), passes each its own time via backfill value references, and runs in parallel when the job's maximum concurrent runs is greater than one."
+      },
+      {
+        "texto_opcion": "Use Run backfill and select only the failed notebook tasks, so that the healthy tasks are not re-executed for each hour",
+        "es_correcta": false,
+        "explicacion": "Backfills always run completely; you can't run a subset of tasks or tables in a backfill."
+      },
+      {
+        "texto_opcion": "Use Run backfill over the two days with a 1-hour interval and keep `process_hour` unchanged, because backfill runs automatically rewrite the trigger time",
+        "es_correcta": false,
+        "explicacion": "The job must handle the backfill parameters; the documented approach is to override the time parameter with a backfill reference such as `{{backfill.iso_datetime}}`."
+      },
+      {
+        "texto_opcion": "Use Run backfill with a 1-minute interval so that the range produces more, smaller runs that finish faster in parallel",
+        "es_correcta": false,
+        "explicacion": "The interval should match the job's regular interval, and a backfill can't start if its date range produces more than 100 runs."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Lakeflow Jobs",
+      "Backfill"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/backfill-jobs"
+    ]
+  },
+  {
+    "pregunta": "A job has a retry policy of 3 retries on its `load_bronze` task. On-call engineers complain that they are paged only after all retries fail, but they want an alert every time `load_bronze` fails, even if a later retry succeeds. Job-level Failure notifications are currently configured to PagerDuty.\n\nWhat should the data engineer configure?",
+    "opciones": [
+      {
+        "texto_opcion": "A job-level Duration Warning threshold equal to the normal task runtime, which fires whenever a retry extends the run",
+        "es_correcta": false,
+        "explicacion": "A duration warning fires when the run exceeds a configured threshold; it is not an alert for each failed attempt and could fire for slow successful runs."
+      },
+      {
+        "texto_opcion": "A job-level Success notification, since runs that eventually succeed after retries end as Succeeded with failures",
+        "es_correcta": false,
+        "explicacion": "A Success notification would alert on every successful run, and a run where a retry later succeeds is not necessarily in the Succeeded with failures state."
+      },
+      {
+        "texto_opcion": "A job-level Start notification, which fires each time a failed task is retried within the same run",
+        "es_correcta": false,
+        "explicacion": "Start notifications are sent when a run starts, not when a task inside the run is retried."
+      },
+      {
+        "texto_opcion": "A task-level notification on `load_bronze` for Failure, without selecting Mute notifications until the last retry",
+        "es_correcta": true,
+        "explicacion": "Job-level notifications aren't sent when failed tasks are retried; to be notified after every failed task attempt, configure task notifications."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Lakeflow Jobs",
+      "Notifications"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/notifications",
+      "https://docs.databricks.com/aws/en/jobs/configure-task"
+    ]
+  },
+  {
+    "pregunta": "An hourly job is configured with an Advanced schedule in the `America/New_York` time zone. Twice a year the operations team sees one run missing or apparently delayed by an hour, which breaks a downstream SLA that requires a run at every absolute hour.\n\nWhat is the cause and fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Daylight saving time transitions skip or shift hourly runs in that time zone; schedule the job in UTC",
+        "es_correcta": true,
+        "explicacion": "The docs state that with a time zone observing daylight saving, an hourly job is skipped or might appear delayed when DST begins or ends; to run at every absolute hour, choose UTC."
+      },
+      {
+        "texto_opcion": "The scheduler enforces a minimum of 10 seconds between runs and drops runs that collide; add a second schedule",
+        "es_correcta": false,
+        "explicacion": "The 10-second minimum interval is unrelated to DST, and adding a schedule does not address the time-zone behavior."
+      },
+      {
+        "texto_opcion": "The job's maximum concurrent runs of 1 causes the DST hour to overlap and be skipped; enable queueing",
+        "es_correcta": false,
+        "explicacion": "The missing run is caused by the clock change in the chosen time zone, not by overlapping runs."
+      },
+      {
+        "texto_opcion": "Simple schedules ignore the time zone during DST; switch from the Advanced schedule to a Simple schedule",
+        "es_correcta": false,
+        "explicacion": "Simple schedules cannot even set the first run time; the fix documented for absolute hourly runs is choosing UTC."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Lakeflow Jobs",
+      "Scheduled trigger",
+      "Time zone"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/scheduled"
+    ]
+  },
+  {
+    "pregunta": "A serverless job task calls an external payment API that is not idempotent: a duplicate call charges a customer twice. The task has no retry policy configured, yet an incident review shows the task ran twice after a transient failure.\n\nWhat should the engineer change?",
+    "opciones": [
+      {
+        "texto_opcion": "In the task's Retry Policy dialog, uncheck Enable serverless auto-optimization (may include additional retries)",
+        "es_correcta": true,
+        "explicacion": "Serverless auto-optimization is enabled by default and may retry failed tasks; for workloads that must execute at most once, Databricks documents turning it off in the retry policy."
+      },
+      {
+        "texto_opcion": "Enable queueing with maximum concurrent runs of 1, so a retried attempt waits instead of running again",
+        "es_correcta": false,
+        "explicacion": "Queueing applies to whole runs that exceed concurrency limits; auto-optimization retries are attempts inside the same run, so they still execute."
+      },
+      {
+        "texto_opcion": "Set the task retry policy to 0 retries; once an explicit value is configured, serverless auto-optimization no longer applies",
+        "es_correcta": false,
+        "explicacion": "Auto-optimization retries are controlled by the separate auto-optimization checkbox, so an explicit retry count does not disable them."
+      },
+      {
+        "texto_opcion": "Switch the job to standard performance mode, which runs serverless tasks without retries",
+        "es_correcta": false,
+        "explicacion": "Performance mode trades startup latency for DBU cost; it does not control auto-optimization retries."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Serverless jobs",
+      "Auto-optimization",
+      "Retries"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/run-serverless-jobs",
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands"
+    ]
+  },
+  {
+    "pregunta": "A nightly job normally takes 40 minutes. The team wants a Slack alert when a run passes 60 minutes, and the run must be stopped and reported as failed by the scheduler if it reaches 2 hours. A Slack system destination already exists.\n\nWhich configuration meets both requirements?",
+    "opciones": [
+      {
+        "texto_opcion": "Set the Timeout to 60 minutes and add a Failure notification to Slack, then rely on a retry to reach 2 hours",
+        "es_correcta": false,
+        "explicacion": "A 60-minute timeout would stop healthy-but-slow runs at 60 minutes instead of just alerting, and the timeout applies to each retry."
+      },
+      {
+        "texto_opcion": "Set a 60-minute Warning and add a Duration Warning notification; the scheduler cancels the run automatically at twice the warning value",
+        "es_correcta": false,
+        "explicacion": "There is no automatic cancellation at a multiple of the warning; a maximum duration requires the Timeout field."
+      },
+      {
+        "texto_opcion": "Set the run duration Warning to 120 minutes and add a Streaming backlog notification for the 60-minute alert",
+        "es_correcta": false,
+        "explicacion": "Streaming backlog notifications relate to streaming source backlog metrics, not elapsed run time, and a warning does not stop the run."
+      },
+      {
+        "texto_opcion": "Set the run duration Warning to 60 minutes and Timeout to 120 minutes, plus a Duration Warning notification to Slack",
+        "es_correcta": true,
+        "explicacion": "The Warning threshold defines the expected completion time and raises a duration event that Duration Warning notifications send; the Timeout field sets the maximum, after which the run is marked Timed Out."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Lakeflow Jobs",
+      "Duration thresholds",
+      "Timeout"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/configure-job",
+      "https://docs.databricks.com/aws/en/jobs/notifications"
+    ]
+  },
+  {
+    "pregunta": "A CI pipeline currently uses `databricks jobs submit` to run an integration-test notebook on serverless compute. The QA lead now wants these runs to appear in the job's run history in the UI, benefit from serverless auto-optimization on failure, and let CI read the value the notebook returns with `dbutils.notebook.exit()`.\n\nWhich approach meets all three needs?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep `jobs submit`, then call `databricks jobs export-run --views-to-export CODE` to retrieve the exit value",
+        "es_correcta": false,
+        "explicacion": "`export-run` exports views of the run (code or dashboards); the notebook exit value is retrieved with `get-run-output`, and the first two needs remain unmet."
+      },
+      {
+        "texto_opcion": "Define a saved job and start it with `databricks jobs repair-run` so the CLI waits and prints the exit value",
+        "es_correcta": false,
+        "explicacion": "`repair-run` re-runs tasks of an existing finished run; it does not start new runs or print notebook exit values."
+      },
+      {
+        "texto_opcion": "Define a saved job, start it with `databricks jobs run-now`, and read the value with `jobs get-run-output`",
+        "es_correcta": true,
+        "explicacion": "Submitted runs are not saved, do not show in the UI and are not auto-optimized; `get-run-output` returns the value a notebook task passes to `dbutils.notebook.exit()`."
+      },
+      {
+        "texto_opcion": "Keep `jobs submit` and add `--run-name`, which registers the one-time run in the job list and enables retries",
+        "es_correcta": false,
+        "explicacion": "`--run-name` only names the one-time run; submitted runs are still not saved as a job and do not retry."
+      }
+    ],
+    "tags": [
+      "1.5",
+      "Databricks CLI",
+      "jobs submit vs run-now",
+      "get-run-output"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands"
     ]
   }
 ]

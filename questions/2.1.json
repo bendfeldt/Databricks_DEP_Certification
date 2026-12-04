@@ -27,6 +27,9 @@
       "2.1",
       "Kafka",
       "Structured Streaming"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/connect/streaming/kafka"
     ]
   },
   {
@@ -57,6 +60,10 @@
       "2.1",
       "Kafka",
       "Offsets"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/read_kafka",
+      "https://docs.databricks.com/aws/en/connect/streaming/kafka"
     ]
   },
   {
@@ -87,6 +94,9 @@
       "2.1",
       "Auto Loader",
       "Binary files"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/options"
     ]
   },
   {
@@ -117,6 +127,9 @@
       "2.1",
       "Iceberg",
       "Unity Catalog"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/iceberg/"
     ]
   },
   {
@@ -147,6 +160,9 @@
       "2.1",
       "Auto Loader",
       "File notification"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/file-notification-mode"
     ]
   },
   {
@@ -177,6 +193,9 @@
       "2.1",
       "Kinesis",
       "Enhanced fan-out"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/connect/streaming/kinesis"
     ]
   },
   {
@@ -207,6 +226,9 @@
       "2.1",
       "Pub/Sub",
       "Duplicates"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/connect/streaming/pub-sub"
     ]
   },
   {
@@ -238,6 +260,485 @@
       "Auto Loader",
       "CSV",
       "Schema hints"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema"
+    ]
+  },
+  {
+    "pregunta": "A data engineer builds a Bronze ingestion stream from a Kafka topic whose messages are UTF-8 JSON documents:\n\n```python\nraw = (spark.readStream.format(\"kafka\")\n       .option(\"kafka.bootstrap.servers\", brokers)\n       .option(\"subscribe\", \"orders\")\n       .load())\nraw.select(\"key\", \"value\").writeStream.toTable(\"bronze.orders\")\n```\n\nAnalysts report that `value` in `bronze.orders` is unreadable bytes. The schema of the payload is known and stable. Which change produces typed columns in Bronze?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `.option(\"includeHeaders\", \"true\")` so the reader decodes the payload with its headers",
+        "es_correcta": false,
+        "explicacion": "`includeHeaders` only adds the Kafka record headers as an extra column; it does not change how `value` is decoded, which stays binary."
+      },
+      {
+        "texto_opcion": "Select `from_json(col(\"value\").cast(\"string\"), schema)` and expand the struct",
+        "es_correcta": true,
+        "explicacion": "The Kafka source always deserializes key and value as byte arrays with the ByteArrayDeserializer; Databricks documents using DataFrame operations such as `cast(\"string\")` followed by `from_json` (or `from_avro`) to deserialize them explicitly."
+      },
+      {
+        "texto_opcion": "Add `.option(\"cloudFiles.inferColumnTypes\", \"true\")` so the JSON payload is typed",
+        "es_correcta": false,
+        "explicacion": "`cloudFiles.*` options belong to the Auto Loader (`cloudFiles`) source for files in cloud storage, not to the Kafka source, so they have no effect on the binary `value` column."
+      },
+      {
+        "texto_opcion": "Add `.option(\"kafka.value.deserializer\", \"StringDeserializer\")` so the source returns strings",
+        "es_correcta": false,
+        "explicacion": "The key and value are always deserialized as byte arrays; the read_kafka reference explicitly says not to set `key.deserializer` or `value.deserializer`. Deserialization is done with DataFrame operations after the read."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Kafka",
+      "deserialization"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/connect/streaming/kafka",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/read_kafka"
+    ]
+  },
+  {
+    "pregunta": "A Structured Streaming job reads a 48-partition Kafka topic. Producers are skewed: occasionally one partition receives a burst while the others stay idle. The on-call team wants an alert that fires when ANY single partition falls far behind the latest offset, using only the metrics that the Kafka source reports in the streaming query progress. Which metric should the alert evaluate?",
+    "opciones": [
+      {
+        "texto_opcion": "`maxMsBehindLatest`, which reports the largest consumer delay in milliseconds for the source",
+        "es_correcta": false,
+        "explicacion": "`maxMsBehindLatest` is reported by the Amazon Kinesis source; the Kafka source reports lag in offsets (and an estimated byte backlog), not milliseconds."
+      },
+      {
+        "texto_opcion": "`numFilesOutstanding`, which reports how many input units are still waiting in the backlog",
+        "es_correcta": false,
+        "explicacion": "`numFilesOutstanding` is a backlog metric of the Delta Lake streaming source, not of the Kafka source."
+      },
+      {
+        "texto_opcion": "`maxOffsetsBehindLatest`, which reports the largest offset lag across the subscribed partitions",
+        "es_correcta": true,
+        "explicacion": "The Kafka source reports `avgOffsetsBehindLatest`, `maxOffsetsBehindLatest` and `minOffsetsBehindLatest` across all subscribed topic partitions; the maximum is the one that exposes a single lagging partition."
+      },
+      {
+        "texto_opcion": "`avgOffsetsBehindLatest`, which reports the mean offset lag across the subscribed partitions",
+        "es_correcta": false,
+        "explicacion": "An average over 48 partitions dilutes a burst on one partition, so a single badly lagging partition can stay below the threshold. The requirement is about the worst partition."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Kafka",
+      "monitoring",
+      "lag"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/connect/streaming/kafka"
+    ]
+  },
+  {
+    "pregunta": "After a Kafka ingestion job was moved from Databricks Runtime 16.4 LTS to Databricks Runtime 17.3 LTS, its dashboards show `avgOffsetsBehindLatest` hovering at small non-zero values on a topic that receives data continuously. Before the upgrade the same metric was usually 0. Throughput and end-to-end freshness of the Bronze table are unchanged. What is the most accurate interpretation?",
+    "opciones": [
+      {
+        "texto_opcion": "It is expected: newer runtimes fetch latest offsets after each micro-batch, so small lag persists",
+        "es_correcta": true,
+        "explicacion": "Databricks documents that in Runtime 17.1 and above the latest offsets are fetched after each micro-batch completes, so on continuously written topics backlog metrics may show small, persistent non-zero values that do not mean the stream is falling behind."
+      },
+      {
+        "texto_opcion": "The metric is wrong because `bytesEstimateWindowLength` defaults to zero after the upgrade and must be set",
+        "es_correcta": false,
+        "explicacion": "`bytesEstimateWindowLength` only controls the window (default 300 seconds) used by `estimatedTotalBytesBehindLatest`; it does not affect the offsets-behind metrics."
+      },
+      {
+        "texto_opcion": "The job is under-provisioned after the upgrade and needs more executors",
+        "es_correcta": false,
+        "explicacion": "Throughput and freshness are unchanged; the docs explain the non-zero values as a change in when latest offsets are fetched, not a capacity problem."
+      },
+      {
+        "texto_opcion": "The checkpoint was reset by the upgrade, so the query restarted from `startingOffsets` and is replaying data",
+        "es_correcta": false,
+        "explicacion": "A runtime upgrade does not reset the checkpoint, and restarted queries continue from the offsets stored in the checkpoint; `startingOffsets` applies only to new queries."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Kafka",
+      "monitoring",
+      "Databricks Runtime"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/connect/streaming/kafka"
+    ]
+  },
+  {
+    "pregunta": "A streaming query in enhanced fan-out (EFO) mode reads two Kinesis streams:\n```python\n(spark.readStream.format(\"kinesis\")\n   .option(\"streamName\", \"clicks,impressions\")\n   .option(\"consumerMode\", \"efo\")\n   .load())\n```\nThe `impressions` feed is being retired, so an engineer changes the option to `\"clicks\"` and restarts the query with the same checkpoint. The restart fails with `KINESIS_EFO_STREAMS_REMOVED_ON_RESTART`. The team wants to stop reading `impressions` and keep ingesting `clicks`. What should they do?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep the checkpoint and set `requireConsumerDeregistration` to `true`",
+        "es_correcta": false,
+        "explicacion": "`requireConsumerDeregistration` only deregisters the EFO consumer when the query stops, to avoid extra cloud costs; it does not remove the stream's offsets from the checkpoint."
+      },
+      {
+        "texto_opcion": "Restart the query with a new checkpoint location and `streamName` set to `clicks` only",
+        "es_correcta": true,
+        "explicacion": "Removing a stream does not remove its offsets from an existing checkpoint; in EFO mode the restart fails with this error, and the documented fix to stop reading the stream is to restart with a new checkpoint location that excludes it."
+      },
+      {
+        "texto_opcion": "Keep the existing checkpoint and switch from `streamName` to `streamARN` for the `clicks` stream",
+        "es_correcta": false,
+        "explicacion": "Databricks warns not to switch between `streamName` and `streamARN` for an active query; doing so can cause duplicates or data loss and requires a fresh checkpoint anyway."
+      },
+      {
+        "texto_opcion": "Keep the existing checkpoint and switch the query to polling mode, which accepts removed streams",
+        "es_correcta": false,
+        "explicacion": "In polling mode the restart succeeds but the query continues reading the removed stream, because its offsets are still in the checkpoint, so `impressions` would keep being ingested."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Kinesis",
+      "checkpoint",
+      "enhanced fan-out"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/connect/streaming/kinesis"
+    ]
+  },
+  {
+    "pregunta": "A Kinesis ingestion job was paused for a migration longer than the stream's retention period. On restart it fails with `KINESIS_COULD_NOT_READ_SHARD_UNTIL_END_OFFSET`. Finance data flows through this stream, so the team cannot accept silently skipping records, and they want the most complete Bronze table possible from what Kinesis still holds. Which action follows Databricks guidance?",
+    "opciones": [
+      {
+        "texto_opcion": "Lower `maxFetchDuration` to 200ms so expired records are fetched faster",
+        "es_correcta": false,
+        "explicacion": "Records whose retention expired are gone from Kinesis; `maxFetchDuration` only trades per-batch speed for freshness and cannot recover expired data."
+      },
+      {
+        "texto_opcion": "Set the `failOnDataLoss` option to `false` on the Kinesis read and restart from the existing checkpoint",
+        "es_correcta": false,
+        "explicacion": "`failOnDataLoss=false` makes the query skip unreadable records; Databricks recommends it only when the workload tolerates missing records and as a temporary mitigation."
+      },
+      {
+        "texto_opcion": "Set `spark.databricks.kinesis.failOnDataLoss` to `false` in the cluster Spark config and restart the cluster",
+        "es_correcta": false,
+        "explicacion": "This is the cluster-level form of the same skip behavior, so expired records are silently skipped, which the team cannot accept."
+      },
+      {
+        "texto_opcion": "Restart with a new checkpoint to reprocess retained records, and fix the short retention period",
+        "es_correcta": true,
+        "explicacion": "The docs say that if you cannot tolerate missing records you should restart the stream with a new checkpoint to reprocess all records, and investigate the cause such as a Kinesis retention period that is too short."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Kinesis",
+      "data loss",
+      "retention"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/connect/streaming/kinesis"
+    ]
+  },
+  {
+    "pregunta": "A low-priority job streams from the Delta table `bronze.audit_events` with `Trigger.AvailableNow` and was scheduled monthly to save cost. The source table uses default retention settings and runs `VACUUM` daily. The latest run fails with `DELTA_FILE_NOT_FOUND_DETAILED`. The team must keep a monthly schedule and cannot accept incorrect results. What should they do?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `spark.sql.files.ignoreMissingFiles` to `true` so the stream skips the vacuumed files and continues",
+        "es_correcta": false,
+        "explicacion": "Databricks explicitly warns not to use this as a workaround because it silently produces incorrect results."
+      },
+      {
+        "texto_opcion": "Reset the stream with a full refresh, then raise the source table's retention so it covers the monthly gap",
+        "es_correcta": true,
+        "explicacion": "A Delta streaming source must run within the retention window (7 days for VACUUM-removed files, 30 days for the log by default); a query that falls behind fails with this error and must be reset with a full refresh. If the schedule cannot keep up, Databricks says to increase the source table's retention."
+      },
+      {
+        "texto_opcion": "Add `.option(\"maxFilesPerTrigger\", \"100\")` so the monthly run reads the backlog in smaller micro-batches",
+        "es_correcta": false,
+        "explicacion": "Rate limiting changes batch size, not retention; the files the query needs were already deleted, so smaller batches still fail."
+      },
+      {
+        "texto_opcion": "Add `.option(\"skipChangeCommits\", \"true\")` so that the files removed by `VACUUM` are ignored by the stream",
+        "es_correcta": false,
+        "explicacion": "`skipChangeCommits` ignores commits that update or delete existing records; it does not bring back data files that `VACUUM` already removed."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Delta Lake source",
+      "retention",
+      "troubleshooting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/delta-lake"
+    ]
+  },
+  {
+    "pregunta": "A new stateful stream computes 10-minute event-time windows with a watermark over an existing 3-year Delta table:\n\n```python\n(spark.readStream.table(\"bronze.sensor_readings\")\n   .withWatermark(\"event_time\", \"10 minutes\")\n   .groupBy(window(\"event_time\", \"10 minutes\"), \"device_id\").count())\n```\n\nBackfilled historical files were rewritten recently, so file modification times do not follow event time. In a test, many historical records were dropped as late during the first run. Which option prevents this?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `.option(\"maxFilesPerTrigger\", \"10\")` so that each micro-batch processes fewer files at a time",
+        "es_correcta": false,
+        "explicacion": "Smaller batches are still taken in modification-time order, so records with old event times can still arrive after the watermark has advanced."
+      },
+      {
+        "texto_opcion": "Set `.option(\"skipChangeCommits\", \"true\")` so the rewritten backfill commits are ignored by the stream",
+        "es_correcta": false,
+        "explicacion": "The initial snapshot reads the current files regardless; skipping change commits only affects later update/delete commits and does not fix the processing order."
+      },
+      {
+        "texto_opcion": "Set `.option(\"startingVersion\", \"latest\")` so that only new commits are read by the stream",
+        "es_correcta": false,
+        "explicacion": "`latest` skips the initial snapshot entirely, so the 3 years of historical data would never be aggregated, which is data loss rather than a fix."
+      },
+      {
+        "texto_opcion": "Set `.option(\"withEventTimeOrder\", \"true\")` on the Delta source before starting the new query",
+        "es_correcta": true,
+        "explicacion": "By default the initial snapshot is processed in file modification-time order, which can make the watermark drop records as late. `withEventTimeOrder` splits the initial snapshot into event-time buckets processed in order; it must be set before the snapshot starts processing."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Delta Lake source",
+      "watermark",
+      "initial snapshot"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/delta-lake"
+    ]
+  },
+  {
+    "pregunta": "A stream reading `silver.payments` has been running for months. To reprocess a known-good range, an engineer stops it, adds `.option(\"startingVersion\", \"1450\")`, and restarts it with the same `checkpointLocation`. The stream resumes exactly where it stopped, and nothing from version 1450 onward is re-read. Why?",
+    "opciones": [
+      {
+        "texto_opcion": "`startingVersion` must be combined with `startingTimestamp` so the source can resolve the exact commit",
+        "es_correcta": false,
+        "explicacion": "You cannot set both `startingVersion` and `startingTimestamp` at the same time; the docs say to set either one."
+      },
+      {
+        "texto_opcion": "Version 1450 is older than the retention window, so the source silently fell back to the latest version",
+        "es_correcta": false,
+        "explicacion": "If a specified version is not available, the documented behavior is that the stream fails to start, not that it silently falls back."
+      },
+      {
+        "texto_opcion": "`startingVersion` is only read when `withEventTimeOrder` is enabled on the same Delta source",
+        "es_correcta": false,
+        "explicacion": "`withEventTimeOrder` controls initial-snapshot ordering for watermarked queries; it is unrelated to whether `startingVersion` is honored."
+      },
+      {
+        "texto_opcion": "`startingVersion` applies only to new queries; it is ignored once the checkpoint has progress",
+        "es_correcta": true,
+        "explicacion": "Databricks documents that these settings apply to new streaming queries only; if progress has been recorded in the checkpoint, they are ignored. A new checkpoint (and target handling) is needed to start from version 1450."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Delta Lake source",
+      "startingVersion",
+      "checkpoint"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/delta-lake"
+    ]
+  },
+  {
+    "pregunta": "A company keeps Apache Iceberg tables in AWS Glue, written by an EMR Spark job. The Databricks team federates the Glue catalog into Unity Catalog and wants to (1) read these tables in Databricks without copying data and (2) run a nightly `MERGE` from Databricks that corrects late records directly in one of them. Which statement describes what they can do?",
+    "opciones": [
+      {
+        "texto_opcion": "They must first run `DEEP CLONE` into a managed Iceberg table, because Databricks cannot read foreign Iceberg data in place",
+        "es_correcta": false,
+        "explicacion": "Foreign Iceberg tables can be read in place through Lakehouse Federation; cloning would create a second copy, which the team wants to avoid for reads."
+      },
+      {
+        "texto_opcion": "They can run the `MERGE` from Databricks only if the foreign table uses Iceberg v2 position deletes",
+        "es_correcta": false,
+        "explicacion": "Databricks does not support Iceberg v2 position or equality deletes (it uses v3 deletion vectors), and foreign Iceberg tables are read-only regardless."
+      },
+      {
+        "texto_opcion": "They can read the tables as foreign Iceberg tables, but the `MERGE` must run in the engine that owns the Glue catalog",
+        "es_correcta": true,
+        "explicacion": "Foreign Iceberg tables are managed by a catalog outside Unity Catalog; Databricks uses Lakehouse Federation to read metadata and data from object storage, and these tables are read-only in Databricks."
+      },
+      {
+        "texto_opcion": "They can read the tables and run the `MERGE` from Databricks, because Unity Catalog becomes the table's catalog",
+        "es_correcta": false,
+        "explicacion": "Federation does not move catalog ownership; the external catalog keeps storing the current metadata and the tables stay read-only in Databricks."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Iceberg",
+      "foreign Iceberg",
+      "Lakehouse Federation"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/iceberg/"
+    ]
+  },
+  {
+    "pregunta": "A team creates a Unity Catalog managed Iceberg table as the target of a Kafka ingestion stream so that external Iceberg engines can read it through the Iceberg REST Catalog. Their DDL mirrors their old Hive-style layout, and table creation fails:\n```sql\nCREATE TABLE main.bronze.clicks (event_ts TIMESTAMP, customer_id BIGINT, url STRING)\nUSING ICEBERG\nPARTITIONED BY (days(event_ts));\n```\n\nQueries usually filter on `event_ts` and `customer_id`. What should they do?",
+    "opciones": [
+      {
+        "texto_opcion": "Create the table as a foreign Iceberg table in AWS Glue and partition it with `bucket(customer_id)` there",
+        "es_correcta": false,
+        "explicacion": "A foreign table is read-only in Databricks, so the Kafka stream could not write to it, and the docs warn that bucket transforms can degrade query performance on foreign tables."
+      },
+      {
+        "texto_opcion": "Set `write.data.path` to a date-based folder layout so the files are organized by day",
+        "es_correcta": false,
+        "explicacion": "`write.data.path` is one of the table properties managed by Unity Catalog that cannot be set manually on managed Iceberg tables."
+      },
+      {
+        "texto_opcion": "Drop the expression-based partition and use liquid clustering on `event_ts` and `customer_id`",
+        "es_correcta": true,
+        "explicacion": "Managed Iceberg tables do not support partitioning by expressions such as `years()`, `months()`, `days()`, `hours()` or `bucket()`. Liquid clustering is supported on managed Iceberg tables and improves query performance."
+      },
+      {
+        "texto_opcion": "Keep `days(event_ts)` but create the table with Iceberg v2 instead of v3 so transforms are allowed",
+        "es_correcta": false,
+        "explicacion": "The limitation on expression-based partition transforms applies to managed Iceberg tables in general, not to a particular format version."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Iceberg",
+      "managed Iceberg",
+      "partitioning"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/iceberg/"
+    ]
+  },
+  {
+    "pregunta": "An Auto Loader stream ingests JSON files with an explicit schema to control column types:\n```python\n(spark.readStream.format(\"cloudFiles\")\n   .option(\"cloudFiles.format\", \"json\")\n   .schema(order_schema)\n   .load(\"/Volumes/raw/shop/orders/\"))\n```\n\nProducers recently added `coupon_code`, and the team noticed the new field never appears in Bronze and the stream did not fail. They want new fields to be added to the table automatically while keeping their chosen types for known columns. What should they change?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep `.schema()` and set `mergeSchema` to `true` on the Delta writer of the stream",
+        "es_correcta": false,
+        "explicacion": "The reader's provided schema with mode `none` drops `coupon_code` before the writer sees it, so enabling schema merging on the sink adds nothing."
+      },
+      {
+        "texto_opcion": "Keep `.schema()` and set `cloudFiles.schemaEvolutionMode` to `addNewColumns` on the same reader",
+        "es_correcta": false,
+        "explicacion": "The docs state `addNewColumns` is not allowed when the schema of the stream is provided; it only works when the schema is given as schema hints."
+      },
+      {
+        "texto_opcion": "Keep `.schema()` and set `cloudFiles.schemaEvolutionMode` to `rescue` so new fields are added",
+        "es_correcta": false,
+        "explicacion": "In `rescue` mode Auto Loader never evolves the schema; new columns are written into the rescued data column instead of becoming table columns."
+      },
+      {
+        "texto_opcion": "Replace `.schema()` with `cloudFiles.schemaHints` for the known columns and set `cloudFiles.schemaLocation`",
+        "es_correcta": true,
+        "explicacion": "When a schema is provided, the default evolution mode is `none`, which ignores new columns. `addNewColumns` is not allowed with a provided schema, but works when the schema is passed as schema hints with a schema location."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Auto Loader",
+      "schema evolution",
+      "schema hints"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema"
+    ]
+  },
+  {
+    "pregunta": "An Auto Loader stream reads CSV with an inferred schema (so `_rescued_data` is present), `.option(\"cloudFiles.schemaHints\", \"quantity INT\")` and `.option(\"badRecordsPath\", \"/Volumes/ops/bad/csv\")`. A vendor file arrives where `quantity` contains values like `\"ten\"` instead of integers, plus a few lines with unterminated quotes. The team expected all of these rows in `badRecordsPath`, but only the unterminated lines are there. What explains this?",
+    "opciones": [
+      {
+        "texto_opcion": "`badRecordsPath` takes precedence over `_rescued_data`, so the mismatched rows were dropped silently",
+        "es_correcta": false,
+        "explicacion": "The documented precedence is between `badRecordsPath` and `_corrupt_record`; with the rescued data column, mismatched values are captured in `_rescued_data`, not dropped."
+      },
+      {
+        "texto_opcion": "CSV columns are inferred as strings, so `\"ten\"` is valid and not rescued",
+        "es_correcta": false,
+        "explicacion": "The schema hint enforces `quantity INT` on the inferred schema, so `\"ten\"` is a type mismatch; with the rescued data column it is captured in `_rescued_data` rather than accepted as a string."
+      },
+      {
+        "texto_opcion": "`badRecordsPath` only applies in `FAILFAST` mode, so type mismatches were converted to nulls by `PERMISSIVE`",
+        "es_correcta": false,
+        "explicacion": "`badRecordsPath` is used for capturing bad rows in PERMISSIVE mode; the reason the type-mismatched rows are not there is the rescued data column, which keeps their values."
+      },
+      {
+        "texto_opcion": "Type mismatches go to `_rescued_data`; only malformed records are written to `badRecordsPath`",
+        "es_correcta": true,
+        "explicacion": "Auto Loader does not treat data-type mismatches as bad records when `rescuedDataColumn` is used; it stores only incomplete and malformed JSON or CSV records in `badRecordsPath`."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Auto Loader",
+      "CSV",
+      "badRecordsPath",
+      "rescued data"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/schema",
+      "https://docs.databricks.com/aws/en/query/formats/csv"
+    ]
+  },
+  {
+    "pregunta": "Field technicians upload photos to `/Volumes/ops/raw/inspections/`. Files sit in nested folders such as `site_42/2026/11/` (not `key=value` names) next to thumbnails in `.png` and logs in `.txt`. A one-off backfill must load only the `.jpg` files from all subfolders, with path and raw bytes, into a Delta table. Which read is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "`spark.read.format(\"binaryFile\").option(\"mimeType\", \"image/*\").option(\"recursiveFileLookup\", \"true\")`",
+        "es_correcta": false,
+        "explicacion": "`mimeType` only annotates the binary column to force image previews in `display`; it does not filter out the `.png` and `.txt` files."
+      },
+      {
+        "texto_opcion": "`spark.read.format(\"image\").option(\"pathGlobFilter\", \"*.jpg\").option(\"cloudFiles.partitionColumns\", \"site\")`",
+        "es_correcta": false,
+        "explicacion": "The image source returns decoded fields (height, width, channels) instead of raw bytes, and `cloudFiles.partitionColumns` is an Auto Loader option for `key=value` directories."
+      },
+      {
+        "texto_opcion": "`spark.read.format(\"binaryFile\").option(\"pathGlobFilter\", \"*.jpg\")` with the default partition discovery",
+        "es_correcta": false,
+        "explicacion": "`pathGlobFilter` alone keeps partition discovery behavior; the docs use `recursiveFileLookup` to search nested directories whose names do not follow a `key=value` partition scheme."
+      },
+      {
+        "texto_opcion": "`spark.read.format(\"binaryFile\").option(\"pathGlobFilter\", \"*.jpg\").option(\"recursiveFileLookup\", \"true\")`",
+        "es_correcta": true,
+        "explicacion": "The binary file source returns path, modificationTime, length and content; `pathGlobFilter` limits files to the glob, and `recursiveFileLookup` searches nested directories even when their names do not follow a partition scheme."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "binary files",
+      "unstructured data"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/query/formats/binary"
+    ]
+  },
+  {
+    "pregunta": "A team creates a stream with `spark.readStream.format(\"pubsub\")` against an existing subscription. For least privilege, the GCP admin granted `roles/pubsub.viewer` and `roles/pubsub.subscriber` to the service account on the topic resource only, not at the project level, and did not grant any editor role. The stream fails to start with a permission error. What fixes it while keeping least privilege?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `deleteSubscriptionOnStreamStop` to `true` so the connector manages the subscription lifecycle itself",
+        "es_correcta": false,
+        "explicacion": "That option requires the optional editor role and only deletes subscriptions when the stream stops; it does not grant the missing viewer/subscriber access on the subscription."
+      },
+      {
+        "texto_opcion": "Pass the service account key with the `privateKey` option only, because the other key options are optional",
+        "es_correcta": false,
+        "explicacion": "`clientEmail`, `clientId`, `privateKey` and `privateKeyId` are all documented as required options to authorize a connection."
+      },
+      {
+        "texto_opcion": "Grant both `roles/pubsub.viewer` and `roles/pubsub.subscriber` on the subscription as well as on the topic",
+        "es_correcta": true,
+        "explicacion": "When the required roles are granted at the resource level instead of the project level, Databricks requires applying both roles to both the topic and the subscription; without an editor role, granting them on the topic alone is not sufficient."
+      },
+      {
+        "texto_opcion": "Grant `roles/pubsub.editor` on the project so the connector can create a fresh subscription automatically",
+        "es_correcta": false,
+        "explicacion": "The editor role is optional and only needed to create subscriptions or delete them on stream stop; it is broader than needed when the subscription already exists."
+      }
+    ],
+    "tags": [
+      "2.1",
+      "Pub/Sub",
+      "permissions"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/connect/streaming/pub-sub"
     ]
   }
 ]

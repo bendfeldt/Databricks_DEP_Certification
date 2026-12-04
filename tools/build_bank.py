@@ -5,7 +5,8 @@ Usage:  python3 tools/build_bank.py          # validate + write bundle
         python3 tools/build_bank.py --check  # validate only (CI-friendly, exit 1 on error)
 
 Rules checked for every question in questions/<subtopic>.json:
-  * keys: pregunta, opciones, tags
+  * keys: pregunta, opciones, tags, fuente
+  * fuente: 1-3 https URLs to official documentation (docs.databricks.com, databricks.com, spark.apache.org)
   * 2+ options, exactly one with es_correcta = true, every option has an explanation
   * tags[0] equals the file's subtopic, and the subtopic exists in temario.json
   * no duplicate question stems across the bank
@@ -16,6 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 QDIR = ROOT / "questions"
+
+
+DOC_URL = re.compile(r"^https://(docs\.databricks\.com|www\.databricks\.com|spark\.apache\.org)/[^\s\"'<>]*$")
 
 
 def natural_key(sub):
@@ -41,8 +45,12 @@ def main():
             continue
         for i, q in enumerate(questions, 1):
             where = f"{path.name} #{i}"
-            if set(q) != {"pregunta", "opciones", "tags"}:
-                errors.append(f"{where}: unexpected keys {sorted(q)}")
+            if set(q) != {"pregunta", "opciones", "tags", "fuente"}:
+                errors.append(f"{where}: keys must be pregunta, opciones, tags, fuente (got {sorted(q)})")
+            src = q.get("fuente")
+            src = [src] if isinstance(src, str) else src
+            if not (isinstance(src, list) and 1 <= len(src) <= 3 and all(isinstance(u, str) and DOC_URL.match(u) for u in src)):
+                errors.append(f"{where}: fuente must be 1-3 official documentation URLs")
                 continue
             opts = q["opciones"]
             if not isinstance(opts, list) or not all(isinstance(o, dict) and isinstance(o.get("es_correcta"), bool) for o in opts):

@@ -27,6 +27,9 @@
       "1.11",
       "Testing",
       "pytest"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/notebooks/testing"
     ]
   },
   {
@@ -57,6 +60,9 @@
       "1.11",
       "Testing",
       "assertDataFrameEqual"
+    ],
+    "fuente": [
+      "https://www.databricks.com/blog/simplify-pyspark-testing-dataframe-equality-functions"
     ]
   },
   {
@@ -87,6 +93,9 @@
       "1.11",
       "Testing",
       "CI/CD"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/ci-cd/"
     ]
   },
   {
@@ -117,6 +126,10 @@
       "1.11",
       "Testing",
       "Databricks Connect"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/databricks-connect/python/testing",
+      "https://docs.databricks.com/aws/en/dev-tools/databricks-connect/"
     ]
   },
   {
@@ -148,6 +161,9 @@
       "Testing",
       "assertDataFrameEqual",
       "pytest"
+    ],
+    "fuente": [
+      "https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.testing.assertDataFrameEqual.html"
     ]
   },
   {
@@ -179,6 +195,308 @@
       "Testing",
       "assertSchemaEqual",
       "Data contracts"
+    ],
+    "fuente": [
+      "https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.testing.assertSchemaEqual.html"
+    ]
+  },
+  {
+    "pregunta": "A legacy project uses the pandas API on Spark (`pyspark.pandas`). Its tests call `assertPandasOnSparkEqual`, and the team is upgrading to a Databricks Runtime based on Apache Spark 4.0. Some expected frames are built with `int64` columns while actual results are `int32`, and the team considers that difference acceptable. What should they use?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep `assertPandasOnSparkEqual`, which remains the recommended function for pandas API on Spark in Spark 4.0",
+        "es_correcta": false,
+        "explicacion": "assertPandasOnSparkEqual is deprecated since Spark 3.5.1 and scheduled to be removed in Spark 4.0."
+      },
+      {
+        "texto_opcion": "`assertDataFrameEqual` directly on the pandas-on-Spark frames with `check_dtype=False`",
+        "es_correcta": false,
+        "explicacion": "`check_dtype` is an argument of the pandas-style assert_frame_equal, which is the documented function for pandas API on Spark objects."
+      },
+      {
+        "texto_opcion": "`assert_frame_equal` from the pandas API on Spark testing utilities with `check_dtype=False`",
+        "es_correcta": true,
+        "explicacion": "The Databricks blog notes that assertPandasOnSparkEqual is deprecated from Spark 3.5.1 and scheduled for removal in 4.0, and that pandas API on Spark offers assert_frame_equal (same API as pandas), whose `check_dtype` argument ignores column data types."
+      },
+      {
+        "texto_opcion": "`assertSchemaEqual` on both frames, which ignores integer width differences by default",
+        "es_correcta": false,
+        "explicacion": "assertSchemaEqual compares data types, so int64 vs int32 would be reported as a difference, and it does not compare values."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "pandas API on Spark",
+      "assert_frame_equal"
+    ],
+    "fuente": [
+      "https://www.databricks.com/blog/simplify-pyspark-testing-dataframe-equality-functions"
+    ]
+  },
+  {
+    "pregunta": "A team refactors a 400-line notebook into small functions such as `clean_names(df)`, `with_tax(df, rate)` and `dedupe(df, keys)`, each tested in pytest with hand-built DataFrames. In the production job they want a readable chain that calls the same functions without wrapping them in lambdas. Which line is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "`df.transform(clean_names).transform(with_tax, rate=0.21).transform(dedupe, keys=[\"id\"])`",
+        "es_correcta": true,
+        "explicacion": "`DataFrame.transform` takes a function that accepts and returns a DataFrame, plus `*args` and `**kwargs` forwarded to it, giving concise chaining of the same unit-tested functions."
+      },
+      {
+        "texto_opcion": "`df.apply(clean_names).apply(with_tax, rate=0.21).apply(dedupe, keys=[\"id\"])`",
+        "es_correcta": false,
+        "explicacion": "PySpark DataFrame chaining of custom functions is done with `transform`; this `apply` chaining pattern is not the documented DataFrame API for it."
+      },
+      {
+        "texto_opcion": "`df.transform(clean_names(), with_tax(rate=0.21), dedupe(keys=[\"id\"]))`",
+        "es_correcta": false,
+        "explicacion": "transform takes a single function (and its arguments) per call; calling the functions without a DataFrame raises errors before transform is invoked."
+      },
+      {
+        "texto_opcion": "`df.transform([clean_names, with_tax, dedupe], rate=0.21, keys=[\"id\"])`",
+        "es_correcta": false,
+        "explicacion": "transform expects one callable, not a list, and the keyword arguments are passed to that one function."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "DataFrame.transform",
+      "testable code"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/transform"
+    ]
+  },
+  {
+    "pregunta": "A scheduled job runs a notebook that executes the repository's pytest suite:\n\n```python\nimport pytest, sys\nsys.dont_write_bytecode = True\npytest.main([\".\", \"-v\", \"-p\", \"no:cacheprovider\"])\n```\n\nTest failures are visible in the cell output, but the job run is always reported as **Succeeded**, so nobody is alerted. What is the minimal fix that follows the documented pattern?",
+    "opciones": [
+      {
+        "texto_opcion": "Remove `-p no:cacheprovider`, because the cache plugin is what reports failures to the job",
+        "es_correcta": false,
+        "explicacion": "The cache provider is disabled because the filesystem is read-only; it does not affect whether the job fails."
+      },
+      {
+        "texto_opcion": "Capture the return code and `assert retcode == 0` so the cell, and the task, fails on test failures",
+        "es_correcta": true,
+        "explicacion": "The Databricks unit testing page runs `retcode = pytest.main([...])` followed by `assert retcode == 0, ...` to fail the cell execution if there are any test failures; without it pytest just returns a code."
+      },
+      {
+        "texto_opcion": "Replace `pytest.main` with `%sh pytest`, because only shell cells propagate test failures to Lakeflow Jobs",
+        "es_correcta": false,
+        "explicacion": "Databricks documents running pytest with `pytest.main` in a Python cell plus an assertion on the return code; the shell approach is not the documented pattern."
+      },
+      {
+        "texto_opcion": "Set the task's retry policy to 3 retries so that failed tests are detected by the retry mechanism",
+        "es_correcta": false,
+        "explicacion": "Retries only happen when the task fails; the task never fails because the return code is ignored."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "pytest in notebooks",
+      "jobs"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/notebooks/testing"
+    ]
+  },
+  {
+    "pregunta": "An engineer runs `pytest.main([\".\"])` from a notebook in a Git folder that contains `transformations.py` and `test_transformations.py`. pytest runs, but the output is cluttered with errors about writing cache directories and compiled `.pyc` files. Which change follows the Databricks unit testing guidance?",
+    "opciones": [
+      {
+        "texto_opcion": "Rename the test file to `transformations_test.ipynb`, because pytest writes no cache for notebook-based tests",
+        "es_correcta": false,
+        "explicacion": "pytest discovers `.py` files named `test_*.py` or `*_test.py`; converting to a notebook does not address the cache writes."
+      },
+      {
+        "texto_opcion": "Move the test files to `/tmp` and run pytest there, because Git folders do not allow Python imports",
+        "es_correcta": false,
+        "explicacion": "Python files in a Git folder can be imported, as the documented `from myfunctions import *` example shows; the issue is writing bytecode and cache files."
+      },
+      {
+        "texto_opcion": "Set `sys.dont_write_bytecode = True` and call `pytest.main([\".\", \"-v\", \"-p\", \"no:cacheprovider\"])`",
+        "es_correcta": true,
+        "explicacion": "The documented notebook runner skips writing pyc files on a read-only filesystem with `sys.dont_write_bytecode = True` and disables the pytest cache plugin with `-p no:cacheprovider`."
+      },
+      {
+        "texto_opcion": "Run `%pip install pytest --no-cache-dir`, which also prevents pytest from writing its cache during test runs",
+        "es_correcta": false,
+        "explicacion": "`--no-cache-dir` affects pip's download cache during installation, not pytest's cache plugin or `.pyc` files."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "pytest in notebooks",
+      "read-only filesystem"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/notebooks/testing"
+    ]
+  },
+  {
+    "pregunta": "A developer opens `/Workspace/Users/dev/etl/validation_tests.py` in the workspace editor. It contains several `test_`-prefixed functions, but the **Tests** icon never appears in the left sidebar, while it does appear for a colleague's `test_validation.py`. The file is active in the editor and not read-only. What is the most likely reason?",
+    "opciones": [
+      {
+        "texto_opcion": "Test discovery only works for notebooks, so the functions must be moved into a notebook cell",
+        "es_correcta": false,
+        "explicacion": "The workspace testing tools discover tests in Python files that follow pytest naming conventions, not in notebook cells."
+      },
+      {
+        "texto_opcion": "The Tests icon only appears in Git folders, and this file is under a user home folder",
+        "es_correcta": false,
+        "explicacion": "The icon appears when a valid Python test file is active; Git folders only extend discovery to all files in the folder when a cluster is attached."
+      },
+      {
+        "texto_opcion": "Discovery uses `test_*.py` or `*_test.py` names, and `validation_tests.py` matches neither",
+        "es_correcta": true,
+        "explicacion": "The Python unit testing in the workspace page states that files named `test_*.py` or `*_test.py` are recognized as valid test files and the Tests icon only appears when a valid test file is active."
+      },
+      {
+        "texto_opcion": "The functions must be wrapped in a `unittest.TestCase` subclass before the workspace can detect them",
+        "es_correcta": false,
+        "explicacion": "test-prefixed functions outside a class are recognized as test cases; no TestCase subclass is required."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "workspace test runner",
+      "test discovery"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/files/python-unit-tests"
+    ]
+  },
+  {
+    "pregunta": "In a valid test file `test_pricing.py`, the workspace testing pane lists the module-level function `test_rounding` but not the methods of this class:\n\n```python\nclass TestDiscounts:\n    def __init__(self):\n        self.spark = SparkSession.builder.getOrCreate()\n    def test_percent_off(self):\n        ...\n```\n\nWhat change makes the methods discoverable?",
+    "opciones": [
+      {
+        "texto_opcion": "Decorate the class with `@pytest.mark.spark`, because classes that create Spark sessions are skipped by default",
+        "es_correcta": false,
+        "explicacion": "There is no documented rule about Spark sessions; the documented condition is the absence of `__init__`."
+      },
+      {
+        "texto_opcion": "Remove the `__init__` method and provide the session another way, such as a pytest fixture",
+        "es_correcta": true,
+        "explicacion": "The workspace follows pytest conventions: test-prefixed methods are detected inside Test-prefixed classes without an `__init__` method."
+      },
+      {
+        "texto_opcion": "Move the methods out of the class and prefix them with `spark_test_`, because methods inside classes are never discovered",
+        "es_correcta": false,
+        "explicacion": "Test-prefixed methods inside Test-prefixed classes are discovered when the class has no `__init__`; the `spark_test_` prefix would not match."
+      },
+      {
+        "texto_opcion": "Rename the class to `DiscountsTest`, because classes must end with `Test` to be discovered",
+        "es_correcta": false,
+        "explicacion": "Classes must be prefixed with `Test`; the existing name already satisfies that, and the blocker is the `__init__` method."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "workspace test runner",
+      "test classes"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/files/python-unit-tests"
+    ]
+  },
+  {
+    "pregunta": "A developer's `~/.databrickscfg` contains profiles `DEFAULT` (a sandbox workspace) and `team-dev` (the team workspace with the required tables). Tests use `DatabricksSession.builder.getOrCreate()` and are launched with `pytest` from the terminal. They keep failing with `TABLE_OR_VIEW_NOT_FOUND` even though the tables exist in `team-dev`. What is the most likely cause?",
+    "opciones": [
+      {
+        "texto_opcion": "From the terminal, pytest uses only the `DEFAULT` profile, so the tests are hitting the sandbox workspace",
+        "es_correcta": true,
+        "explicacion": "The Databricks Connect testing page notes that when running from the terminal, pytest only works with the DEFAULT configuration profile, which should include the compute to use."
+      },
+      {
+        "texto_opcion": "Databricks Connect cannot read Unity Catalog tables from pytest sessions; tests must use local mock data only",
+        "es_correcta": false,
+        "explicacion": "Databricks Connect tests can read tables; the documented example reads `samples.nyctaxi.trips` in a pytest test."
+      },
+      {
+        "texto_opcion": "pytest must be invoked with `--profile team-dev`, which Databricks Connect reads from the command line",
+        "es_correcta": false,
+        "explicacion": "The documented constraint is that terminal pytest uses the DEFAULT profile; no such pytest flag is documented."
+      },
+      {
+        "texto_opcion": "Local PySpark is shadowing Databricks Connect, so the session is local; reinstall PySpark alongside it",
+        "es_correcta": false,
+        "explicacion": "Databricks Connect and PySpark are mutually exclusive, so reinstalling PySpark would cause conflicts rather than fix the profile issue."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "Databricks Connect",
+      "pytest",
+      "configuration profile"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/databricks-connect/python/testing"
+    ]
+  },
+  {
+    "pregunta": "A CI image installs `pyspark` for local unit tests and `databricks-connect` for a second group of integration tests that must run on Databricks serverless compute. After adding Databricks Connect, both test groups fail at import time with errors about Spark sessions and modules. Which approach follows Databricks guidance?",
+    "opciones": [
+      {
+        "texto_opcion": "Install `databricks-connect` after `pyspark` so the remote session takes precedence",
+        "es_correcta": false,
+        "explicacion": "Installation order does not resolve the conflict; the two packages must not be installed together."
+      },
+      {
+        "texto_opcion": "Pin `pyspark` to the same major version as `databricks-connect`, which makes them compatible in one environment",
+        "es_correcta": false,
+        "explicacion": "Matching versions does not make them coexist; Databricks states the two installations are mutually exclusive."
+      },
+      {
+        "texto_opcion": "Run the integration tests as notebooks with `%run`, since `%run` makes Databricks Connect available in CI",
+        "es_correcta": false,
+        "explicacion": "`%run` runs inside the workspace and does not affect packages in a CI image; the conflict is in the CI environment itself."
+      },
+      {
+        "texto_opcion": "Use separate virtual environments, because Databricks Connect and PySpark are mutually exclusive",
+        "es_correcta": true,
+        "explicacion": "The Databricks Connect testing page states that Databricks Connect and PySpark are mutually exclusive (see Conflicting PySpark installations), so they must not be installed in the same environment."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "Databricks Connect",
+      "CI environment"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/databricks-connect/python/testing"
+    ]
+  },
+  {
+    "pregunta": "A mixed team maintains Python notebooks and SQL notebooks. They ask how to organize reusable functions and their unit tests so that tests can run both in the workspace and in CI, following Databricks recommendations for unit testing notebook code. Which approach matches the guidance?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep each Python function and its tests in the same notebook, which Databricks recommends for easier tracking",
+        "es_correcta": false,
+        "explicacion": "Same-notebook storage is listed as an approach, but its challenges include harder reuse and inability to use functions outside notebooks; it is not the recommendation for Python."
+      },
+      {
+        "texto_opcion": "Put Python functions in one notebook and tests in another notebook loaded with `%run`",
+        "es_correcta": false,
+        "explicacion": "Databricks recommends the separate-notebook approach for Scala, not Python."
+      },
+      {
+        "texto_opcion": "Keep Python functions and pytest tests in files, and SQL logic as SQL UDFs tested from SQL notebooks",
+        "es_correcta": true,
+        "explicacion": "The notebook unit testing page recommends storing functions and unit tests outside of notebooks for Python and R, and storing SQL functions as SQL UDFs in schemas that are called and tested from SQL notebooks."
+      },
+      {
+        "texto_opcion": "Run the tests in the web terminal, which Databricks recommends over notebooks for Spark-based unit tests",
+        "es_correcta": false,
+        "explicacion": "Databricks recommends running unit tests in a notebook; the web terminal lacks support for Spark."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "test organization",
+      "notebooks",
+      "best practices"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/notebooks/testing"
     ]
   }
 ]

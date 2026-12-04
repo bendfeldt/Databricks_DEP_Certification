@@ -27,6 +27,9 @@
       "4.2",
       "Databricks SDK",
       "Monitoring"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/sdk-python"
     ]
   },
   {
@@ -57,6 +60,9 @@
       "4.2",
       "REST API",
       "Pipelines"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/api/workspace/pipelines/get"
     ]
   },
   {
@@ -87,6 +93,9 @@
       "4.2",
       "CLI",
       "Output"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/cli/commands"
     ]
   },
   {
@@ -117,6 +126,627 @@
       "4.2",
       "REST API",
       "Authentication"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m"
+    ]
+  },
+  {
+    "pregunta": "A monitoring script calls `GET /api/2.2/jobs/runs/list?job_id=4711&limit=100` to collect the last 100 runs of a job for a daily SLA report, but it receives an error. How should the script retrieve all 100 runs?",
+    "opciones": [
+      {
+        "texto_opcion": "Pass `limit=0`, which tells the service to return all runs of the job without pagination",
+        "es_correcta": false,
+        "explicacion": "A limit of 0 makes the service use the maximum limit (25), so pagination is still required beyond that."
+      },
+      {
+        "texto_opcion": "Set `expand_tasks=true`, which removes the page-size limit and returns all runs with their tasks in one response",
+        "es_correcta": false,
+        "explicacion": "`expand_tasks` only adds task and cluster details (first 100 elements); it does not raise the `limit` maximum."
+      },
+      {
+        "texto_opcion": "Call `GET /api/2.2/jobs/runs/get` with `job_id=4711`, which returns every run of the job in a single response",
+        "es_correcta": false,
+        "explicacion": "`runs/get` retrieves the metadata of one run identified by `run_id`; it does not list a job's runs."
+      },
+      {
+        "texto_opcion": "Request at most 25 runs per call and follow `next_page_token` with `page_token` until 100 runs have been collected",
+        "es_correcta": true,
+        "explicacion": "The `limit` parameter must be greater than 0 and at most 25 (default 20); additional runs are retrieved by passing the returned `next_page_token` as `page_token`."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Jobs API",
+      "runs/list",
+      "pagination"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/api/workspace/jobs/listruns"
+    ]
+  },
+  {
+    "pregunta": "An on-call script must list only the runs of job 4711 that are currently queued, pending or running, so it can cancel stuck ones. A colleague wrote:\n\n```bash\ndatabricks jobs list-runs --job-id 4711 --active-only --completed-only -o json\n```\n\nWhat is wrong, and what should be used?",
+    "opciones": [
+      {
+        "texto_opcion": "`active_only` and `completed_only` cannot both be true; keep only `--active-only` in the command",
+        "es_correcta": true,
+        "explicacion": "The API states that `active_only` cannot be true when `completed_only` is true. Active runs are those in QUEUED, PENDING, RUNNING or TERMINATING, which is what the script needs."
+      },
+      {
+        "texto_opcion": "`--active-only` is not a CLI flag; filter on `status.state` with `jq` after listing all runs",
+        "es_correcta": false,
+        "explicacion": "`--active-only` is a documented option of `databricks jobs list-runs`; the problem is combining it with `--completed-only`."
+      },
+      {
+        "texto_opcion": "Both flags are valid together and return the union of active and completed runs, so add `--run-type JOB_RUN`",
+        "es_correcta": false,
+        "explicacion": "The two parameters are mutually exclusive, and `--run-type` filters by JOB_RUN, SUBMIT_RUN or WORKFLOW_RUN rather than by state."
+      },
+      {
+        "texto_opcion": "The flags are valid, but `-o json` must be replaced by `--output-format json` for the filters to apply",
+        "es_correcta": false,
+        "explicacion": "The global output flag is `-o, --output` with values text or json; it does not affect filtering."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Databricks CLI",
+      "jobs list-runs",
+      "filters"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/api/workspace/jobs/listruns",
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands"
+    ]
+  },
+  {
+    "pregunta": "A three-task job ends with a notebook task `summarize` that calls `dbutils.notebook.exit(json.dumps(stats))`. An external service has the job run ID returned by `run-now` and needs the exit value. Which sequence works?",
+    "opciones": [
+      {
+        "texto_opcion": "Call `jobs/runs/get-output` directly with the job run ID, which returns the exit values of all tasks in the run",
+        "es_correcta": false,
+        "explicacion": "The endpoint returns the output and metadata of a single task run, not an aggregate for the whole multi-task job run."
+      },
+      {
+        "texto_opcion": "Read the value from `system.lakeflow.job_task_run_timeline.task_parameters` for the `summarize` task",
+        "es_correcta": false,
+        "explicacion": "`task_parameters` records the parameters used in the task run, not values returned with `dbutils.notebook.exit()`."
+      },
+      {
+        "texto_opcion": "Call `jobs/runs/export` with `views_to_export=CODE`, which returns the `dbutils.notebook.exit` value as JSON",
+        "es_correcta": false,
+        "explicacion": "Export retrieves the run's views (code or dashboards); the documented way to read an exit value is `runs/get-output`."
+      },
+      {
+        "texto_opcion": "Get the `summarize` task's `run_id` from `jobs/runs/get`, then call `jobs/runs/get-output` with it",
+        "es_correcta": true,
+        "explicacion": "`runs/get-output` retrieves the output of a single task run, and it is limited to the first 5 MB of output; for multi-task jobs the task's own run ID must be used."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Jobs API",
+      "runs/get-output",
+      "multi-task jobs"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/api/workspace/jobs/getrun",
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands"
+    ]
+  },
+  {
+    "pregunta": "A script computes job run time as `setup_duration + execution_duration + cleanup_duration` from `jobs/runs/get`. For a multi-task job, the result is always 0. Which field should the script read instead?",
+    "opciones": [
+      {
+        "texto_opcion": "`end_time - start_time` of the first element in `repair_history`, which always describes the original attempt",
+        "es_correcta": false,
+        "explicacion": "Repair history is only included when requested and describes repair attempts; it is not the documented source of total run duration."
+      },
+      {
+        "texto_opcion": "`tasks[0].execution_duration`, because the first task entry carries the aggregated run time of a multitask run",
+        "es_correcta": false,
+        "explicacion": "Each task entry reports only that task's own durations; the API states that the total duration of a multitask job run is the value of `run_duration`."
+      },
+      {
+        "texto_opcion": "`run_duration`, which holds the total duration of a multitask job run",
+        "es_correcta": true,
+        "explicacion": "For multitask job runs the setup, execution and cleanup durations are set to 0; the API states that the total duration of a multitask job run is the value of `run_duration`."
+      },
+      {
+        "texto_opcion": "`queue_duration`, which accumulates the execution time of all tasks in a multitask run",
+        "es_correcta": false,
+        "explicacion": "Queue duration measures time spent queued, not the overall run time."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Jobs API",
+      "run durations"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/api/workspace/jobs/getrun"
+    ]
+  },
+  {
+    "pregunta": "An alerting integration polls `jobs/runs/get` and must page on-call only when a run was skipped because the job hit its maximum concurrent runs, and ignore normal failures that the team already handles. The code currently reads the deprecated `state.result_state`. What should it use?",
+    "opciones": [
+      {
+        "texto_opcion": "`status.termination_details.code` and test for `WORKSPACE_RUN_LIMIT_EXCEEDED`",
+        "es_correcta": false,
+        "explicacion": "That code means the workspace hit its quota of concurrent active runs, not the job-level maximum concurrent runs."
+      },
+      {
+        "texto_opcion": "`status.state` and test for `SKIPPED`, which is only set when the concurrency limit is reached",
+        "es_correcta": false,
+        "explicacion": "`status.state` describes lifecycle (BLOCKED, PENDING, QUEUED, RUNNING, TERMINATING, TERMINATED, WAITING); skipped runs can have several reasons, so the termination code is needed."
+      },
+      {
+        "texto_opcion": "`status.termination_details.code`, testing whether it equals `MAX_CONCURRENT_RUNS_EXCEEDED`",
+        "es_correcta": true,
+        "explicacion": "The `status` object replaces the deprecated `state` field; when a run is terminating or terminated, `termination_details.code` gives the reason, including MAX_CONCURRENT_RUNS_EXCEEDED."
+      },
+      {
+        "texto_opcion": "`state.life_cycle_state` and test for `INTERNAL_ERROR`, which signals the concurrency limit",
+        "es_correcta": false,
+        "explicacion": "INTERNAL_ERROR indicates an unexpected error, and `state` is deprecated in favour of `status`."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Jobs API",
+      "status",
+      "termination codes"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/api/workspace/jobs/getrun"
+    ]
+  },
+  {
+    "pregunta": "A compliance team must analyze job run outcomes and parameters for the past 9 months. Their script loops over `jobs/runs/list` and returns nothing older than about two months. What explains this, and what is the better source?",
+    "opciones": [
+      {
+        "texto_opcion": "The default `limit` stops pagination after 60 pages; set `limit=25` and keep paging",
+        "es_correcta": false,
+        "explicacion": "Pagination is unlimited by page count; older runs are missing because they have been removed after 60 days."
+      },
+      {
+        "texto_opcion": "Runs are removed after 60 days; query `system.lakeflow.job_run_timeline`, which keeps 395 days",
+        "es_correcta": true,
+        "explicacion": "The Jobs API and UI retain run history for 60 days, whereas the lakeflow system tables have a 395-day free retention period and record run results and job parameters."
+      },
+      {
+        "texto_opcion": "`runs/list` only returns runs started by the caller; authenticate as the job owner to see older runs",
+        "es_correcta": false,
+        "explicacion": "Missing history is due to the 60-day run retention, not the caller identity."
+      },
+      {
+        "texto_opcion": "Use `start_time_from` with a timestamp 9 months ago, which retrieves archived runs from cold storage",
+        "es_correcta": false,
+        "explicacion": "`start_time_from` filters existing runs; it cannot return runs that have already been removed."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Jobs API",
+      "run retention",
+      "system tables"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands",
+      "https://docs.databricks.com/aws/en/jobs/monitor",
+      "https://docs.databricks.com/aws/en/admin/system-tables/jobs"
+    ]
+  },
+  {
+    "pregunta": "An external monitor polls `GET /api/2.0/pipelines/{pipeline_id}/events` every five minutes and should fetch only error and warning events emitted after its last checkpoint timestamp. Which `filter` value is supported?",
+    "opciones": [
+      {
+        "texto_opcion": "`event_type = 'update_progress' AND details:update_progress.state = 'FAILED'`",
+        "es_correcta": false,
+        "explicacion": "The supported filter fields for this endpoint are level, id and timestamp; event_type and details paths are not listed."
+      },
+      {
+        "texto_opcion": "`maturity_level = 'STABLE' AND level != 'INFO'`",
+        "es_correcta": false,
+        "explicacion": "Neither maturity_level filtering nor the != operator is listed among the supported filters."
+      },
+      {
+        "texto_opcion": "`level in ('ERROR', 'WARN') AND timestamp > '2026-11-30T06:37:33.083Z'`",
+        "es_correcta": true,
+        "explicacion": "The API documents filters on level (equality or IN), id and timestamp comparisons, and supports composite expressions such as this example."
+      },
+      {
+        "texto_opcion": "`severity >= 'WARN' AND event_time > '2026-11-30T06:37:33.083Z'`",
+        "es_correcta": false,
+        "explicacion": "`severity` and `event_time` are not filter fields of this API; it uses `level` and `timestamp`."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Pipelines API",
+      "list pipeline events",
+      "filter"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/api/workspace/pipelines/listpipelineevents"
+    ]
+  },
+  {
+    "pregunta": "A script pages through pipeline events with `filter=level='ERROR'` and `max_results=500`. On the second call it passes `page_token`, `max_results` and the same `filter`, and receives an error. Why?",
+    "opciones": [
+      {
+        "texto_opcion": "`page_token` expires after one minute, so the script should restart without a token",
+        "es_correcta": false,
+        "explicacion": "No such expiry is documented; the documented constraint is mutual exclusivity with other fields."
+      },
+      {
+        "texto_opcion": "`max_results` cannot exceed 100 when `page_token` is set, so it must be lowered on later pages",
+        "es_correcta": false,
+        "explicacion": "`max_results` is at most 1000 and is the one field allowed with `page_token`."
+      },
+      {
+        "texto_opcion": "Only `max_results` may accompany `page_token`, so omit the filter on later pages",
+        "es_correcta": true,
+        "explicacion": "The API returns an error if any field other than `max_results` is set together with `page_token`; the token already encodes the original criteria."
+      },
+      {
+        "texto_opcion": "The filter must be URL-encoded twice when a page token is present",
+        "es_correcta": false,
+        "explicacion": "The error is caused by combining `filter` with `page_token`, not by encoding."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Pipelines API",
+      "pagination",
+      "page_token"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/api/workspace/pipelines/listpipelineevents"
+    ]
+  },
+  {
+    "pregunta": "After a bug fix, an engineer must recompute `sales_orders` from scratch, refresh `customers` incrementally, and reset the streaming checkpoint of flow `orders_ingest` without deleting the data already in its target table. Other tables must not be refreshed. Which request body for `POST /api/2.0/pipelines/{id}/updates` fits?",
+    "opciones": [
+      {
+        "texto_opcion": "`{\"full_refresh_selection\": [\"sales_orders\", \"orders_ingest\"], \"refresh_selection\": [\"customers\"]}`",
+        "es_correcta": false,
+        "explicacion": "Listing the flow's target in `full_refresh_selection` resets its table state, which clears existing data rather than only the checkpoint."
+      },
+      {
+        "texto_opcion": "`{\"full_refresh\": true, \"refresh_selection\": [\"customers\"], \"reset_checkpoint_selection\": [\"orders_ingest\"]}`",
+        "es_correcta": false,
+        "explicacion": "`full_refresh: true` resets all tables before running, which recomputes far more than `sales_orders`."
+      },
+      {
+        "texto_opcion": "`{\"refresh_selection\": [], \"full_refresh_selection\": [], \"reset_checkpoint_selection\": [\"orders_ingest\"]}` with `sales_orders` in `parameters`",
+        "es_correcta": false,
+        "explicacion": "When both selections are empty the update is a full graph update, which refreshes every table; parameters do not select tables."
+      },
+      {
+        "texto_opcion": "`{\"full_refresh_selection\": [\"sales_orders\"], \"refresh_selection\": [\"customers\"], \"reset_checkpoint_selection\": [\"orders_ingest\"]}`",
+        "es_correcta": true,
+        "explicacion": "`full_refresh_selection` resets and recomputes the listed tables, `refresh_selection` updates without full refresh, and `reset_checkpoint_selection` resets a flow's checkpoint without clearing its target table's data."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Pipelines API",
+      "start update",
+      "selective refresh"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/api/workspace/pipelines/startupdate"
+    ]
+  },
+  {
+    "pregunta": "A scheduler triggers `databricks pipelines start-update <id>` every 30 minutes. Occasionally the previous update is still running when the next trigger fires. What does the documentation say happens?",
+    "opciones": [
+      {
+        "texto_opcion": "The active update is canceled and a new update starts with the latest code",
+        "es_correcta": false,
+        "explicacion": "Starting an update does not cancel the active one; stopping requires the stop command or API."
+      },
+      {
+        "texto_opcion": "The new request fails, and the update that is already active keeps running",
+        "es_correcta": true,
+        "explicacion": "Both the CLI and API state that if there is already an active update for the pipeline, the request fails and the active update remains running."
+      },
+      {
+        "texto_opcion": "The request is merged into the active update, which then also refreshes any newly selected tables",
+        "es_correcta": false,
+        "explicacion": "Requests are not merged; the start request fails while the update is active."
+      },
+      {
+        "texto_opcion": "The request is queued and starts automatically when the active update finishes",
+        "es_correcta": false,
+        "explicacion": "No queueing is documented for start-update; the request fails."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Pipelines API",
+      "start update",
+      "concurrency"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/pipelines-commands",
+      "https://docs.databricks.com/api/workspace/pipelines/listpipelineevents"
+    ]
+  },
+  {
+    "pregunta": "A CI job must check that a pipeline's source code and dataset graph are valid on every pull request, without writing or publishing any table and without waiting for a full refresh. Which call is appropriate?",
+    "opciones": [
+      {
+        "texto_opcion": "`databricks pipelines get-update <id> <update_id>`",
+        "es_correcta": false,
+        "explicacion": "`get-update` reads an existing update; it does not start a validation."
+      },
+      {
+        "texto_opcion": "`databricks pipelines start-update <id> --validate-only`",
+        "es_correcta": true,
+        "explicacion": "With `validate_only`, the update only validates the correctness of pipeline source code and does not materialize or publish any datasets."
+      },
+      {
+        "texto_opcion": "`databricks pipelines start-update <id> --full-refresh`",
+        "es_correcta": false,
+        "explicacion": "Full refresh resets all tables before running, so it materializes data and is the opposite of a lightweight validation."
+      },
+      {
+        "texto_opcion": "`databricks pipelines start-update <id> --cause SCHEMA_CHANGE`",
+        "es_correcta": false,
+        "explicacion": "`--cause` only records what triggered the update; the update would still run and write tables."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Pipelines API",
+      "validate only",
+      "CI"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/pipelines-commands",
+      "https://docs.databricks.com/api/workspace/pipelines/listpipelineevents"
+    ]
+  },
+  {
+    "pregunta": "In a pipeline project deployed with Declarative Automation Bundles, an engineer wants to print only error-level `update_progress` events of the pipeline named `orders_etl` since 10:30 UTC today, without looking up the pipeline ID. Which command fits?",
+    "opciones": [
+      {
+        "texto_opcion": "`databricks bundle run orders_etl --logs ERROR --since 10:30`",
+        "es_correcta": false,
+        "explicacion": "`bundle run` runs a resource; the documented command for filtering a pipeline's events in a project is `pipelines logs`."
+      },
+      {
+        "texto_opcion": "`databricks pipelines history orders_etl --level ERROR --start-time 2026-12-03T10:30:00Z`",
+        "es_correcta": false,
+        "explicacion": "`history` retrieves past runs and supports start and end time filters, but not event levels or types."
+      },
+      {
+        "texto_opcion": "`databricks pipelines logs orders_etl --level ERROR --event-type update_progress --start-time 2026-12-03T10:30:00Z`",
+        "es_correcta": true,
+        "explicacion": "In a pipelines project, `pipelines logs` takes the pipeline KEY from its YAML file and supports `--level`, `--event-type` and `--start-time` filters, defaulting to the most recent update."
+      },
+      {
+        "texto_opcion": "`databricks pipelines list-pipeline-events orders_etl --filter \"event_type='update_progress'\"`",
+        "es_correcta": false,
+        "explicacion": "`list-pipeline-events` takes a PIPELINE_ID, not a project key, and event_type is not a supported filter field."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Databricks CLI",
+      "pipelines logs",
+      "bundles"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/pipelines-commands"
+    ]
+  },
+  {
+    "pregunta": "A preview REST endpoint used to monitor pipelines is not yet wrapped by any Databricks CLI command group. A shell script must call it with the same profile-based authentication that the rest of the script uses. What is the recommended way?",
+    "opciones": [
+      {
+        "texto_opcion": "Wait for a new CLI release, because the CLI can only call endpoints that have a dedicated command group",
+        "es_correcta": false,
+        "explicacion": "The `api` command group exists precisely to call endpoints that are not wrapped by other commands."
+      },
+      {
+        "texto_opcion": "Use `databricks jobs submit` with a notebook that calls the endpoint through `requests`",
+        "es_correcta": false,
+        "explicacion": "This adds a compute run and custom token handling for a simple API call that the CLI can make directly."
+      },
+      {
+        "texto_opcion": "Use `databricks api get <endpoint-path> --json '<body>'`, which reuses the existing CLI profile",
+        "es_correcta": true,
+        "explicacion": "The `api` command group calls any Databricks REST API and is intended for advanced cases such as preview APIs not yet wrapped by a command; it reuses the CLI's authentication."
+      },
+      {
+        "texto_opcion": "Export the profile token with `databricks auth token` and switch the script to the Python SDK's `api_client`",
+        "es_correcta": false,
+        "explicacion": "Switching languages is unnecessary; the CLI `api` command performs the call with the configured profile."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Databricks CLI",
+      "api command"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/api-commands"
+    ]
+  },
+  {
+    "pregunta": "An orchestration script runs `databricks jobs run-now 4711` and then continues with unrelated steps. The script hangs for up to 20 minutes on that line. The team wants the call to return immediately with the run ID and to poll the run status later. What should they change?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `--idempotency-token` so the CLI returns once the request is registered",
+        "es_correcta": false,
+        "explicacion": "The idempotency token prevents duplicate runs for repeated requests; it does not change waiting behavior."
+      },
+      {
+        "texto_opcion": "Add `--timeout 0s` so that run-now cancels the run if it is not finished immediately",
+        "es_correcta": false,
+        "explicacion": "The timeout bounds how long the CLI waits for a terminal state; the documented way to avoid waiting is `--no-wait`."
+      },
+      {
+        "texto_opcion": "Replace `run-now` with `jobs submit`, which never waits for completion",
+        "es_correcta": false,
+        "explicacion": "`submit` creates a one-time run that is not saved as a job, losing retries and job history, and the CLI waiting behavior is controlled by `--no-wait`."
+      },
+      {
+        "texto_opcion": "Add `--no-wait`; by default run-now waits up to 20 minutes for a terminal state",
+        "es_correcta": true,
+        "explicacion": "The `run-now` command has `--no-wait` and a `--timeout` defaulting to 20m0s for reaching a terminal state; with `--no-wait` it returns after triggering the run."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Databricks CLI",
+      "jobs run-now",
+      "waiting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands"
+    ]
+  },
+  {
+    "pregunta": "An Airflow DAG launches Databricks work with the runs/submit endpoint. Operators complain they cannot find these runs by job name in the Jobs & Pipelines Runs tab, and failed runs are not retried. What is the documented explanation and remedy?",
+    "opciones": [
+      {
+        "texto_opcion": "Submitted runs are hidden for non-admins; grant the operators workspace admin to see them under the job name",
+        "es_correcta": false,
+        "explicacion": "The issue is that there is no job name to search; runs can be found by Run ID, Run as or Start time."
+      },
+      {
+        "texto_opcion": "Add `run_name` to the submit payload, which registers a job and enables retries from the UI",
+        "es_correcta": false,
+        "explicacion": "`run_name` is an optional name for the run; it does not create a saved job or add retry behavior."
+      },
+      {
+        "texto_opcion": "Submitted runs have no saved job; filter by run ID or start time, and create and run a job to get retries",
+        "es_correcta": true,
+        "explicacion": "Runs/submit runs are not saved as jobs, do not show up by job name and do not retry; the docs recommend creating a job and triggering it instead."
+      },
+      {
+        "texto_opcion": "Submitted runs appear only in `system.lakeflow.jobs`, so the operators should query that table",
+        "es_correcta": false,
+        "explicacion": "SUBMIT_RUN entries appear in the timeline tables, not in `system.lakeflow.jobs`, because no job exists."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Jobs API",
+      "runs/submit",
+      "monitoring"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/monitor",
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands",
+      "https://docs.databricks.com/aws/en/admin/system-tables/jobs"
+    ]
+  },
+  {
+    "pregunta": "A third-party observability tool uses a service principal with OAuth M2M to read job runs and pipeline events. Security wants the tool's secret to be unusable for other APIs the service principal can reach, such as Unity Catalog or SQL, if it leaks. What should the admin configure?",
+    "opciones": [
+      {
+        "texto_opcion": "A scoped OAuth secret restricted to the needed API scopes, such as `jobs` and `pipelines`",
+        "es_correcta": true,
+        "explicacion": "By default an OAuth secret can access every API the service principal is authorized for; a scoped secret limits tokens minted from it to the selected scopes."
+      },
+      {
+        "texto_opcion": "An OAuth U2M login performed once by the vendor's engineer and cached on the tool",
+        "es_correcta": false,
+        "explicacion": "U2M is interactive user authentication; unattended tools should use M2M with a service principal."
+      },
+      {
+        "texto_opcion": "A personal access token of a human admin with a 90-day lifetime",
+        "es_correcta": false,
+        "explicacion": "A PAT of a person is tied to an employee and grants that user's access across APIs; it does not restrict the API surface."
+      },
+      {
+        "texto_opcion": "An `all-apis` OAuth secret with a shorter token lifetime of 10 minutes",
+        "es_correcta": false,
+        "explicacion": "All-apis grants every API the principal is authorized for; token lifetime does not limit which APIs can be called."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "OAuth M2M",
+      "scoped secrets",
+      "service principal"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/auth/oauth-m2m"
+    ]
+  },
+  {
+    "pregunta": "An engineer writes a notebook on a cluster with Databricks Runtime 16.4 LTS. Inside a pandas UDF applied to a DataFrame of job IDs, the code creates `WorkspaceClient()` and calls the Jobs API for each row. The same `WorkspaceClient()` code works in a normal cell but fails inside the UDF. Why?",
+    "opciones": [
+      {
+        "texto_opcion": "Notebook authentication requires a configuration profile, so `DATABRICKS_CONFIG_PROFILE` must be set on the executors",
+        "es_correcta": false,
+        "explicacion": "Notebook authentication does not work with configuration profiles; the limitation is the node on which the code runs."
+      },
+      {
+        "texto_opcion": "The SDK is not installed on Runtime 16.4 LTS, so it must be installed with `%pip install databricks-sdk` first",
+        "es_correcta": false,
+        "explicacion": "The SDK is installed by default on Runtime 13.3 LTS and above, and the code works in a normal cell."
+      },
+      {
+        "texto_opcion": "The Jobs API rejects calls from notebooks; use the CLI through `%sh` instead",
+        "es_correcta": false,
+        "explicacion": "The SDK can call the Jobs API from a notebook driver; the failure is specific to executors."
+      },
+      {
+        "texto_opcion": "Default notebook authentication only works on the driver, not on the executors running the UDF",
+        "es_correcta": true,
+        "explicacion": "The SDK docs state that default Databricks notebook authentication uses a temporary token and works only on the driver; collect the IDs and call the API from the driver instead."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Databricks SDK for Python",
+      "notebook authentication"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/sdk-python"
+    ]
+  },
+  {
+    "pregunta": "A nightly 12-task job finished with two failed tasks. After fixing the cause, the engineer wants to re-run only the failed tasks and the tasks that depend on them as part of the same run, and later show auditors every repair attempt for that run. Which commands fit?",
+    "opciones": [
+      {
+        "texto_opcion": "`databricks jobs run-now <job_id> --rerun-all-failed-tasks`, then `databricks jobs list-runs --job-id <job_id>`",
+        "es_correcta": false,
+        "explicacion": "`run-now` starts a new run of every task and has no rerun flags; repairs are done with `repair-run`."
+      },
+      {
+        "texto_opcion": "`databricks jobs repair-run <run_id> --rerun-all-failed-tasks --rerun-dependent-tasks`, then `databricks jobs get-run <run_id> --include-history`",
+        "es_correcta": true,
+        "explicacion": "Repair re-runs tasks within the original run; `--rerun-all-failed-tasks` and `--rerun-dependent-tasks` select them, and `--include-history` adds the repair history to get-run output."
+      },
+      {
+        "texto_opcion": "`databricks jobs submit --json @failed_tasks.json`, then `databricks jobs export-run <run_id>`",
+        "es_correcta": false,
+        "explicacion": "A submitted run is a separate one-time run, not part of the original run, and export-run exports views rather than repair history."
+      },
+      {
+        "texto_opcion": "`databricks jobs repair-run <run_id> --latest-repair-id 0`, then `databricks jobs get-run-output <run_id>`",
+        "es_correcta": false,
+        "explicacion": "`--latest-repair-id` identifies the latest repair rather than selecting tasks, and get-run-output returns one task's output, not repair history."
+      }
+    ],
+    "tags": [
+      "4.2",
+      "Databricks CLI",
+      "repair-run",
+      "monitoring"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands",
+      "https://docs.databricks.com/api/workspace/jobs/getrun"
     ]
   }
 ]

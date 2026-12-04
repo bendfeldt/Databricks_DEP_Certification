@@ -27,6 +27,9 @@
       "3.5",
       "MERGE",
       "Duplicates in source"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/delta/merge"
     ]
   },
   {
@@ -57,6 +60,9 @@
       "3.5",
       "MERGE",
       "Insert-only dedup"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/delta/merge"
     ]
   },
   {
@@ -87,6 +93,9 @@
       "3.5",
       "MERGE",
       "Schema evolution"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/delta-merge-into"
     ]
   },
   {
@@ -117,6 +126,179 @@
       "3.5",
       "MERGE",
       "Idempotency"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/foreach"
+    ]
+  },
+  {
+    "pregunta": "A source system can update or delete `orders` for up to 5 days after creation and then never touches them again. The 4 TB Delta target must mirror the source, including deletes, without rewriting the whole table every night. Which MERGE meets the requirement most efficiently?",
+    "opciones": [
+      {
+        "texto_opcion": "`MERGE INTO target t USING source s ON t.key = s.key WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT * WHEN NOT MATCHED BY SOURCE THEN DELETE`",
+        "es_correcta": false,
+        "explicacion": "This is functionally correct but, without a conditional clause, it compares and rewrites the entire target, which the docs warn can be expensive."
+      },
+      {
+        "texto_opcion": "`MERGE INTO target t USING (SELECT * FROM source WHERE created_at >= current_date() - INTERVAL '5' DAY) s ON t.key = s.key WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT * WHEN NOT MATCHED BY SOURCE AND created_at >= current_date() - INTERVAL '5' DAY THEN DELETE`",
+        "es_correcta": true,
+        "explicacion": "Applying the same time filter to the source and to the NOT MATCHED BY SOURCE clause propagates updates, inserts and deletes only within the mutable window, which the docs describe as the scalable incremental-sync pattern."
+      },
+      {
+        "texto_opcion": "`MERGE INTO target t USING (SELECT * FROM source WHERE created_at >= current_date() - INTERVAL '5' DAY) s ON t.key = s.key WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT * WHEN NOT MATCHED BY SOURCE THEN DELETE`",
+        "es_correcta": false,
+        "explicacion": "Filtering only the source makes every older target row unmatched, so the unconditional NOT MATCHED BY SOURCE clause would delete all history beyond 5 days."
+      },
+      {
+        "texto_opcion": "`MERGE INTO target t USING (SELECT * FROM source WHERE created_at >= current_date() - INTERVAL '5' DAY) s ON t.key = s.key WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT * WHEN NOT MATCHED BY SOURCE AND s.deleted THEN DELETE`",
+        "es_correcta": false,
+        "explicacion": "NOT MATCHED BY SOURCE clauses have no source row, so source columns cannot be referenced in their condition or actions."
+      }
+    ],
+    "tags": [
+      "3.5",
+      "MERGE",
+      "WHEN NOT MATCHED BY SOURCE",
+      "incremental sync"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/delta/merge"
+    ]
+  },
+  {
+    "pregunta": "A job runs `MERGE INTO logs USING new_logs ON logs.uniqueId = new_logs.uniqueId WHEN NOT MATCHED THEN INSERT *`. After a producer retry, `new_logs` contains the same `uniqueId` twice, and that ID did not yet exist in `logs`. What happens, and what is the documented fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Only the first copy is inserted, because the merge evaluates source rows in order and the second copy then matches",
+        "es_correcta": false,
+        "explicacion": "Merge does not process source rows sequentially against its own inserts; both unmatched source rows are inserted."
+      },
+      {
+        "texto_opcion": "Both copies are inserted, because merge only checks existing target rows; deduplicate `new_logs` first",
+        "es_correcta": true,
+        "explicacion": "The docs note that the new dataset must be deduplicated within itself: merge matches against existing data, but duplicate data within the new dataset is inserted."
+      },
+      {
+        "texto_opcion": "The merge fails with a multiple-source-rows-matched error; aggregate the source to one row per key before merging",
+        "es_correcta": false,
+        "explicacion": "That error arises when several source rows match the same existing target row for an update or delete; here no target row exists, so both rows are simply inserted."
+      },
+      {
+        "texto_opcion": "Both copies are inserted, and the fix is to add `WHEN MATCHED THEN UPDATE SET *` so the second copy updates the first",
+        "es_correcta": false,
+        "explicacion": "A matched clause only applies to rows already in the target before the merge; it cannot match two source rows against each other."
+      }
+    ],
+    "tags": [
+      "3.5",
+      "MERGE",
+      "deduplication",
+      "source duplicates"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/delta/merge"
+    ]
+  },
+  {
+    "pregunta": "A merge on Databricks Runtime 16.4 LTS uses this statement:\n\n```sql\nMERGE INTO dim t USING updates s ON t.id = s.id\nWHEN MATCHED AND s.is_current THEN UPDATE SET *\n```\n\n`updates` has two rows for `id = 7`: one with `is_current = true` and one with `is_current = false`. The same statement failed on Databricks Runtime 15.4 LTS with a multiple-match error. Why does it behave differently on 16.4?",
+    "opciones": [
+      {
+        "texto_opcion": "On 16.4, MERGE rewrites the statement as two passes, applying the `is_current = false` row first and then the true row",
+        "es_correcta": false,
+        "explicacion": "The merge is not split into ordered passes; the change is that WHEN MATCHED conditions now participate in deciding whether a target row has multiple matches."
+      },
+      {
+        "texto_opcion": "On 16.4, schema evolution in MERGE is enabled by default, which relaxes the single-match rule for `UPDATE SET *`",
+        "es_correcta": false,
+        "explicacion": "Schema evolution concerns adding or altering columns; it does not change the rule that only one source row can match a given target row."
+      },
+      {
+        "texto_opcion": "From Runtime 16.0, WHEN MATCHED conditions also count when MERGE checks for duplicate matches",
+        "es_correcta": true,
+        "explicacion": "The docs state that only a single source row can match a target row, and that from Runtime 16.0 the WHEN MATCHED and ON conditions are evaluated together, whereas 15.4 LTS and below only consider the ON clause."
+      },
+      {
+        "texto_opcion": "On 16.4, MERGE automatically keeps the last source row per key in file order and ignores the others",
+        "es_correcta": false,
+        "explicacion": "There is no automatic last-row-wins behavior; with two source rows satisfying the conditions, the update is ambiguous and fails."
+      }
+    ],
+    "tags": [
+      "3.5",
+      "MERGE",
+      "duplicate matches",
+      "Databricks Runtime 16"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/delta/merge"
+    ]
+  },
+  {
+    "pregunta": "An engineer writes a merge with two WHEN MATCHED clauses:\n\n```sql\nMERGE INTO accounts t USING changes s ON t.id = s.id\nWHEN MATCHED THEN UPDATE SET t.balance = s.balance\nWHEN MATCHED AND s.op = 'D' THEN DELETE\nWHEN NOT MATCHED THEN INSERT *\n```\n\nWhat is the problem with this statement?",
+    "opciones": [
+      {
+        "texto_opcion": "With several WHEN MATCHED clauses, every clause except the last must have a condition, so this is invalid",
+        "es_correcta": true,
+        "explicacion": "Matched clauses are evaluated in order, and every clause except the last one must have a condition; the fix is to place the conditional DELETE first and the unconditional UPDATE last."
+      },
+      {
+        "texto_opcion": "WHEN NOT MATCHED THEN INSERT * cannot be combined with conditional WHEN MATCHED clauses in the same statement",
+        "es_correcta": false,
+        "explicacion": "Matched and not-matched clauses can be freely combined; the only issue is the ordering of the unconditional matched clause."
+      },
+      {
+        "texto_opcion": "A MERGE statement allows only one WHEN MATCHED clause, so updates and deletes must be split into two MERGE statements",
+        "es_correcta": false,
+        "explicacion": "Merge supports any number of WHEN MATCHED clauses, which can include an update and a delete action with conditions."
+      },
+      {
+        "texto_opcion": "DELETE is not allowed in a WHEN MATCHED clause; deletes must be expressed with WHEN NOT MATCHED BY SOURCE THEN DELETE",
+        "es_correcta": false,
+        "explicacion": "WHEN MATCHED clauses support update and delete actions; NOT MATCHED BY SOURCE handles target rows without any source row."
+      }
+    ],
+    "tags": [
+      "3.5",
+      "MERGE",
+      "clause semantics"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/delta/merge",
+      "https://docs.databricks.com/aws/en/sql/language-manual/delta-merge-into"
+    ]
+  },
+  {
+    "pregunta": "A customer table must flag, rather than delete, customers that no longer appear in the daily full snapshot `snap`, but only if they have not been seen for more than 5 days. Which clause added to `MERGE INTO customers t USING snap s ON t.key = s.key WHEN MATCHED THEN UPDATE SET t.lastSeen = s.ts` implements this?",
+    "opciones": [
+      {
+        "texto_opcion": "`WHEN NOT MATCHED AND t.lastSeen < current_date() - INTERVAL '5' DAY THEN UPDATE SET t.status = 'inactive'`",
+        "es_correcta": false,
+        "explicacion": "WHEN NOT MATCHED handles source rows with no target match and only supports the INSERT action, so it cannot update target rows."
+      },
+      {
+        "texto_opcion": "`WHEN NOT MATCHED BY SOURCE AND s.ts < current_date() - INTERVAL '5' DAY THEN UPDATE SET t.status = 'inactive'`",
+        "es_correcta": false,
+        "explicacion": "There is no source row for these target rows, so source columns such as `s.ts` cannot be referenced in a NOT MATCHED BY SOURCE clause."
+      },
+      {
+        "texto_opcion": "`WHEN NOT MATCHED BY SOURCE AND t.lastSeen < current_date() - INTERVAL '5' DAY THEN UPDATE SET t.status = 'inactive'`",
+        "es_correcta": true,
+        "explicacion": "NOT MATCHED BY SOURCE clauses can update or delete target rows with no source match, with an optional condition, and may only use literals or target columns, as in the documented example."
+      },
+      {
+        "texto_opcion": "`WHEN NOT MATCHED BY SOURCE THEN DELETE` followed by a separate `INSERT` of the deleted keys with `status = 'inactive'`",
+        "es_correcta": false,
+        "explicacion": "This deletes every unmatched row regardless of age and requires a second statement; the requirement is a conditional in-place update."
+      }
+    ],
+    "tags": [
+      "3.5",
+      "MERGE",
+      "WHEN NOT MATCHED BY SOURCE",
+      "soft delete"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/delta/merge"
     ]
   }
 ]

@@ -27,6 +27,9 @@
       "1.10",
       "Structured Streaming",
       "Watermarks"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/watermarks"
     ]
   },
   {
@@ -58,6 +61,9 @@
       "Structured Streaming",
       "foreachBatch",
       "MERGE"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/foreach"
     ]
   },
   {
@@ -88,6 +94,9 @@
       "1.10",
       "Structured Streaming",
       "Triggers"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/triggers"
     ]
   },
   {
@@ -118,6 +127,9 @@
       "1.10",
       "Structured Streaming",
       "Stream-static join"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/transform/join"
     ]
   },
   {
@@ -148,6 +160,9 @@
       "1.10",
       "Structured Streaming",
       "Deduplication"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/watermarks"
     ]
   },
   {
@@ -178,6 +193,9 @@
       "1.10",
       "Structured Streaming",
       "Checkpoints"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/checkpoints"
     ]
   },
   {
@@ -210,6 +228,9 @@
       "Output modes",
       "Watermarks",
       "foreachBatch"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/output-mode"
     ]
   },
   {
@@ -242,6 +263,450 @@
       "foreachBatch",
       "Idempotency",
       "Checkpoints"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/foreach"
+    ]
+  },
+  {
+    "pregunta": "A streaming query computes revenue per 1-hour tumbling window with `withWatermark(\"ts\", \"15 minutes\")` and runs in **append** mode. Micro-batch 1 contains events at 2:30pm ($10), 2:40pm ($15) and 3:10pm ($30). Micro-batch 2 contains one event at 3:20pm ($20). What does the query emit to the sink after micro-batch 2?",
+    "opciones": [
+      {
+        "texto_opcion": "Only the [2pm, 3pm] window with $25, because the watermark (3:05pm) has passed the end of that window",
+        "es_correcta": true,
+        "explicacion": "The output mode documentation walks through this exact case: after 3:20pm the watermark is 3:05pm, which is past the end of [2pm, 3pm], so append mode emits that window. The [3pm, 4pm] window can still change and is not emitted."
+      },
+      {
+        "texto_opcion": "Nothing yet, because append mode waits until the watermark passes the end of every open window before writing",
+        "es_correcta": false,
+        "explicacion": "Append mode emits each window individually as soon as the watermark passes its end; it does not wait for all windows."
+      },
+      {
+        "texto_opcion": "Both windows, [2pm, 3pm] with $25 and [3pm, 4pm] with $50, since both received data during the query run",
+        "es_correcta": false,
+        "explicacion": "Emitting windows that changed is update mode behavior. In append mode a window is emitted only once it can no longer change according to the watermark."
+      },
+      {
+        "texto_opcion": "Only the [3pm, 4pm] window with $50, because it is the window whose state changed in micro-batch 2",
+        "es_correcta": false,
+        "explicacion": "That is what update mode would emit. Append mode emits finalized windows, and [3pm, 4pm] is still open with a 3:05pm watermark."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "output modes",
+      "watermarks",
+      "append"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/output-mode"
+    ]
+  },
+  {
+    "pregunta": "A streaming job aggregates sensor readings into 10-minute windows with a 20-minute watermark. Each finished window is sent to a downstream ticketing service that opens a ticket per output record; duplicate tickets for the same window are costly. A latency of about 30 minutes is acceptable. Which output mode best fits this requirement?",
+    "opciones": [
+      {
+        "texto_opcion": "Update mode, because it emits each window as soon as it changes and the ticketing service can ignore later versions",
+        "es_correcta": false,
+        "explicacion": "Update mode writes a record every time its state changes, which would generate multiple writes per window and multiple tickets."
+      },
+      {
+        "texto_opcion": "Append mode, which emits each window once after the watermark passes, at least 20 minutes later",
+        "es_correcta": true,
+        "explicacion": "The output mode page recommends append mode when downstream services take a single action per write: records are emitted once, after the watermark delay. A 20-minute watermark fits the 30-minute tolerance."
+      },
+      {
+        "texto_opcion": "Complete mode, because emitting all windows on each trigger guarantees no window is ever missed",
+        "es_correcta": false,
+        "explicacion": "Complete mode emits all rows in the result each trigger, so every window would be sent repeatedly and state is never dropped."
+      },
+      {
+        "texto_opcion": "Update mode with a shorter 5-minute watermark, because a shorter watermark makes each window emit only once",
+        "es_correcta": false,
+        "explicacion": "The watermark length does not change update semantics; update mode still emits a row each time its aggregate changes."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "output modes",
+      "application semantics"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/output-mode"
+    ]
+  },
+  {
+    "pregunta": "A query performs a left outer stream-stream join of `impressions` with `clicks`, each with a watermark and a time-range join condition. Analysts complain that impressions without clicks appear in the output (with null click columns) only long after they occurred, while matched pairs appear quickly. What explains this behavior?",
+    "opciones": [
+      {
+        "texto_opcion": "The default `spark.sql.streaming.multipleWatermarkPolicy` of `max` delays null rows until the slowest stream catches up",
+        "es_correcta": false,
+        "explicacion": "The default policy is `min`, not `max`; the delay of unmatched rows comes from waiting for the lateness threshold in append mode."
+      },
+      {
+        "texto_opcion": "Stream-stream joins support only append mode, so unmatched rows wait for the lateness threshold",
+        "es_correcta": true,
+        "explicacion": "The watermarks documentation says joins between streams support only append mode, watermarks are mandatory for outer joins, and unmatched records are not written until the lateness threshold passes, because a match could still arrive."
+      },
+      {
+        "texto_opcion": "The state store flushes unmatched rows only during periodic checkpoint compaction",
+        "es_correcta": false,
+        "explicacion": "Unmatched-row emission is governed by the watermark threshold, not by checkpoint compaction."
+      },
+      {
+        "texto_opcion": "Outer joins run in complete mode, so unmatched rows are emitted only when the full result is rewritten on a schedule",
+        "es_correcta": false,
+        "explicacion": "Stream-stream joins support only append mode; complete mode is not used for joins."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "stream-stream joins",
+      "watermarks",
+      "outer join"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/watermarks"
+    ]
+  },
+  {
+    "pregunta": "A query unions two Kafka-fed streams, `eu_events` (watermark 10 minutes) and `us_events` (watermark 10 minutes), then runs a windowed aggregation in append mode. The `us_events` producer goes down for three hours. During this period no windows are emitted at all, although `eu_events` keeps flowing. What explains the stall, and what is the trade-off of the setting that would avoid it?",
+    "opciones": [
+      {
+        "texto_opcion": "The default global watermark is the minimum; a `max` policy keeps output moving but drops the slow stream's late data",
+        "es_correcta": true,
+        "explicacion": "Databricks docs explain that Structured Streaming uses the minimum watermark as the global watermark by default so a stalled stream holds back output. Setting the policy to `max` uses the fastest stream's watermark, which reduces latency but drops data from the slowest streams."
+      },
+      {
+        "texto_opcion": "Watermarks are ignored for unions, so the aggregation waits for all inputs; adding `dropDuplicatesWithinWatermark` restores progress",
+        "es_correcta": false,
+        "explicacion": "Watermarks are tracked per input and combined into a global watermark; deduplication does not change how the global watermark advances."
+      },
+      {
+        "texto_opcion": "The global watermark is the maximum across inputs by default; setting the policy to `min` would keep emitting `eu_events` windows safely",
+        "es_correcta": false,
+        "explicacion": "The default is `min`, not `max`. `min` is what causes output to wait for the slowest stream."
+      },
+      {
+        "texto_opcion": "Append mode cannot emit while any source has no new data; switching to complete mode emits windows without any data loss",
+        "es_correcta": false,
+        "explicacion": "Append mode emits when the global watermark passes window end; complete mode rewrites all results every trigger and never drops state, which is not a fix for this design."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "multiple watermarks",
+      "global watermark"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/watermarks"
+    ]
+  },
+  {
+    "pregunta": "A stateful streaming aggregation on Databricks Runtime 15.4 LTS was started months ago with `spark.sql.shuffle.partitions = 32`. Data volume grew tenfold and state operators are now the bottleneck. An engineer sets `spark.sql.shuffle.partitions = 256` in the job and restarts the query with the same checkpoint, but the Spark UI still shows 32 tasks for the stateful stage. What is the correct explanation and action?",
+    "opciones": [
+      {
+        "texto_opcion": "The value only applies after the RocksDB state store is enabled, so switch the state store provider and restart with the same checkpoint",
+        "es_correcta": false,
+        "explicacion": "The state management scheme cannot be changed between restarts without a new checkpoint, and it does not control shuffle partitions."
+      },
+      {
+        "texto_opcion": "The partition count is fixed when the checkpoint is created; a new checkpoint location is required",
+        "es_correcta": true,
+        "explicacion": "The stateful streaming page states that the number of shuffle partitions is fixed at checkpoint creation and changing the setting has no effect on a query that already has a checkpoint; a new checkpoint location is needed (on-demand repartitioning requires a newer runtime)."
+      },
+      {
+        "texto_opcion": "The setting must be passed as a `writeStream` option instead of a Spark conf for streaming queries to honor it",
+        "es_correcta": false,
+        "explicacion": "The shuffle partition count is a Spark configuration; the documented reason it is ignored is that the existing checkpoint fixes it."
+      },
+      {
+        "texto_opcion": "Adaptive query execution coalesced the partitions back to 32; disable AQE",
+        "es_correcta": false,
+        "explicacion": "The docs attribute the unchanged count to the checkpoint, not to AQE coalescing."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "shuffle partitions",
+      "checkpoint",
+      "stateful"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/stateful-streaming"
+    ]
+  },
+  {
+    "pregunta": "A stateful query on Databricks Runtime 15.4 LTS already uses the RocksDB state store, but checkpoint duration dominates every micro-batch. The team must lower end-to-end latency **without** losing the state accumulated over the last six months. Which action follows Databricks guidance?",
+    "opciones": [
+      {
+        "texto_opcion": "Delete the `state` folder inside the checkpoint so that RocksDB rebuilds a compact snapshot on the next micro-batch",
+        "es_correcta": false,
+        "explicacion": "Deleting checkpoint files makes the query start fresh and loses the six months of state, contrary to the requirement."
+      },
+      {
+        "texto_opcion": "Set `spark.sql.streaming.noDataMicroBatches.enabled` to `true` so the engine skips checkpointing for small batches",
+        "es_correcta": false,
+        "explicacion": "That setting controls whether micro-batches without data run (Databricks suggests false); it does not change how state is checkpointed."
+      },
+      {
+        "texto_opcion": "Set `spark.sql.streaming.stateStore.rocksdb.changelogCheckpointing.enabled` to `true` and restart the query on the same checkpoint",
+        "es_correcta": true,
+        "explicacion": "The RocksDB page says changelog checkpointing writes only changed records, lowers checkpoint duration and latency, is recommended for all stateful queries, and can be enabled on an existing stream while keeping its state."
+      },
+      {
+        "texto_opcion": "Switch the state store provider back to the default HDFS-backed provider, which writes smaller checkpoints, and reuse the checkpoint",
+        "es_correcta": false,
+        "explicacion": "The state management scheme can't be changed between restarts; changing it requires a new checkpoint location and loses state."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "RocksDB",
+      "changelog checkpointing"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/rocksdb-state-store",
+      "https://docs.databricks.com/aws/en/structured-streaming/stateful-streaming"
+    ]
+  },
+  {
+    "pregunta": "A streaming job writes to a Delta table inside `foreachBatch`:\n\n```python\ndef write(batch_df, batch_id):\n    try:\n        batch_df.write.mode(\"append\").saveAsTable(\"silver.payments\")\n    except Exception as e:\n        log.warning(f\"batch {batch_id} failed: {e}\")\n```\n\nAfter a storage outage, a few hours of payments are missing from `silver.payments`, but the stream never failed. Which change follows Databricks guidance?",
+    "opciones": [
+      {
+        "texto_opcion": "Replace `foreachBatch` with `trigger(availableNow=True)`, which retries failed micro-batches inside the same run",
+        "es_correcta": false,
+        "explicacion": "The trigger type does not change the swallowed exception; the micro-batch would still be committed as successful."
+      },
+      {
+        "texto_opcion": "Let errors propagate, write with `txnAppId` and `txnVersion=batch_id`, and let the job retry the query",
+        "es_correcta": true,
+        "explicacion": "The foreachBatch page says that for Delta targets you must use `txnAppId` and `txnVersion` bound to the batch ID, not catch and retry locally, and let errors propagate so the orchestrator can retry the whole batch without duplicates."
+      },
+      {
+        "texto_opcion": "Keep the try/except and retry the write up to five times before logging",
+        "es_correcta": false,
+        "explicacion": "Databricks recommends against local retry loops for Delta writes in foreachBatch; if retries still fail, the batch is skipped and data is lost the same way."
+      },
+      {
+        "texto_opcion": "Keep the try/except but write failed batches to a temporary view so the next micro-batch can union and re-append them",
+        "es_correcta": false,
+        "explicacion": "A temporary view does not survive restarts and appending without txn options risks duplicates; Databricks recommends propagating the error instead."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "foreachBatch",
+      "error handling",
+      "idempotency"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/foreach",
+      "https://docs.databricks.com/aws/en/structured-streaming/delta-lake"
+    ]
+  },
+  {
+    "pregunta": "A query deduplicates events with `withWatermark(\"ts\", \"15 minutes\").dropDuplicatesWithinWatermark([\"event_id\"])` and uses this `foreachBatch` function to push only a sample of each batch to a monitoring API:\n\n```python\ndef sample_out(batch_df, batch_id):\n    rows = batch_df.take(50)\n    post_to_monitor(rows)\n```\n\nThe query fails on the micro-batch **after** the first one that has more than 50 rows. What is the documented cause and fix?",
+    "opciones": [
+      {
+        "texto_opcion": "`take()` is not allowed in foreachBatch; use `batch_df.limit(50).write` instead",
+        "es_correcta": false,
+        "explicacion": "Actions are allowed in foreachBatch; `limit(50)` would still leave the rest of the batch unconsumed, so the failure would remain."
+      },
+      {
+        "texto_opcion": "The watermark is shorter than the micro-batch interval, so the state is evicted before it is written; increase it to 1 hour",
+        "es_correcta": false,
+        "explicacion": "The watermark length does not cause this failure; the documented cause is not consuming the entire batch DataFrame."
+      },
+      {
+        "texto_opcion": "`foreachBatch` cannot follow a stateful operator; move deduplication into the function using `dropDuplicates` on `batch_df`",
+        "es_correcta": false,
+        "explicacion": "foreachBatch is supported with stateful operators; the docs only require that each batch be fully consumed."
+      },
+      {
+        "texto_opcion": "With a stateful operator each batch must be fully consumed; consume the rest, e.g. `batch_df.foreach(...)`",
+        "es_correcta": true,
+        "explicacion": "The foreachBatch page states that with stateful operators such as dropDuplicatesWithinWatermark, each batch iteration must consume the entire DataFrame, otherwise the query fails with the next batch; its fix silently consumes the remainder with a no-op foreach."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "foreachBatch",
+      "stateful operators",
+      "consume batch"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/foreach"
+    ]
+  },
+  {
+    "pregunta": "A `foreachBatch` function streaming from a Delta table begins with:\n\n```python\ndef upsert(batch_df, batch_id):\n    max_ts = batch_df.agg(F.max(\"ts\")).first()[0]\n    spark.sql(f\"... WHERE ts > '{max_ts.isoformat()}'\")\n```\n\nThe query runs for weeks, then fails with `AttributeError: 'NoneType' object has no attribute 'isoformat'` right after a nightly `OPTIMIZE` on the source table that found no files to compact. What is the best fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Guard the function with `if batch_df.isEmpty(): return`, because Delta sources can produce empty micro-batches",
+        "es_correcta": true,
+        "explicacion": "The foreachBatch page says the function might receive an empty DataFrame, for example when OPTIMIZE with no files to process increments the table version, and that user code must handle empty DataFrames."
+      },
+      {
+        "texto_opcion": "Set `skipChangeCommits` on the source so that OPTIMIZE commits are ignored by the stream",
+        "es_correcta": false,
+        "explicacion": "`skipChangeCommits` ignores commits that modify or delete existing records; the documented fix for empty batches passed to foreachBatch is to handle them in code."
+      },
+      {
+        "texto_opcion": "Replace `first()[0]` with `collect()[0][0]`, which returns an empty string instead of `None` for empty input",
+        "es_correcta": false,
+        "explicacion": "The aggregate on empty input still returns null, so `collect()[0][0]` is also `None`; the code must check for empty batches."
+      },
+      {
+        "texto_opcion": "Stop running OPTIMIZE on streaming sources, because it rewrites files and breaks the checkpoint offsets",
+        "es_correcta": false,
+        "explicacion": "OPTIMIZE does not break checkpoints; Databricks only notes it can produce an empty micro-batch that the code must handle."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "foreachBatch",
+      "empty micro-batches",
+      "Delta source"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/foreach"
+    ]
+  },
+  {
+    "pregunta": "To save storage, an engineer starts two streaming queries from the same notebook:\n\n```python\nchk = \"/Volumes/raw/chk/web\"\nclicks.writeStream.option(\"checkpointLocation\", chk).toTable(\"bronze.clicks\")\nviews.writeStream.option(\"checkpointLocation\", chk).toTable(\"bronze.views\")\n```\n\nAfter a few restarts, one query fails with errors about unexpected offsets and the other re-processes data. Which statement best explains the issue?",
+    "opciones": [
+      {
+        "texto_opcion": "Checkpoints only store offsets, so sharing works, but both queries must read the same source with identical options",
+        "es_correcta": false,
+        "explicacion": "Checkpoints also store commits, state and query metadata, and Databricks states queries must never share a location."
+      },
+      {
+        "texto_opcion": "A checkpoint stores the query's identity, offsets, commits and state, so each query must have its own checkpoint location",
+        "es_correcta": true,
+        "explicacion": "The checkpoints page lists offsets, commits, state and the unique query ID as checkpoint contents and states that each query must have a different checkpoint location; multiple queries should never share one."
+      },
+      {
+        "texto_opcion": "The checkpoint must be on cloud object storage rather than a Unity Catalog volume for concurrent queries to share it safely",
+        "es_correcta": false,
+        "explicacion": "The docs use a volume path as the example checkpoint location; the problem is sharing, not the storage type."
+      },
+      {
+        "texto_opcion": "Sharing is supported when the targets differ, but the queries must be started in separate notebooks to avoid locking conflicts",
+        "es_correcta": false,
+        "explicacion": "Sharing a checkpoint is not supported regardless of where the queries are started."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "checkpoints",
+      "query isolation"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/checkpoints"
+    ]
+  },
+  {
+    "pregunta": "A Kafka streaming query that aggregates orders per customer has run for a year with a stable checkpoint, and its state must be preserved. Four changes are proposed for the next release. Which change can be deployed while restarting from the **same** checkpoint, according to Databricks guidance?",
+    "opciones": [
+      {
+        "texto_opcion": "Changing a stream-stream join from inner to left outer while keeping the same join keys",
+        "es_correcta": false,
+        "explicacion": "Changes in join type (outer or inner) of a stream-stream join are not allowed between restarts."
+      },
+      {
+        "texto_opcion": "Adding a `.where(\"country IS NOT NULL\")` filter and a `maxOffsetsPerTrigger` rate limit",
+        "es_correcta": true,
+        "explicacion": "The checkpoints page lists adding or removing filters and adding, deleting or modifying rate limits such as `maxOffsetsPerTrigger` as allowed changes."
+      },
+      {
+        "texto_opcion": "Changing the `subscribe` option from `orders` to `orders_v2` while keeping the rest of the query unchanged",
+        "es_correcta": false,
+        "explicacion": "Changes to subscribed topics are generally not allowed because results are unpredictable and typically require a new checkpoint."
+      },
+      {
+        "texto_opcion": "Adding `customer_tier` as a second grouping key of the streaming aggregation feeding the sink",
+        "es_correcta": false,
+        "explicacion": "Any change in number or type of grouping keys or aggregates in a streaming aggregation is not allowed between restarts."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "checkpoints",
+      "query changes",
+      "recovery"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/checkpoints"
+    ]
+  },
+  {
+    "pregunta": "A query on Databricks Runtime 18.2 unions `orders_us` and `orders_eu` streaming tables. It was started months ago without any source naming. The business now wants to add `orders_apac` to the union and, in the future, to add or remove regions without resetting progress for the others. Which plan is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "Enable source evolution, name every source with `.name()`, and restart once from a fresh checkpoint",
+        "es_correcta": true,
+        "explicacion": "By default sources are identified by position, so adding one breaks checkpoint compatibility. Source evolution with named sources allows adding, reordering and removing sources, but source naming requires a fresh checkpoint and cannot be enabled on an existing one."
+      },
+      {
+        "texto_opcion": "Name the sources with `.name()` and restart on the existing checkpoint; the existing sources are matched by name automatically",
+        "es_correcta": false,
+        "explicacion": "The docs list as a limitation that source naming requires a fresh checkpoint; it can't be enabled on a checkpoint created without it."
+      },
+      {
+        "texto_opcion": "Turn on source evolution only for `orders_apac`, leaving the two existing sources unnamed to preserve their offsets",
+        "es_correcta": false,
+        "explicacion": "When source evolution is enabled, every streaming source must be named; unnamed sources cause an UNNAMED_STREAMING_SOURCES_WITH_ENFORCEMENT error."
+      },
+      {
+        "texto_opcion": "Append `orders_apac` as the last source in the union; appending at the end keeps existing positions, so no configuration is needed",
+        "es_correcta": false,
+        "explicacion": "Any change to the number of input sources is not allowed by default because sources are identified by position in the plan."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "source evolution",
+      "checkpoints",
+      "union"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/checkpoints"
+    ]
+  },
+  {
+    "pregunta": "A streaming job ingesting a large backlog failed with an out-of-memory error on the driver-heavy first micro-batch. The engineer lowers `maxFilesPerTrigger` from 10,000 to 1,000 and restarts the job with the same checkpoint and cluster, but it fails again with the same error on the same batch. What explains this and what should be done?",
+    "opciones": [
+      {
+        "texto_opcion": "`maxFilesPerTrigger` is ignored after the first run of a query, so the batch size can only be changed with a new checkpoint",
+        "es_correcta": false,
+        "explicacion": "Rate limit changes are allowed and take effect, but only from the first newly planned batch, not the already planned one."
+      },
+      {
+        "texto_opcion": "The checkpoint is corrupted by the OOM; delete the `commits` folder so the batch is re-planned with the new limit",
+        "es_correcta": false,
+        "explicacion": "Deleting checkpoint files can cause reprocessing or a fresh start; nothing in the docs says the OOM corrupts the checkpoint."
+      },
+      {
+        "texto_opcion": "The new value is read only with `trigger(availableNow=True)`; switch the trigger",
+        "es_correcta": false,
+        "explicacion": "Admission control options apply to micro-batch triggers in general; the issue is that the failed batch was already planned."
+      },
+      {
+        "texto_opcion": "The previously planned batch runs first and new limits apply only to later batches; scale up compute",
+        "es_correcta": true,
+        "explicacion": "The production considerations page says that when a query restarts, the micro-batch planned during the previous run processes, configuration changes apply to the first new batch planned, and you might need to scale up compute for an oversized batch."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "recovery",
+      "micro-batch planning",
+      "restart"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/production",
+      "https://docs.databricks.com/aws/en/structured-streaming/checkpoints"
     ]
   }
 ]

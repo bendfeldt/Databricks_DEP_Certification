@@ -27,6 +27,9 @@
       "3.3",
       "AI functions",
       "ai_query"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_query"
     ]
   },
   {
@@ -57,6 +60,9 @@
       "3.3",
       "AI functions",
       "Error handling"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_query"
     ]
   },
   {
@@ -87,6 +93,9 @@
       "3.3",
       "AI functions",
       "Task-specific functions"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_analyze_sentiment"
     ]
   },
   {
@@ -117,6 +126,627 @@
       "3.3",
       "AI functions",
       "Structured output"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_query"
+    ]
+  },
+  {
+    "pregunta": "A support team wants each ticket tagged with every applicable category from `billing_issue`, `product_defect` and `shipping_issue`; a single ticket can describe a refund request and a broken product at the same time. Labels are often confused, so the team also wants to describe what each label means. They prefer a task-specific function over writing prompts.\n\nWhich call fits best?",
+    "opciones": [
+      {
+        "texto_opcion": "`ai_analyze_sentiment(body)` with a CASE expression mapping `negative` to `product_defect` and `mixed` to `billing_issue`",
+        "es_correcta": false,
+        "explicacion": "Sentiment returns positive, negative, neutral or mixed; it cannot identify ticket categories."
+      },
+      {
+        "texto_opcion": "`ai_classify(body, '[\"billing_issue\", \"product_defect\", \"shipping_issue\"]')` with default options, which returns every label that applies",
+        "es_correcta": false,
+        "explicacion": "Without multilabel set to true, ai_classify returns a single label, and a plain JSON array of labels cannot carry label descriptions."
+      },
+      {
+        "texto_opcion": "`ai_classify(body, '{\"billing_issue\": \"Payment or refund requests\", ...}', MAP('version', '2.1', 'multilabel', 'true'))`",
+        "es_correcta": true,
+        "explicacion": "ai_classify 2.x accepts a JSON object mapping labels to descriptions and returns several labels when multilabel is set to true."
+      },
+      {
+        "texto_opcion": "`ai_extract(body, '[\"billing_issue\", \"product_defect\", \"shipping_issue\"]')` to return one boolean per category",
+        "es_correcta": false,
+        "explicacion": "ai_extract returns extracted field values from the text, not membership in classification labels."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "ai_classify",
+      "Multi-label"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_classify",
+      "https://docs.databricks.com/aws/en/large-language-models/ai-functions"
+    ]
+  },
+  {
+    "pregunta": "A pipeline stores `ai_classify(...)` output (version 2.0) in a VARIANT column `result` and reads the label with `result:response[0]::string`. After the team pins `MAP('version', '2.1', 'enableConfidenceScores', 'true')`, downstream reports receive JSON objects instead of label names in that column.\n\nWhat change should they make to the downstream query?",
+    "opciones": [
+      {
+        "texto_opcion": "Read the label from the `value` key, for example `result:response[0].value::string`",
+        "es_correcta": true,
+        "explicacion": "In version 2.1, each classification in response is a per-label object with a value key, so moving from 2.0 to 2.1 is not output-compatible."
+      },
+      {
+        "texto_opcion": "Cast the whole result with `result::STRUCT<response STRING>`, which flattens version 2.1 output into the old format",
+        "es_correcta": false,
+        "explicacion": "Casting does not convert the per-label objects into plain strings; the label is read from the value key."
+      },
+      {
+        "texto_opcion": "Remove `enableConfidenceScores`, because version 2.1 returns plain label strings when no optional features are enabled",
+        "es_correcta": false,
+        "explicacion": "The 2.1 output shape applies to all 2.1 calls, even when the new options are disabled."
+      },
+      {
+        "texto_opcion": "Read the label from `result:metadata.label`, because version 2.1 moved the chosen label into the metadata field",
+        "es_correcta": false,
+        "explicacion": "Metadata holds details such as the version; labels remain in response as objects with a value key."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "ai_classify",
+      "Versioning"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_classify"
+    ]
+  },
+  {
+    "pregunta": "An engineer counts unclassified rows after running `ai_classify` (version 2.0) on 5 million product reviews stored in `reviews.body`:\n\n```sql\nSELECT count(*) FROM classified WHERE result IS NULL OR result:response IS NULL\n```\n\nThe count is 0, but about 40,000 reviews have a NULL `body`. Which predicate finds the rows whose input was NULL?",
+    "opciones": [
+      {
+        "texto_opcion": "`is_variant_null(result:response)` or `body IS NULL`",
+        "es_correcta": true,
+        "explicacion": "For NULL content, ai_classify returns a VARIANT (not NULL) whose response and error_message are null; the docs say to use is_variant_null(result:response) or filter on the input being NULL."
+      },
+      {
+        "texto_opcion": "`result:error_message IS NOT NULL`, because a NULL input is reported as an error",
+        "es_correcta": false,
+        "explicacion": "For NULL content, error_message is also null, so this predicate does not match those rows."
+      },
+      {
+        "texto_opcion": "`try_variant_get(result, '$.response', 'string') = ''`, because NULL inputs produce an empty label string",
+        "es_correcta": false,
+        "explicacion": "The response is a variant null, not an empty string."
+      },
+      {
+        "texto_opcion": "`size(result:response) = 0`, because NULL inputs return an empty response array",
+        "es_correcta": false,
+        "explicacion": "An empty array is returned when content cannot be classified, not when it is NULL; and size does not accept a VARIANT directly."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "ai_classify",
+      "NULL handling"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_classify",
+      "https://docs.databricks.com/aws/en/semi-structured/variant"
+    ]
+  },
+  {
+    "pregunta": "An analyst's query using `ai_summarize` works in a notebook on a cluster running Databricks Runtime 18.2. The same query fails when it is scheduled on the team's SQL warehouse, which is a Classic warehouse sized Large. The workspace is in a supported region.\n\nWhat change will let the scheduled query run?",
+    "opciones": [
+      {
+        "texto_opcion": "Grant the analyst `CAN QUERY` on the `ai_summarize` serving endpoint, which Classic warehouses check before inference",
+        "es_correcta": false,
+        "explicacion": "ai_summarize is a task-specific function and needs no endpoint argument; the failure comes from the Classic warehouse type."
+      },
+      {
+        "texto_opcion": "Run it on a Pro or serverless SQL warehouse, because AI functions are not available on Classic SQL warehouses",
+        "es_correcta": true,
+        "explicacion": "The AI Functions requirements state that they are not available on Classic SQL warehouses (Databricks SQL Classic)."
+      },
+      {
+        "texto_opcion": "Switch the warehouse channel to Preview, which enables AI functions on Classic SQL warehouses",
+        "es_correcta": false,
+        "explicacion": "No documented channel enables AI functions on Classic warehouses."
+      },
+      {
+        "texto_opcion": "Increase the Classic warehouse size to 2X-Large, because AI functions need more memory than a Large warehouse provides",
+        "es_correcta": false,
+        "explicacion": "The limitation is the warehouse type, not its size."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "Requirements",
+      "Troubleshooting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/large-language-models/ai-functions",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_summarize"
+    ]
+  },
+  {
+    "pregunta": "Thousands of supplier invoices (PDF) arrive in the volume `/Volumes/fin/raw/invoices/`. The team needs a SQL pipeline that turns each file into `invoice_id`, `vendor_name` and `total_amount` columns, without training a model or writing prompts.\n\n```sql\nWITH parsed AS (\n  SELECT path, ______ AS doc\n  FROM READ_FILES('/Volumes/fin/raw/invoices/', format => 'binaryFile'))\nSELECT path, ai_extract(doc, '[\"invoice_id\", \"vendor_name\", \"total_amount\"]') AS inv\nFROM parsed\n```\n\nWhich expression completes the query?",
+    "opciones": [
+      {
+        "texto_opcion": "`cast(content AS STRING)`, so that the PDF bytes are decoded as text before extraction",
+        "es_correcta": false,
+        "explicacion": "Casting PDF bytes to a string does not parse the document's layout or text."
+      },
+      {
+        "texto_opcion": "`ai_summarize(cast(content AS STRING))`, which reduces each invoice to plain text for ai_extract",
+        "es_correcta": false,
+        "explicacion": "ai_summarize generates a summary and would lose the field values; it also expects text, not raw PDF bytes."
+      },
+      {
+        "texto_opcion": "`ai_parse_document(content, MAP('version', '2.0'))`",
+        "es_correcta": true,
+        "explicacion": "ai_parse_document takes the binary content from the binaryFile reader and returns a VARIANT that ai_extract accepts directly as input."
+      },
+      {
+        "texto_opcion": "`ai_parse_document(path, MAP('version', '2.0'))`, passing the file path so the function reads the PDF itself",
+        "es_correcta": false,
+        "explicacion": "The content argument is a BINARY expression with the document bytes, not a path."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "ai_parse_document",
+      "ai_extract"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_parse_document",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_extract"
+    ]
+  },
+  {
+    "pregunta": "A data scientist runs `df = spark.read.format(\"binaryFile\").load(path).withColumn(\"parsed\", expr(\"ai_parse_document(content)\"))` and then calls `df.collect()` to post-process the results in Python. The collect step fails because of the column type, although `display(df)` works.\n\nWhich approach does Databricks document for bringing the parsed output into Python?",
+    "opciones": [
+      {
+        "texto_opcion": "Call `df.toPandas()` instead of `collect()`, because pandas conversion supports VARIANT natively",
+        "es_correcta": false,
+        "explicacion": "The documented approach is to convert the VARIANT to a JSON string first."
+      },
+      {
+        "texto_opcion": "Pass `MAP('outputFormat', 'json')` to `ai_parse_document` so that it returns a STRING column instead of VARIANT",
+        "es_correcta": false,
+        "explicacion": "No such option is documented; the function output is VARIANT."
+      },
+      {
+        "texto_opcion": "Convert the VARIANT with `to_json()` in SQL, then parse the resulting string in Python with `json.loads()`",
+        "es_correcta": true,
+        "explicacion": "ai_parse_document returns VARIANT, which cannot be collected by APIs that do not support VARIANT; the docs recommend to_json and json.loads."
+      },
+      {
+        "texto_opcion": "Cast `parsed` to `BINARY` before collecting, and decode it with `pickle.loads()` in Python",
+        "es_correcta": false,
+        "explicacion": "Casting to binary does not produce a documented serialized form for Python."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "ai_parse_document",
+      "PySpark"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_parse_document"
+    ]
+  },
+  {
+    "pregunta": "An `ai_extract` job (version 2.1) pulls a `currency` field from contracts. Downstream code expects only `USD`, `EUR` or `GBP`, but the current simple schema `[\"currency\"]` returns free-text values such as \"US dollars\" or \"euro\".\n\nHow should the schema be defined?",
+    "opciones": [
+      {
+        "texto_opcion": "Wrap the output in `ai_classify(result, '[\"USD\", \"EUR\", \"GBP\"]')` to map each currency name after extraction",
+        "es_correcta": false,
+        "explicacion": "This adds a second model call; ai_extract's enum type validates the values directly."
+      },
+      {
+        "texto_opcion": "Keep `[\"currency\"]` and add `MAP('instructions', 'Return ISO codes')`, which forces the output into a fixed list",
+        "es_correcta": false,
+        "explicacion": "Instructions guide quality but do not perform type validation against an allowed list; enum does."
+      },
+      {
+        "texto_opcion": "Use `\"currency\": {\"type\": \"string\", \"pattern\": \"USD|EUR|GBP\"}` to apply a regular expression to the value",
+        "es_correcta": false,
+        "explicacion": "The documented supported types are string, integer, number, boolean and enum; no pattern keyword is documented."
+      },
+      {
+        "texto_opcion": "Use an advanced JSON schema with `\"currency\": {\"type\": \"enum\", \"labels\": [\"USD\", \"EUR\", \"GBP\"]}`",
+        "es_correcta": true,
+        "explicacion": "ai_extract 2.x supports enum types whose allowed values are listed in labels; if no listed value is found, the result is null."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "ai_extract",
+      "Schema"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_extract"
+    ]
+  },
+  {
+    "pregunta": "A legal team uses `ai_extract` on 200-page contracts. The schema is deeply nested and includes an array of payment terms that can contain hundreds of entries spread across many pages. Results are often incomplete for the longest documents.\n\nWhich option is designed for this workload?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `MAP('enableCitations', 'true')`, which makes the function read every page before extracting fields",
+        "es_correcta": false,
+        "explicacion": "Citations indicate where in the document each value came from; they are not a mode for long, complex extraction."
+      },
+      {
+        "texto_opcion": "Set `MAP('mode', 'precision')` so extraction is optimized for long documents, large outputs and complex nested schemas",
+        "es_correcta": true,
+        "explicacion": "The ai_extract docs describe precision mode for long documents, high-volume outputs and complex schemas, such as hundreds of line items or terms across multi-page documents."
+      },
+      {
+        "texto_opcion": "Switch to `ai_extract` version 1.0, which uses a larger context window for long documents",
+        "es_correcta": false,
+        "explicacion": "Version 1.0 is a legacy interface and does not support rich nested schemas."
+      },
+      {
+        "texto_opcion": "Split each contract into 20-page chunks and call `ai_extract` with the simple array schema on every chunk",
+        "es_correcta": false,
+        "explicacion": "Chunking loses cross-page context and the simple schema cannot represent nested arrays; precision mode is designed for this case."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "ai_extract",
+      "Long documents"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_extract"
+    ]
+  },
+  {
+    "pregunta": "A team redacts support transcripts with:\n\n```sql\nSELECT ai_mask(transcript, array('NAME', 'EMAIL_ADDRESS')) FROM tickets\n```\n\nThey expected placeholders such as `[NAME]` and a VARIANT result, but they get a STRING in which values are replaced with `[MASKED]`. The workspace has no compliance security profile and the version 2.0 Beta is enabled.\n\nWhat is the cause?",
+    "opciones": [
+      {
+        "texto_opcion": "The classifier names must be lowercase, so version 2.0 did not recognise them and fell back to generic masking",
+        "es_correcta": false,
+        "explicacion": "Classifier names are case-insensitive, so NAME and EMAIL_ADDRESS are valid as written; the problem is that the version option was not passed."
+      },
+      {
+        "texto_opcion": "Without the version 2.0 option the call runs version 1.0, which reads the names as labels and returns `[MASKED]`",
+        "es_correcta": true,
+        "explicacion": "Version 1.0 is the default; classifier names passed without the version option are read as labels, and version 1.0 returns a STRING with [MASKED]."
+      },
+      {
+        "texto_opcion": "Version 2.0 returns `[MASKED]` for any classifier outside its 18-classifier default set",
+        "es_correcta": false,
+        "explicacion": "NAME and EMAIL_ADDRESS are in the default set, and version 2.0 uses classifier placeholders such as [NAME]."
+      },
+      {
+        "texto_opcion": "Version 2.0 only masks text extracted by `ai_parse_document`, so plain STRING columns use version 1.0 automatically",
+        "es_correcta": false,
+        "explicacion": "Version 2.0 accepts a STRING content argument; the version is chosen by the options map."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "ai_mask",
+      "Troubleshooting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_mask"
+    ]
+  },
+  {
+    "pregunta": "A healthcare company's workspace runs with the compliance security profile for HIPAA. The data team wants to redact patient names and phone numbers from free-text clinical notes using an AI function inside a scheduled job, and has read that a newer version of the function uses a Databricks-built detection model.\n\nWhich statement is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "Use `ai_mask` version 2.0, because only the Databricks-built detection model is HIPAA compliant",
+        "es_correcta": false,
+        "explicacion": "Version 1.0 is the HIPAA compliant Public Preview; version 2.0 is Beta and excluded from compliance-profile workspaces."
+      },
+      {
+        "texto_opcion": "Use `ai_mask` version 1.0, because version 2.0 isn't available on workspaces with the compliance security profile",
+        "es_correcta": true,
+        "explicacion": "The docs state that ai_mask version 2.0 is not available on workspaces with the compliance security profile, such as HIPAA, and that version 1.0 should be used there."
+      },
+      {
+        "texto_opcion": "Use `ai_mask` with no options, because it selects version 2.0 automatically on compliance-profile workspaces",
+        "es_correcta": false,
+        "explicacion": "Without options, the function always runs version 1.0, the default."
+      },
+      {
+        "texto_opcion": "AI functions cannot be used on compliance-profile workspaces, so the team must write regular expressions",
+        "es_correcta": false,
+        "explicacion": "ai_mask version 1.0 is documented for use on these workspaces."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "ai_mask",
+      "Compliance"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_mask"
+    ]
+  },
+  {
+    "pregunta": "An engineer calls a Databricks-hosted chat model with `ai_query` and passes `modelParameters => named_struct('max_tokens', 200, 'temperature', temp_col)`, where `temp_col` is a column holding a different temperature per prompt category. The query is rejected.\n\nWhich statement explains this and describes the default behaviour?",
+    "opciones": [
+      {
+        "texto_opcion": "The temperature must be passed in `responseFormat`; if omitted, the model uses its provider default of 1.0",
+        "es_correcta": false,
+        "explicacion": "responseFormat specifies output structure; temperature belongs in modelParameters and defaults to 0.0."
+      },
+      {
+        "texto_opcion": "`modelParameters` is only supported for custom model endpoints; foundation models use the endpoint's configured temperature",
+        "es_correcta": false,
+        "explicacion": "modelParameters applies to chat, completion and embedding models for foundation or external models."
+      },
+      {
+        "texto_opcion": "Model parameters must be constants, not data dependent; if temperature is omitted, ai_query uses a default of 0.0",
+        "es_correcta": true,
+        "explicacion": "The ai_query reference states that modelParameters must be constant and that temperature defaults to 0.0 when not specified."
+      },
+      {
+        "texto_opcion": "Per-row parameters are supported but require `failOnError => false`; otherwise ai_query defaults to temperature 0.7",
+        "es_correcta": false,
+        "explicacion": "failOnError controls error reporting, not parameter handling, and the documented default temperature is 0.0."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "ai_query",
+      "modelParameters"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_query"
+    ]
+  },
+  {
+    "pregunta": "A team must summarise 30 million documents once with `ai_query`. Their draft splits the table into 3,000 chunks of 10,000 rows and loops over them from a notebook, calling a provisioned throughput endpoint they created. They ask for Databricks' production recommendation.\n\nWhat should they do?",
+    "opciones": [
+      {
+        "texto_opcion": "Submit the full dataset in one query against a Databricks-hosted foundation model endpoint (prefixed `databricks-`)",
+        "es_correcta": true,
+        "explicacion": "AI Functions manage parallelization, retries and scaling, so Databricks advises submitting the whole dataset in a single query and using Databricks-hosted provisionless endpoints rather than provisioned throughput."
+      },
+      {
+        "texto_opcion": "Rewrite the loop as a pandas UDF that calls the endpoint's REST API, so Spark parallelises the requests itself",
+        "es_correcta": false,
+        "explicacion": "This rebuilds retries and scaling by hand; ai_query on a hosted endpoint is the documented batch approach."
+      },
+      {
+        "texto_opcion": "Keep the chunking loop but run the chunks concurrently with a thread pool, so throughput scales with the number of threads",
+        "es_correcta": false,
+        "explicacion": "Databricks advises against manually splitting the dataset into small batches; AI Functions handle parallelization."
+      },
+      {
+        "texto_opcion": "Keep the provisioned throughput endpoint and set `failOnError => false` so that the loop never restarts a chunk",
+        "es_correcta": false,
+        "explicacion": "failOnError handles per-row errors; it does not address the recommended endpoint type or batching approach."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "ai_query",
+      "Batch inference"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/large-language-models/ai-functions",
+      "https://docs.databricks.com/aws/en/large-language-models/batch-inference-pipelines"
+    ]
+  },
+  {
+    "pregunta": "FinOps needs the monthly inference cost of `ai_classify` and `ai_extract` calls made by several jobs. Other AI workloads are already attributed correctly. An analyst filters `system.billing.usage` on `billing_origin_product = 'MODEL_SERVING'` and the `BATCH_INFERENCE` offering type, but these functions do not appear.\n\nWhere are these costs recorded?",
+    "opciones": [
+      {
+        "texto_opcion": "Under the `AI_FUNCTIONS` product, filterable by `product_features.ai_functions.ai_function`",
+        "es_correcta": true,
+        "explicacion": "ai_classify, ai_extract, ai_parse_document and ai_search inference costs are recorded under AI_FUNCTIONS, unlike ai_summarize or ai_mask, which use MODEL_SERVING with BATCH_INFERENCE."
+      },
+      {
+        "texto_opcion": "Only in the job's compute usage, because task-specific functions run entirely on the compute that submits them",
+        "es_correcta": false,
+        "explicacion": "Task-specific functions run inference on Databricks-managed serverless infrastructure billed in addition to query compute."
+      },
+      {
+        "texto_opcion": "Under `SQL`, because AI functions are billed as part of the SQL warehouse DBUs that run the query",
+        "es_correcta": false,
+        "explicacion": "Query compute is billed separately; the inference cost for these functions is recorded under AI_FUNCTIONS."
+      },
+      {
+        "texto_opcion": "Under `MODEL_SERVING`, but only after joining with `system.serving.served_entities` on the endpoint name",
+        "es_correcta": false,
+        "explicacion": "These functions have no user-specified endpoint; their costs are recorded under the AI_FUNCTIONS product."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "Cost",
+      "System tables"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/large-language-models/ai-functions"
+    ]
+  },
+  {
+    "pregunta": "A long-running query in a notebook on a cluster running Databricks Runtime 17.3 LTS ML applies `ai_query` to 4 million rows. After 40 minutes, the engineer wants to know how many inferences have completed and how many failed so far, without stopping the query or adding instrumentation code.\n\nWhere can this be seen?",
+    "opciones": [
+      {
+        "texto_opcion": "Query `system.serving.endpoint_usage`, which records each `ai_query` inference with a completed or failed status as it happens",
+        "es_correcta": false,
+        "explicacion": "System tables are populated with a delay and are not the documented way to follow an in-flight query; Databricks documents the AI Query node of the query profile for completed and failed inference counts."
+      },
+      {
+        "texto_opcion": "Open the query profile from the running query and select the AI Query node to see completed and failed inference counts",
+        "es_correcta": true,
+        "explicacion": "Databricks documents monitoring AI Functions progress through the query profile, whose AI Query metrics show completed and failed inferences."
+      },
+      {
+        "texto_opcion": "Run `DESCRIBE HISTORY` on the target table, which shows a row per committed inference batch",
+        "es_correcta": false,
+        "explicacion": "The query has not written results yet, and table history does not report inference success or failure."
+      },
+      {
+        "texto_opcion": "Open the Spark UI and count the tasks in the stage, since each inference is executed as one Spark task",
+        "es_correcta": false,
+        "explicacion": "AI Functions batch and parallelize requests; task counts do not equal inference counts."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "Monitoring",
+      "Query profile"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/large-language-models/ai-functions"
+    ]
+  },
+  {
+    "pregunta": "A pipeline enriches news articles with `ai_query`, using a `json_schema` response format with an enum of six categories, and stores the result in `meta_data`. The team wants rows whose LLM-produced `category` is outside the allowed list to be removed from the validated table, while the pipeline continues.\n\n```python\n@dp.materialized_view()\n______\ndef news_validated():\n    return spark.read.table(\"news_categorized\")\n```\n\nWhich decorator completes the definition?",
+    "opciones": [
+      {
+        "texto_opcion": "`@dp.expect_or_drop(\"valid_category\", \"get_json_object(meta_data, '$.category') IN ('Politics', 'Sports', ...)\")`",
+        "es_correcta": true,
+        "explicacion": "expect_or_drop removes rows that violate the constraint and keeps the update running, matching the requirement to validate LLM output."
+      },
+      {
+        "texto_opcion": "`@dp.table(schema=\"category STRING CHECK (category IN (...))\")` to reject invalid categories at write time",
+        "es_correcta": false,
+        "explicacion": "A dataset cannot be declared with both @dp.materialized_view and @dp.table, and row-level validation of query results is declared with the expect decorators."
+      },
+      {
+        "texto_opcion": "`@dp.expect(\"valid_category\", \"get_json_object(meta_data, '$.category') IN ('Politics', 'Sports', ...)\")`",
+        "es_correcta": false,
+        "explicacion": "expect only records violations in metrics; invalid rows are still written to the table."
+      },
+      {
+        "texto_opcion": "`@dp.expect_or_fail(\"valid_category\", \"get_json_object(meta_data, '$.category') IN ('Politics', 'Sports', ...)\")`",
+        "es_correcta": false,
+        "explicacion": "expect_or_fail stops the update on the first invalid row instead of removing it."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "Lakeflow Declarative Pipelines",
+      "Expectations"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/expectations",
+      "https://docs.databricks.com/aws/en/large-language-models/batch-inference-pipelines"
+    ]
+  },
+  {
+    "pregunta": "A retail team stores product photos (JPEG and PNG) and some TIFF scans in `/Volumes/retail/media/photos/`. Results will be stored in a gold table for search. They want a SQL query that asks a Databricks-hosted vision model to describe each image in ten words.\n\nWhich statement is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "Use `ai_parse_document(content)` on every image first, because `ai_query` accepts only text requests",
+        "es_correcta": false,
+        "explicacion": "ai_query natively supports multimodal image input with the files parameter."
+      },
+      {
+        "texto_opcion": "Use `read_files` in `binaryFile` format and `ai_query(..., files => content)`; only JPEG and PNG are supported",
+        "es_correcta": true,
+        "explicacion": "ai_query supports multimodal input via files => content from read_files, and only JPEG and PNG image inputs are supported."
+      },
+      {
+        "texto_opcion": "Convert the images to base64 strings and concatenate them into the prompt text, which supports all image formats",
+        "es_correcta": false,
+        "explicacion": "The documented interface is the files parameter with binary content, restricted to JPEG and PNG."
+      },
+      {
+        "texto_opcion": "Pass the file path as the request, `ai_query(endpoint, path)`, and the model loads any image format from the volume",
+        "es_correcta": false,
+        "explicacion": "The image bytes are passed with files => content; the model does not load paths, and only JPEG and PNG are supported."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "ai_query",
+      "Multimodal"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_query"
+    ]
+  },
+  {
+    "pregunta": "A data engineer wants analysts to standardise product descriptions with an LLM through a reusable SQL function, without giving each analyst direct permissions on the model serving endpoint. The function `std_desc(text STRING)` wraps a call to `ai_query`.\n\nWhich setup meets the requirement?",
+    "opciones": [
+      {
+        "texto_opcion": "Grant analysts `USE CONNECTION` on the endpoint and `SELECT` on the function, so they can call it in queries",
+        "es_correcta": false,
+        "explicacion": "USE CONNECTION applies to Unity Catalog connections, and functions are granted with EXECUTE, not SELECT."
+      },
+      {
+        "texto_opcion": "Define the function as a user with `CAN QUERY` on the endpoint and `GRANT EXECUTE` on it to the analysts",
+        "es_correcta": true,
+        "explicacion": "The ai_query reference states that the definer must have CAN QUERY on the endpoint and shows wrapping ai_query in a UDF and granting EXECUTE to users."
+      },
+      {
+        "texto_opcion": "Give each analyst `CAN MANAGE` on the endpoint, because UDFs run `ai_query` with the caller's endpoint permissions",
+        "es_correcta": false,
+        "explicacion": "The documented requirement is CAN QUERY for the definer; granting CAN MANAGE to all analysts exceeds the need."
+      },
+      {
+        "texto_opcion": "Store a personal access token in a secret and pass it to `ai_query` as an extra argument inside the function",
+        "es_correcta": false,
+        "explicacion": "ai_query has no token argument; endpoint access is governed by permissions on the endpoint."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "ai_query",
+      "Governance"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_query"
+    ]
+  },
+  {
+    "pregunta": "A master-data team must suggest the ten closest matches in `crm.accounts.company_name` for each incoming supplier name such as \"Databricks Incorporated\", to help stewards review possible duplicates. Exact string comparison misses most matches.\n\nWhich approach fits the documented behaviour of a task-specific AI function?",
+    "opciones": [
+      {
+        "texto_opcion": "Use `ai_analyze_sentiment` on both names and match accounts whose sentiment value is the same",
+        "es_correcta": false,
+        "explicacion": "Sentiment has only four values and says nothing about whether names refer to the same company."
+      },
+      {
+        "texto_opcion": "Order candidates by `ai_similarity(company_name, supplier_name) DESC` and keep the top ten, treating scores as relative rankings",
+        "es_correcta": true,
+        "explicacion": "ai_similarity computes a semantic similarity score; the docs say the score is relative and should be used only for ranking."
+      },
+      {
+        "texto_opcion": "Use `ai_classify(supplier_name, company_name)`, passing every CRM name as a label, to choose the matching account",
+        "es_correcta": false,
+        "explicacion": "ai_classify needs a label set of 2 to 500 labels and returns a category, not ranked matches."
+      },
+      {
+        "texto_opcion": "Keep candidates where `ai_similarity(company_name, supplier_name) > 0.8`, since that value is a calibrated probability of a true duplicate",
+        "es_correcta": false,
+        "explicacion": "The output is relative and meant for ranking, not a calibrated probability threshold."
+      }
+    ],
+    "tags": [
+      "3.3",
+      "AI functions",
+      "ai_similarity",
+      "Matching"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_similarity"
     ]
   }
 ]

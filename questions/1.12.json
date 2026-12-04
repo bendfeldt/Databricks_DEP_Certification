@@ -27,6 +27,9 @@
       "1.12",
       "Serverless",
       "Performance mode"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/performance-modes"
     ]
   },
   {
@@ -57,6 +60,10 @@
       "1.12",
       "Serverless",
       "High memory"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/run-serverless-jobs",
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
     ]
   },
   {
@@ -88,6 +95,9 @@
       "Serverless",
       "Auto-optimization",
       "Retries"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/run-serverless-jobs"
     ]
   },
   {
@@ -119,6 +129,11 @@
       "Serverless",
       "Environment versions",
       "Dependencies"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/run-serverless-jobs",
+      "https://docs.databricks.com/aws/en/compute/serverless/best-practices",
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
     ]
   },
   {
@@ -149,6 +164,9 @@
       "1.12",
       "Serverless",
       "Streaming triggers"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/limitations"
     ]
   },
   {
@@ -179,6 +197,9 @@
       "1.12",
       "Compute choice",
       "Serverless limitations"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/limitations"
     ]
   },
   {
@@ -211,6 +232,447 @@
       "Performance mode",
       "Lakeflow Jobs",
       "Run Job task"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/performance-modes"
+    ]
+  },
+  {
+    "pregunta": "An external orchestrator creates a one-time serverless run for each nightly backfill partition:\n\n```bash\ncurl -X POST \"$DATABRICKS_HOST/api/2.2/jobs/runs/submit\" -d '{\n  \"run_name\": \"backfill_2026_11_30\",\n  \"tasks\": [{\"task_key\": \"load\", \"notebook_task\": {\"notebook_path\": \"/Workspace/etl/load\"}}]\n}'\n```\n\nThe team turned off **Performance optimized** on a template job in the UI, but billing shows these runs still use performance-optimized mode. How should they get standard mode?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `spark.databricks.performance.mode=standard` to the Spark configuration of each submitted task",
+        "es_correcta": false,
+        "explicacion": "Performance mode is not set through a Spark configuration; for one-time runs it is the `performance_target` field of the request."
+      },
+      {
+        "texto_opcion": "Submit the runs with `serverless: false` and a job cluster sized for standard throughput",
+        "es_correcta": false,
+        "explicacion": "That moves the run to classic compute, where performance mode does not apply, instead of running serverless in standard mode."
+      },
+      {
+        "texto_opcion": "Set `performance_target` to `STANDARD` in each `runs/submit` request body",
+        "es_correcta": true,
+        "explicacion": "The performance modes page states that for one-time runs created with `runs/submit`, you set `performance_target` in the request body; if it is omitted, the run uses performance-optimized mode. A setting on another job does not apply."
+      },
+      {
+        "texto_opcion": "Have a workspace admin set standard mode as the default for the workspace in the admin settings",
+        "es_correcta": false,
+        "explicacion": "The docs describe performance mode as set per job, per run (`performance_target`) or per refresh schedule; there is no workspace default described."
+      }
+    ],
+    "tags": [
+      "1.12",
+      "performance mode",
+      "runs/submit"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/performance-modes"
+    ]
+  },
+  {
+    "pregunta": "A bundle deploys a nightly ETL job to `dev` and `prod`. Production must run in standard mode to save DBUs, while developers want fast startup when they deploy to `dev`. Last week someone turned **Performance optimized** off in the prod Jobs UI, but it reverted after the next deployment. Which configuration is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `performance_target: STANDARD` only in the prod target and lock the job in the UI with CAN VIEW permissions for everyone",
+        "es_correcta": false,
+        "explicacion": "Permissions do not stop the bundle from redeploying settings; the root issue is that the mode must be declared in the bundle, and the dev default would then be performance-optimized anyway."
+      },
+      {
+        "texto_opcion": "Set `performance_target: STANDARD` on the job and override it to `PERFORMANCE_OPTIMIZED` in the dev target",
+        "es_correcta": true,
+        "explicacion": "The docs show exactly this bundle pattern and note that when a bundle deploys a job, the next deployment overwrites UI changes, so the mode must be changed in configuration."
+      },
+      {
+        "texto_opcion": "Set `mode: production` on the prod target, which implies standard mode",
+        "es_correcta": false,
+        "explicacion": "The bundle docs set the mode with `performance_target` on the job resource; a target deployment mode is not described as changing it."
+      },
+      {
+        "texto_opcion": "Keep the bundle unchanged and use `databricks jobs update` after each deploy to set `STANDARD` on the prod job",
+        "es_correcta": false,
+        "explicacion": "The next deployment would overwrite it again; Databricks says to change the mode in the bundle configuration."
+      }
+    ],
+    "tags": [
+      "1.12",
+      "performance mode",
+      "bundles",
+      "targets"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/performance-modes"
+    ]
+  },
+  {
+    "pregunta": "To cut costs, a team switched every serverless job to standard mode. A job that runs every 5 minutes to process small micro-batches now frequently overlaps with its next scheduled run, and data freshness targets are missed, although each run processes the same small amount of data as before. What is the best explanation and action?",
+    "opciones": [
+      {
+        "texto_opcion": "Standard mode runs on a different, slower serverless runtime; pin the environment version to restore the old speed",
+        "es_correcta": false,
+        "explicacion": "Both modes run on the same serverless runtime and produce the same results; the difference is startup and scale-up behavior."
+      },
+      {
+        "texto_opcion": "Standard mode charges a higher DBU price, so the job was throttled by a budget policy; raise the policy limit",
+        "es_correcta": false,
+        "explicacion": "Standard mode uses the same price per DBU and the same SKU, and consumes fewer DBUs."
+      },
+      {
+        "texto_opcion": "Standard mode disables autoscaling; add more parallel tasks to compensate",
+        "es_correcta": false,
+        "explicacion": "Standard mode can add compute more slowly, but the dominant issue for a 5-minute cadence is the typical 4 to 6 minute startup."
+      },
+      {
+        "texto_opcion": "Standard mode usually needs 4 to 6 minutes to start; move this job back to performance-optimized",
+        "es_correcta": true,
+        "explicacion": "Databricks lists jobs that run every few minutes and short jobs where startup is a large share of run time as workloads for performance-optimized mode; standard mode typically starts in 4 to 6 minutes."
+      }
+    ],
+    "tags": [
+      "1.12",
+      "performance mode",
+      "frequent jobs"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/performance-modes"
+    ]
+  },
+  {
+    "pregunta": "A serverless Lakeflow pipeline runs in the pipeline's built-in **continuous** mode for a dashboard that tolerates several minutes of latency. The FinOps team asks to run it in standard mode to save DBUs, but there is no option to change the mode on the pipeline. Which approach is supported?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `performance_target: STANDARD` in the pipeline settings JSON, next to `continuous: true`",
+        "es_correcta": false,
+        "explicacion": "A serverless pipeline uses the performance mode of the job that runs it; the built-in continuous mode is always performance-optimized."
+      },
+      {
+        "texto_opcion": "Start manual triggered updates every few minutes from the pipeline page, which run in standard mode by default",
+        "es_correcta": false,
+        "explicacion": "Manually started triggered updates run in performance-optimized mode (except a selective full refresh)."
+      },
+      {
+        "texto_opcion": "Convert the pipeline's tables to materialized views with a refresh schedule, which can only run in performance-optimized mode",
+        "es_correcta": false,
+        "explicacion": "Scheduled refreshes from the table definition default to standard mode; that option is also a redesign rather than the supported path for a continuous pipeline."
+      },
+      {
+        "texto_opcion": "Run the pipeline from a continuous job with **Performance optimized** turned off for that job",
+        "es_correcta": true,
+        "explicacion": "The docs say a pipeline in built-in continuous mode runs in performance-optimized mode and can't be changed; to run it in standard mode, run it with a continuous job and turn off Performance optimized for that job."
+      }
+    ],
+    "tags": [
+      "1.12",
+      "performance mode",
+      "continuous pipelines"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/performance-modes"
+    ]
+  },
+  {
+    "pregunta": "A job is configured as standard mode, but operators sometimes use **Run now with different settings** and repairs, and some tasks run on classic compute. A FinOps analyst needs to know which mode each serverless run actually used, across hundreds of jobs, to compare costs. Which source is most appropriate?",
+    "opciones": [
+      {
+        "texto_opcion": "The `compute.mode` tag recorded for each run in the serverless compute event log",
+        "es_correcta": false,
+        "explicacion": "Compute event logs are not supported on serverless compute, and no such tag is documented."
+      },
+      {
+        "texto_opcion": "The Spark UI of each run, which shows the performance mode on the Environment tab",
+        "es_correcta": false,
+        "explicacion": "The Spark UI is not available on serverless compute."
+      },
+      {
+        "texto_opcion": "The job's `performance_target` field returned by the Jobs API `jobs/get` call",
+        "es_correcta": false,
+        "explicacion": "That is the job setting; single runs and repairs can use a different mode, so it does not show what each run used."
+      },
+      {
+        "texto_opcion": "The `product_features.performance_target` column in the billable usage table",
+        "es_correcta": true,
+        "explicacion": "The docs say the mode a run uses can differ from the job setting, and that the billable usage system table records it in `product_features.performance_target` for serverless jobs and pipelines; the Jobs API also exposes `effective_performance_target` per run."
+      }
+    ],
+    "tags": [
+      "1.12",
+      "performance mode",
+      "verification"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/performance-modes"
+    ]
+  },
+  {
+    "pregunta": "A serverless notebook task fails with out-of-memory errors in two places: a pandas reshaping step that runs in the notebook's Python process, and, after that is fixed locally, a large Spark shuffle join on 2 TB of data. An engineer proposes setting **Memory: High** in the notebook's Environment side pane to fix both. What should they expect?",
+    "opciones": [
+      {
+        "texto_opcion": "It raises REPL memory from 16 GB to 32 GB, which can fix the pandas step but not Spark session memory",
+        "es_correcta": true,
+        "explicacion": "The docs state the memory setting increases the REPL memory used when running code in the notebook and doesn't affect the memory size of the Spark session; it also has a higher DBU emission rate."
+      },
+      {
+        "texto_opcion": "High memory can be set only at the job level in the task's compute settings, not in the notebook",
+        "es_correcta": false,
+        "explicacion": "It is configured in the notebook's Environment side pane under Memory."
+      },
+      {
+        "texto_opcion": "High memory applies only to interactive runs; job runs of the notebook always use standard memory",
+        "es_correcta": false,
+        "explicacion": "The memory setting also applies to notebook job tasks that run using the notebook's memory preferences."
+      },
+      {
+        "texto_opcion": "High memory doubles memory for both the REPL and the Spark executors, so both failures are addressed at the same DBU rate",
+        "es_correcta": false,
+        "explicacion": "The setting doesn't affect the Spark session, and serverless usage with high memory has a higher DBU emission rate."
+      }
+    ],
+    "tags": [
+      "1.12",
+      "high memory",
+      "notebook tasks"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies",
+      "https://docs.databricks.com/aws/en/jobs/run-serverless-jobs"
+    ]
+  },
+  {
+    "pregunta": "An external scheduler starts serverless notebook runs through the Jobs API `runs/submit` endpoint with no environment configured. Months later, without any code change, a run fails because a pre-installed library changed. A similar job created in the UI with no explicit environment kept working. What explains the difference and the fix?",
+    "opciones": [
+      {
+        "texto_opcion": "One-time runs pick the latest environment version at each start; pin `environment_version` in the spec",
+        "es_correcta": true,
+        "explicacion": "The docs explain that jobs without a version use the latest version at creation and keep it, while `runs/submit` and `dbutils.notebook.run()` runs use the latest version at each start; for repeatable runs, configure the environment version explicitly."
+      },
+      {
+        "texto_opcion": "Serverless upgrades every job to the newest environment version each week",
+        "es_correcta": false,
+        "explicacion": "Jobs keep the version selected at creation; the difference is specific to one-time runs that have no configured version."
+      },
+      {
+        "texto_opcion": "`runs/submit` runs use classic compute defaults when no environment is given; add `serverless: true` to the request",
+        "es_correcta": false,
+        "explicacion": "The runs were serverless; the issue is automatic selection of the latest environment version for each one-time run."
+      },
+      {
+        "texto_opcion": "The scheduler should pass `%pip install` commands in the notebook to reinstall the old library at the start of every run",
+        "es_correcta": false,
+        "explicacion": "Pinning dependencies in code does not pin the base environment version, which is the documented way to get repeatable runs."
+      }
+    ],
+    "tags": [
+      "1.12",
+      "environment version",
+      "reproducibility"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
+  },
+  {
+    "pregunta": "A serverless notebook task `orchestrate` has a job-level environment selected that lists `requests` and `pyyaml`. It calls `dbutils.notebook.run(\"./enrich\", 600)`. The `enrich` notebook has its own Environment side pane dependency on `geopy`, and it fails with `ModuleNotFoundError: geopy` only when run from the job. What is the best fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Switch the job to standard performance mode so each notebook can use its own environment",
+        "es_correcta": false,
+        "explicacion": "Performance mode affects startup and scale-up, not which environment the called notebook uses."
+      },
+      {
+        "texto_opcion": "Add `geopy` as a task library of type PyPI on the `orchestrate` notebook task",
+        "es_correcta": false,
+        "explicacion": "Task libraries are not supported for notebook tasks on serverless; dependencies come from environments."
+      },
+      {
+        "texto_opcion": "Install `geopy` with `%pip` inside `orchestrate`, because packages installed in the parent are inherited by child notebooks",
+        "es_correcta": false,
+        "explicacion": "The documented behavior is that called notebooks use the job-level environment; relying on %pip in another notebook is not the documented fix."
+      },
+      {
+        "texto_opcion": "Add `geopy` to the job-level environment, which overrides the called notebook's own environment",
+        "es_correcta": true,
+        "explicacion": "The docs state that selecting a job-level environment overrides the notebook's configured environment, including base environment and dependencies, and that this override also applies to notebooks called with `dbutils.notebook.run()`."
+      }
+    ],
+    "tags": [
+      "1.12",
+      "job environment",
+      "dbutils.notebook.run"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies",
+      "https://docs.databricks.com/aws/en/compute/serverless/limitations"
+    ]
+  },
+  {
+    "pregunta": "A team ships an internal package as a wheel in a Unity Catalog volume, `/Volumes/plat/libs/whl/etl_utils-1.4.0-py3-none-any.whl`, used by serverless job tasks. They fix a bug, rebuild and overwrite the file at the same path, but subsequent serverless job runs keep showing the old behavior. What does Databricks recommend?",
+    "opciones": [
+      {
+        "texto_opcion": "Switch the jobs to standard performance mode, which skips the environment cache",
+        "es_correcta": false,
+        "explicacion": "Performance mode changes startup and scale-up behavior, not dependency caching."
+      },
+      {
+        "texto_opcion": "Add `--force-reinstall` to the dependency entry so the wheel is reinstalled on every run",
+        "es_correcta": false,
+        "explicacion": "The documented guidance for changed custom packages is to update the version number, not pip flags in the dependency entry."
+      },
+      {
+        "texto_opcion": "Bump the package version (for example to 1.4.1) and reference the new wheel file",
+        "es_correcta": true,
+        "explicacion": "The serverless environment page notes that Databricks caches virtual environments and that if you change the implementation of a custom Python package used in a serverless job, you must also update its version number."
+      },
+      {
+        "texto_opcion": "Move the wheel to DBFS, because the environment cache is only used for Unity Catalog volume paths",
+        "es_correcta": false,
+        "explicacion": "DBFS access is limited on serverless; caching is not specific to volume paths."
+      }
+    ],
+    "tags": [
+      "1.12",
+      "dependencies",
+      "environment cache",
+      "custom packages"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
+  },
+  {
+    "pregunta": "A serverless job installs an internal wheel `fastparse-2.1-cp311-cp311-linux_x86_64.whl` that contains C extensions. Most runs succeed, but some fail during environment setup with an error that the wheel is not supported on this platform, even though nothing changed between runs. Which fix follows Databricks guidance?",
+    "opciones": [
+      {
+        "texto_opcion": "Turn off serverless auto-optimization so the job always lands on the same instance type",
+        "es_correcta": false,
+        "explicacion": "Auto-optimization controls automatic optimization and retries; it is not a way to choose a CPU architecture."
+      },
+      {
+        "texto_opcion": "Ship a pure-Python `py3-none-any` wheel, or both architecture variants with `platform_machine` markers",
+        "es_correcta": true,
+        "explicacion": "The docs state serverless does not guarantee a CPU architecture and it can change between runs; wheels with native extensions are architecture-specific, so use pure-Python wheels or include both variants constrained by platform_machine markers."
+      },
+      {
+        "texto_opcion": "Pin the serverless environment version in the job, which also pins the CPU architecture used for each run",
+        "es_correcta": false,
+        "explicacion": "The docs say a notebook or job can run on either aarch64 or x86_64 and the architecture can change between runs; pinning the environment version is not described as pinning the architecture."
+      },
+      {
+        "texto_opcion": "Install the wheel from a compute-scoped init script that selects the correct binary for the host at startup",
+        "es_correcta": false,
+        "explicacion": "Serverless compute does not support compute-scoped init scripts."
+      }
+    ],
+    "tags": [
+      "1.12",
+      "dependencies",
+      "CPU architecture",
+      "wheels"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
+  },
+  {
+    "pregunta": "A serverless job must install `acme-quality==3.2` from the company's authenticated Artifactory PyPI mirror. A first notebook cell sets `os.environ[\"PIP_INDEX_URL\"]` and proxy variables before the code imports the package, but the task fails during dependency installation. Which approach works on serverless compute?",
+    "opciones": [
+      {
+        "texto_opcion": "Set the variables with the job-level environment variables feature, which pip reads during dependency installation",
+        "es_correcta": false,
+        "explicacion": "Job-level environment variables are available to application code in the task process; dependencies are resolved before the code runs, and the docs point to index-url settings or default repositories instead."
+      },
+      {
+        "texto_opcion": "Put `--index-url` or `--extra-index-url` in the dependency spec, or have an admin set a default repository",
+        "es_correcta": true,
+        "explicacion": "The docs state dependencies are resolved before code runs, cell code cannot change how they are fetched, compute-scoped environment variables are not supported, and private repositories are configured with index-url/extra-index-url or as a default package repository."
+      },
+      {
+        "texto_opcion": "Install the package from a cluster-scoped init script that writes `/etc/pip.conf`",
+        "es_correcta": false,
+        "explicacion": "Serverless compute does not support compute-scoped init scripts."
+      },
+      {
+        "texto_opcion": "Move the environment variables into a compute policy attached to the serverless job",
+        "es_correcta": false,
+        "explicacion": "Serverless compute does not support compute policies."
+      }
+    ],
+    "tags": [
+      "1.12",
+      "dependencies",
+      "private repository"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies",
+      "https://docs.databricks.com/aws/en/compute/serverless/limitations"
+    ]
+  },
+  {
+    "pregunta": "A bundle defines a serverless Python wheel task that depends on an internal wheel and two PyPI packages, without any `environment_key`. `databricks bundle validate` complains about the task, and the team wonders where to declare the wheel and its PyPI dependencies. Which configuration follows the documented model?",
+    "opciones": [
+      {
+        "texto_opcion": "Add a `job_clusters` entry with `spark_version: serverless` and reference it with `job_cluster_key`",
+        "es_correcta": false,
+        "explicacion": "Serverless tasks do not use job clusters; an environment is required instead."
+      },
+      {
+        "texto_opcion": "Define job `environments` with `environment_version` and `dependencies`, and set the task's `environment_key`",
+        "es_correcta": true,
+        "explicacion": "The bundle reference states `environment_key` is required for Python script, Python wheel and dbt tasks on serverless; the environments spec carries `environment_version` and dependencies."
+      },
+      {
+        "texto_opcion": "Put the dependencies in an init script stored in a volume and reference it in the task's `init_scripts`",
+        "es_correcta": false,
+        "explicacion": "Serverless compute does not support init scripts."
+      },
+      {
+        "texto_opcion": "Add a `libraries` list with `whl` and `pypi` entries to the task and omit `environment_key`, as for classic compute",
+        "es_correcta": false,
+        "explicacion": "On serverless, Python wheel tasks require an environment, and dependencies are configured in the environment, not cluster libraries."
+      }
+    ],
+    "tags": [
+      "1.12",
+      "serverless environments",
+      "bundles",
+      "python wheel task"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/job-task-types",
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
+  },
+  {
+    "pregunta": "Twenty data engineers repeatedly add the same 15 internal and PyPI libraries to their serverless notebooks, and environment setup adds minutes every time they start working. A platform admin wants a consistent, centrally maintained set of dependencies that loads quickly in those serverless notebooks. Which option best fits?",
+    "opciones": [
+      {
+        "texto_opcion": "Ask each engineer to add the libraries with `%pip` in the first cell, which serverless caches across sessions",
+        "es_correcta": false,
+        "explicacion": "Libraries installed with %pip must be reinstalled in a new session; only Environment pane dependencies use the environment cache."
+      },
+      {
+        "texto_opcion": "Install the libraries with a global init script so that every serverless session starts with them",
+        "es_correcta": false,
+        "explicacion": "Serverless compute does not support init scripts; dependencies are managed through environments."
+      },
+      {
+        "texto_opcion": "Attach a compute policy with the libraries to the workspace's default serverless compute",
+        "es_correcta": false,
+        "explicacion": "Serverless compute does not support compute policies or compute-scoped libraries."
+      },
+      {
+        "texto_opcion": "Have an admin create a workspace base environment from an exported YAML spec for users to select",
+        "es_correcta": true,
+        "explicacion": "Workspace admins create and manage pre-built, cached workspace base environments for serverless notebooks; users select them from the Base environment drop-down in the Environment side pane, and the cached environment loads quickly."
+      }
+    ],
+    "tags": [
+      "1.12",
+      "workspace base environments",
+      "startup"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/workspace-settings/base-environment",
+      "https://docs.databricks.com/aws/en/compute/serverless/limitations"
     ]
   }
 ]
