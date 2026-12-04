@@ -165,5 +165,589 @@
     "fuente": [
       "https://docs.databricks.com/aws/en/dev-tools/auth/oauth-federation"
     ]
+  },
+  {
+    "pregunta": "An engineer deploys a bundle with `databricks bundle deploy -t dev`, where the `dev` target sets `mode: development`. The job `hourly_ingest` defines a cron schedule with no `pause_status`. The next day the job has never run, and its name appears as `[dev jsmith] hourly_ingest`. The engineer needs this one job to run on its schedule in dev while keeping other dev behaviors. What should they change?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `schedule.pause_status: UNPAUSED` on `hourly_ingest` in the dev target",
+        "es_correcta": true,
+        "explicacion": "Development mode pauses all schedules and triggers on deployed resources; the docs say to unpause an individual job by setting `pause_status` to `UNPAUSED` on the mapping that defines how it runs, such as `schedule.pause_status`."
+      },
+      {
+        "texto_opcion": "Remove `mode: development` from the dev target, because only production mode activates schedules",
+        "es_correcta": false,
+        "explicacion": "Removing the mode would drop every development behavior (name prefix, concurrent runs, no lock), not just the pause; the documented per-job fix is `pause_status: UNPAUSED`."
+      },
+      {
+        "texto_opcion": "Set `max_concurrent_runs: 1` on the job, because development mode blocks scheduled runs while concurrent runs are enabled",
+        "es_correcta": false,
+        "explicacion": "Development mode enables concurrent runs, but that does not stop schedules; the job did not run because its schedule was paused."
+      },
+      {
+        "texto_opcion": "Set `presets.trigger_pause_status: UNPAUSED` while keeping the job's schedule unchanged, so that the preset overrides the job",
+        "es_correcta": false,
+        "explicacion": "This would unpause every trigger and schedule in the target, not just this one job, which goes beyond what the engineer wants."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "development mode",
+      "schedules"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes",
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/reference"
+    ]
+  },
+  {
+    "pregunta": "The `prod` target of a bundle is configured as:\n\n```yaml\ntargets:\n  prod:\n    mode: production\n    git:\n      branch: main\n    run_as:\n      service_principal_name: 68ed9cd5-8923-4851-a0c1-c7536c67ff99\n```\n\nA release engineer runs `databricks bundle deploy -t prod` from a checkout of branch `hotfix/1123`, and the deployment is rejected. Which statement explains this and the documented way around it?",
+    "opciones": [
+      {
+        "texto_opcion": "Production mode validates that the current Git branch equals the target's `git.branch`; the check can be overridden with `--force`",
+        "es_correcta": true,
+        "explicacion": "In production mode, deployment validates the current branch against the branch configured in the target, and the docs state this validation can be overridden by specifying `--force` when deploying."
+      },
+      {
+        "texto_opcion": "Production mode deploys only from tagged commits; create a release tag on `hotfix/1123` and deploy again",
+        "es_correcta": false,
+        "explicacion": "The documented validation compares the current branch with `git.branch`; there is no requirement for tagged commits."
+      },
+      {
+        "texto_opcion": "Production mode refuses to deploy while jobs are running; add `--fail-on-active-runs=false` to proceed",
+        "es_correcta": false,
+        "explicacion": "Active runs do not block deployment by default; `--fail-on-active-runs` is an opt-in flag that makes deployment fail when runs are active."
+      },
+      {
+        "texto_opcion": "Production mode requires deploying with the run-as service principal's credentials; the check can be bypassed with `--force-lock`",
+        "es_correcta": false,
+        "explicacion": "Production mode does not require the deployer to be the run-as identity, and `--force-lock` only forces acquisition of the deployment lock after a crashed deployment."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "production mode",
+      "git branch"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes",
+      "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands"
+    ]
+  },
+  {
+    "pregunta": "A small team deploys its `prod` target (`mode: production`) using a human user's OAuth login, with no `run_as` mapping. `databricks bundle deploy -t prod` fails with a validation error about identities. They are not ready to adopt service principals this sprint. Which change satisfies production-mode validation?",
+    "opciones": [
+      {
+        "texto_opcion": "Mark all pipelines as `development: true` so production validation is relaxed for pipeline resources",
+        "es_correcta": false,
+        "explicacion": "Production mode validates that pipelines are `development: false`, so this change would add another validation failure."
+      },
+      {
+        "texto_opcion": "Set `presets.name_prefix` for the prod target so resources are clearly labelled as production",
+        "es_correcta": false,
+        "explicacion": "Presets customize mode behaviors such as name prefixes; they do not satisfy the run_as and permissions validation that production mode performs without service principals."
+      },
+      {
+        "texto_opcion": "Add `--cluster-id` to the deploy command so the resources run on an existing shared cluster",
+        "es_correcta": false,
+        "explicacion": "Production mode does not allow overriding cluster definitions with `--cluster-id`; that override is a development-mode feature."
+      },
+      {
+        "texto_opcion": "Add explicit `run_as` and `permissions` mappings to the prod target and keep paths such as `root_path` out of a user's folder",
+        "es_correcta": true,
+        "explicacion": "When service principals are not used, production mode validates that `run_as` and `permissions` are specified and that `artifact_path`, `file_path`, `root_path` and `state_path` are not overridden to a specific user."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "production mode",
+      "validation"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes"
+    ]
+  },
+  {
+    "pregunta": "A CI service principal `sp-deployer` deploys a bundle whose `prod` target sets `run_as.service_principal_name` to a different, lower-privileged principal `sp-runner`. The bundle defines a job, a Lakeflow pipeline and a model serving endpoint. Deployment fails. What is the cause?",
+    "opciones": [
+      {
+        "texto_opcion": "The top-level and target `run_as` mappings accept only `user_name`, so a service principal must be set on each job individually",
+        "es_correcta": false,
+        "explicacion": "`run_as` accepts `user_name` or `service_principal_name`; the docs show service principals at the top level and in targets."
+      },
+      {
+        "texto_opcion": "The pipeline cannot run as `sp-runner` unless `sp-runner` is also listed with `CAN_MANAGE` in the top-level `permissions` mapping",
+        "es_correcta": false,
+        "explicacion": "No such requirement is documented; the failure comes from the serving endpoint combined with `run_as`."
+      },
+      {
+        "texto_opcion": "`run_as` doesn't support model serving endpoints; with a different deployer, only jobs and pipelines are supported",
+        "es_correcta": true,
+        "explicacion": "The run-as page states that an error occurs if a model serving endpoint is defined in a bundle where `run_as` is configured, and that with a deployer different from the run identity only jobs and pipelines are supported."
+      },
+      {
+        "texto_opcion": "`sp-deployer` must be the same principal as `sp-runner`, because bundles cannot separate deploy and run identities",
+        "es_correcta": false,
+        "explicacion": "Separating the deploy identity from the run identity is a documented purpose of `run_as`; it is supported for jobs and pipelines."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "run_as",
+      "deployer identity"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/run-as"
+    ]
+  },
+  {
+    "pregunta": "A bundle declares `variables.warehouse_id` with a top-level `default`, and the `staging` target sets `variables.warehouse_id: abc123`. A CI runner exports `BUNDLE_VAR_warehouse_id=def456`, and the deploy step runs:\n\n```bash\ndatabricks bundle deploy -t staging --var=\"warehouse_id=ghi789\"\n```\n\nWhich value does the deployment use?",
+    "opciones": [
+      {
+        "texto_opcion": "`def456`, because environment variables set in CI take precedence over command-line options for reproducibility",
+        "es_correcta": false,
+        "explicacion": "Environment variables come second in the documented order, after `--var` options on the bundle command."
+      },
+      {
+        "texto_opcion": "The deployment fails, because a variable cannot be set by more than one mechanism in the same command",
+        "es_correcta": false,
+        "explicacion": "Multiple sources are allowed; the CLI resolves them in a documented order and uses the first value it finds."
+      },
+      {
+        "texto_opcion": "`ghi789`, because `--var` options are checked before `BUNDLE_VAR_` environment variables and target values",
+        "es_correcta": true,
+        "explicacion": "The documented precedence stops at the first value found: `--var`, then `BUNDLE_VAR_` environment variables, then `variable-overrides.json`, then the target's `variables` mapping, then the top-level default."
+      },
+      {
+        "texto_opcion": "`abc123`, because a value set explicitly in the target mapping overrides runtime inputs for that target",
+        "es_correcta": false,
+        "explicacion": "Target variable mappings are fourth in precedence, below `--var`, `BUNDLE_VAR_` variables and `variable-overrides.json`."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "variables",
+      "precedence"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/variables"
+    ]
+  },
+  {
+    "pregunta": "A bundle job uses `notebook_path: ./etl.py` and passes `${var.source_table}` as a task parameter. An on-call engineer tries to process a different table for one run with:\n\n```bash\ndatabricks bundle run nightly_etl --var=\"source_table=raw.orders_backfill\"\n```\n\nThe run still reads the original table. What is the recommended design so a per-run value can be supplied without redeploying?",
+    "opciones": [
+      {
+        "texto_opcion": "Mark the variable as `type: complex`, which makes it resolve lazily at run time instead of at deployment",
+        "es_correcta": false,
+        "explicacion": "`type: complex` only allows non-string values such as maps; it does not change when the variable is resolved."
+      },
+      {
+        "texto_opcion": "Store the value in `.databricks/bundle/<target>/variable-overrides.json`, which is read by the job when each run starts",
+        "es_correcta": false,
+        "explicacion": "This file is a deployment-time input to the CLI; the job does not read it at run time."
+      },
+      {
+        "texto_opcion": "Export `BUNDLE_VAR_source_table` before `bundle run`, because environment variables are re-evaluated for each run",
+        "es_correcta": false,
+        "explicacion": "Environment variables are just another way to set bundle variables, which are interpreted at deploy time, so they also do not change an already deployed job's run."
+      },
+      {
+        "texto_opcion": "Define `source_table` as a job parameter whose default is `${var.source_table}`, and override it at run time with job parameters",
+        "es_correcta": true,
+        "explicacion": "Bundle variables are resolved at deployment; running a job uses the previously deployed configuration, so `--var` on `bundle run` does not apply. Job parameters, with variables as their defaults, can be overridden per run without redeploying."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "variables vs job parameters"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/variables",
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/job-parameters"
+    ]
+  },
+  {
+    "pregunta": "Three jobs in a bundle share an identical job cluster definition (Spark version, node type, workers, Spark confs), and the platform team wants to define it once and reuse it. An engineer writes:\n\n```yaml\nvariables:\n  etl_cluster:\n    default:\n      spark_version: 15.4.x-scala2.12\n      node_type_id: i3.xlarge\n      num_workers: 4\n```\n\nand references `new_cluster: ${var.etl_cluster}`. Validation fails. What is missing?",
+    "opciones": [
+      {
+        "texto_opcion": "Moving the map under `targets.<name>.variables`, because structured defaults are allowed only in target mappings",
+        "es_correcta": false,
+        "explicacion": "Structured values are allowed in the top-level declaration once the variable is typed as complex; target placement is not the issue."
+      },
+      {
+        "texto_opcion": "`type: complex` on the variable, because variables are strings unless declared complex",
+        "es_correcta": true,
+        "explicacion": "A custom variable is assumed to be a string unless `type` is set to `complex`, which is the only valid value; complex variables can hold maps such as a cluster definition and be referenced in `new_cluster`."
+      },
+      {
+        "texto_opcion": "Quoting the whole map as a JSON string, because variables only accept scalar defaults",
+        "es_correcta": false,
+        "explicacion": "Complex variables accept structured YAML defaults directly; converting the map to a string would not produce a valid cluster definition."
+      },
+      {
+        "texto_opcion": "A `lookup` mapping with `cluster: etl_cluster`, because cluster definitions must reference an existing cluster by name",
+        "es_correcta": false,
+        "explicacion": "`lookup` resolves the ID of an existing named object; it does not define a new job cluster specification."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "complex variables"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/variables",
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/settings"
+    ]
+  },
+  {
+    "pregunta": "A bundle's SQL task needs the ID of the warehouse named `Reporting WH`, which differs in every workspace. The team uses:\n\n```yaml\nvariables:\n  wh_id:\n    lookup:\n      warehouse: \"Reporting WH\"\n```\n\nDeployment to the `staging` workspace fails, although the warehouse exists there. An admin notices staging has two warehouses with that exact name. What explains the failure?",
+    "opciones": [
+      {
+        "texto_opcion": "Lookups pick the oldest matching object, which in staging is a stopped warehouse that the task cannot use",
+        "es_correcta": false,
+        "explicacion": "No tie-breaking rule exists; multiple matching names cause an error instead of picking one."
+      },
+      {
+        "texto_opcion": "A lookup errors when more than one object has the specified name, so the duplicate warehouse name must be resolved",
+        "es_correcta": true,
+        "explicacion": "The variables docs state that an error occurs if an object with the specified name does not exist or if there is more than one object with that name."
+      },
+      {
+        "texto_opcion": "Lookups support clusters and jobs only, so warehouse IDs must be hard-coded per target",
+        "es_correcta": false,
+        "explicacion": "Warehouse is one of the documented lookup object types, alongside alerts, clusters, jobs, pipelines and others."
+      },
+      {
+        "texto_opcion": "Lookups are resolved at run time, and the SQL task cannot start because the warehouse ID is unknown at deployment",
+        "es_correcta": false,
+        "explicacion": "Lookups are resolved as variable values when the bundle is processed; the documented failure cause here is the duplicate name."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "lookup variables"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/variables"
+    ]
+  },
+  {
+    "pregunta": "A bundle defines at the top level:\n\n```yaml\nresources:\n  jobs:\n    etl:\n      job_clusters:\n        - job_cluster_key: main\n          new_cluster:\n            spark_version: 15.4.x-scala2.12\n            node_type_id: i3.xlarge\n            num_workers: 2\n```\n\nThe `prod` target redefines `etl` with only `job_cluster_key: main` and `new_cluster: {num_workers: 8}`. What does `databricks bundle validate -t prod` show for the `main` cluster?",
+    "opciones": [
+      {
+        "texto_opcion": "`num_workers: 2`, because top-level resource settings take precedence over target settings to avoid drift",
+        "es_correcta": false,
+        "explicacion": "When a setting is defined in both mappings for the same key, the target setting takes precedence."
+      },
+      {
+        "texto_opcion": "Only `num_workers: 8`, because a target definition replaces the whole `new_cluster` block of the top-level job",
+        "es_correcta": false,
+        "explicacion": "Target cluster settings are joined with top-level settings for the same `job_cluster_key`; they do not replace the whole block."
+      },
+      {
+        "texto_opcion": "Two clusters both named `main`, which fails validation because `job_cluster_key` must be unique",
+        "es_correcta": false,
+        "explicacion": "Matching keys are merged into one cluster definition rather than producing duplicates."
+      },
+      {
+        "texto_opcion": "The Spark version and node type from the top level, joined with `num_workers: 8` from the target",
+        "es_correcta": true,
+        "explicacion": "Cluster settings are joined by `job_cluster_key`; settings defined only at the top level are kept, and settings defined in both places take the target value."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "target overrides",
+      "job clusters"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/overrides"
+    ]
+  },
+  {
+    "pregunta": "A team renames their bundle from `sales_etl` to `sales_pipelines` in `databricks.yml` and runs `databricks bundle deploy -t prod`. Afterwards production has two copies of every job: the old ones still scheduled and new ones with identical definitions. Why did this happen?",
+    "opciones": [
+      {
+        "texto_opcion": "The deploy ran without `--force`, so existing resources could not be updated and copies were created instead",
+        "es_correcta": false,
+        "explicacion": "`--force` overrides Git branch validation and dashboard overwrite checks; it has nothing to do with matching existing resources."
+      },
+      {
+        "texto_opcion": "Renaming the bundle triggers a blue-green deployment that keeps the previous version running until `bundle destroy` is run on it",
+        "es_correcta": false,
+        "explicacion": "Bundles have no blue-green mechanism; the duplicates are caused by the new bundle identity having no record of the old resources."
+      },
+      {
+        "texto_opcion": "Resources are tracked by ID in state tied to the bundle identity, and that identity changed with the bundle name",
+        "es_correcta": true,
+        "explicacion": "The CLI docs say a bundle tracks created resources by ID in state stored in the workspace, keyed by its root path (deployer, bundle name, target), and the association is forgotten when the bundle name, target or workspace changes."
+      },
+      {
+        "texto_opcion": "Bundles match resources by job name, and the prefix added by production mode made the new names differ from the old ones",
+        "es_correcta": false,
+        "explicacion": "Resource names are not used to correlate a deployment with resource instances, and production mode does not add name prefixes."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "identity",
+      "state"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands"
+    ]
+  },
+  {
+    "pregunta": "A `qa` target sets `mode: development` and the following preset. One job in the bundle sets `max_concurrent_runs: 1` because it writes to a shared staging table.\n\n```yaml\ntargets:\n  qa:\n    mode: development\n    presets:\n      jobs_max_concurrent_runs: 5\n```\n\nAfter deployment to `qa`, what maximum concurrent runs do that job and the other jobs (which set no value) have?",
+    "opciones": [
+      {
+        "texto_opcion": "All jobs get unlimited concurrency, because development mode enables concurrent runs and mode takes priority over presets",
+        "es_correcta": false,
+        "explicacion": "Presets override default mode behaviors, so the preset value replaces development mode's default."
+      },
+      {
+        "texto_opcion": "All jobs get 5, because presets are applied last and override settings on individual resources",
+        "es_correcta": false,
+        "explicacion": "The documented order is the reverse: resource settings override presets."
+      },
+      {
+        "texto_opcion": "Deployment fails, because `mode` and `presets` cannot both be set on one target",
+        "es_correcta": false,
+        "explicacion": "The docs explicitly describe targets with both `mode` and `presets`, with presets overriding mode defaults."
+      },
+      {
+        "texto_opcion": "The job with its own setting keeps 1; other jobs get 5 from the preset",
+        "es_correcta": true,
+        "explicacion": "Presets override default mode behavior, and settings on individual resources override presets, so the explicit `max_concurrent_runs: 1` wins while other jobs take the preset value."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "presets",
+      "precedence"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes"
+    ]
+  },
+  {
+    "pregunta": "A CI deploy job for the `prod` target was killed by the runner midway through `databricks bundle deploy`. Every later deploy now fails because a deployment lock is held. The team also wants future production deploys to stop, instead of proceeding, if a job or pipeline in the bundle is currently running. Which combination is appropriate?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `bundle.deployment.lock.enabled: false` for `prod`, so crashed deployments cannot leave locks and concurrent deployments are serialized",
+        "es_correcta": false,
+        "explicacion": "Disabling the lock removes the protection against concurrent deployments interfering; the lock is what serializes deployments."
+      },
+      {
+        "texto_opcion": "Re-run with `--force` to clear the lock, and add `--auto-approve` so active runs are cancelled before deploying",
+        "es_correcta": false,
+        "explicacion": "`--force` overrides Git branch and dashboard validations, not the lock, and `--auto-approve` skips interactive approvals rather than checking for active runs."
+      },
+      {
+        "texto_opcion": "Re-run once with `--force-lock` to clear the stale lock, and add `--fail-on-active-runs` to the production deploy command",
+        "es_correcta": true,
+        "explicacion": "`--force-lock` forces acquisition of the deployment lock and is documented for cases where a previous deployment crashed and left a stale lock; `--fail-on-active-runs` makes deploy fail when jobs or pipelines in the deployment are running."
+      },
+      {
+        "texto_opcion": "Delete the bundle with `databricks bundle destroy` to reset the lock, then redeploy with `--select` for the running resources",
+        "es_correcta": false,
+        "explicacion": "Destroy permanently deletes deployed resources, which is unnecessary here, and `--select` is not intended for production."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "deployment lock",
+      "active runs"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands",
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes"
+    ]
+  },
+  {
+    "pregunta": "A regulated team requires that what is deployed to production is exactly what a reviewer approved in the pull request, with no recalculation between approval and deployment. Their bundles use the direct deployment engine. Which workflow meets the requirement?",
+    "opciones": [
+      {
+        "texto_opcion": "Run `databricks bundle deploy --select` for each reviewed resource, so only approved resources change",
+        "es_correcta": false,
+        "explicacion": "`--select` is not intended for production and leaves downstream resources and dependencies unupdated, which can cause dependency errors."
+      },
+      {
+        "texto_opcion": "Run `databricks bundle validate --output json` for review, then `databricks bundle deploy` in production",
+        "es_correcta": false,
+        "explicacion": "Validate shows the resolved configuration, but `bundle deploy` recalculates the changes at deploy time, so what is applied is not a fixed approved plan."
+      },
+      {
+        "texto_opcion": "Run `databricks bundle summary` for review, then `databricks bundle deploy --auto-approve` to skip recalculation",
+        "es_correcta": false,
+        "explicacion": "`--auto-approve` only skips interactive approvals; it still plans the deployment at deploy time."
+      },
+      {
+        "texto_opcion": "Review the output of `databricks bundle plan -o json`, then apply it with `bundle deploy --plan plan.json`",
+        "es_correcta": true,
+        "explicacion": "With the direct engine, `bundle plan -o json` produces a detailed per-field plan, and `bundle deploy --plan` executes a previously created plan so only approved actions reach production and planning is skipped."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "plan",
+      "direct engine"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/direct",
+      "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands"
+    ]
+  },
+  {
+    "pregunta": "A bundle manages a Unity Catalog schema and several jobs. During a cleanup, someone ran `databricks bundle destroy --auto-approve` against a test target and wiped resources. The team wants protection so that the `prod` target's schema cannot be destroyed by the bundle, while jobs can still be removed normally. What should they configure?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `lifecycle.prevent_destroy: true` on the schema resource",
+        "es_correcta": true,
+        "explicacion": "Bundle resources support a `lifecycle` map whose `prevent_destroy` setting prevents that resource from being destroyed; the bundle destroy docs point to `lifecycle` for this purpose."
+      },
+      {
+        "texto_opcion": "Remove the schema from the bundle configuration, because resources not in the configuration are ignored by deploy and destroy",
+        "es_correcta": false,
+        "explicacion": "Removing a previously deployed resource from the configuration causes deploy to delete it from the workspace, the opposite of the goal."
+      },
+      {
+        "texto_opcion": "Use `mode: production` on the target, because production mode refuses to run `bundle destroy`",
+        "es_correcta": false,
+        "explicacion": "Production mode validates branches, pipelines and identities; it does not block `bundle destroy`."
+      },
+      {
+        "texto_opcion": "Set the top-level `permissions` to `CAN_VIEW` for all users, which prevents bundle commands from deleting the schema",
+        "es_correcta": false,
+        "explicacion": "Top-level bundle permissions apply to supported resources like jobs and pipelines; they are not the documented way to block destroy for a resource."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "lifecycle",
+      "prevent_destroy"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/resources",
+      "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands"
+    ]
+  },
+  {
+    "pregunta": "A bundle sets top-level permissions so the `data-eng` group gets `CAN_VIEW` on everything. For one job, operations staff (group `ops`) must be able to trigger and cancel runs, and `data-eng` must manage it. Which configuration is valid?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep the top-level entry and add a job-level `permissions` list with `ops` at `CAN_MANAGE_RUN` and `data-eng` at `CAN_MANAGE`",
+        "es_correcta": true,
+        "explicacion": "Resource-level permissions are allowed for jobs with levels such as `CAN_MANAGE_RUN` and `CAN_MANAGE`, and when the same principal appears at both levels the resource-level permission takes precedence for that resource."
+      },
+      {
+        "texto_opcion": "Give `ops` `IS_OWNER` on the job at the job level, since running a job requires ownership",
+        "es_correcta": false,
+        "explicacion": "A group cannot be the owner of a job, and triggering runs needs `CAN_MANAGE_RUN`, not ownership."
+      },
+      {
+        "texto_opcion": "Add `ops` with `CAN_MANAGE_RUN` to the top-level `permissions` mapping, since every job-level permission is also valid at the top level",
+        "es_correcta": false,
+        "explicacion": "Allowed top-level levels are only `CAN_VIEW`, `CAN_MANAGE` and `CAN_RUN`; resource-specific levels cannot necessarily be applied at the top level."
+      },
+      {
+        "texto_opcion": "Grant `ops` the `USE SCHEMA` privilege in Unity Catalog through the bundle's `grants` on the job resource",
+        "es_correcta": false,
+        "explicacion": "Unity Catalog grants control data access; job run permissions are set with the job's `permissions` mapping."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "permissions"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/permissions",
+      "https://docs.databricks.com/aws/en/jobs/privileges"
+    ]
+  },
+  {
+    "pregunta": "A team migrates an older bundle job whose notebook tasks use `base_parameters`. They add a job-level `parameters` block for `catalog` and keep the existing `base_parameters` on two tasks for task-specific paths. `databricks bundle validate` now fails. What is the correct fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Rename the task-level keys so none collides with a job parameter key, since only duplicate keys are rejected",
+        "es_correcta": false,
+        "explicacion": "The restriction applies to mixing the two kinds of parameters in one job, regardless of key names."
+      },
+      {
+        "texto_opcion": "Pass the task-specific values with `--notebook-params` at run time, since task parameter flags are allowed for jobs that define job parameters",
+        "es_correcta": false,
+        "explicacion": "The CLI docs say an error occurs if task parameters are specified for a job that has job parameters defined."
+      },
+      {
+        "texto_opcion": "Move the remaining task `base_parameters` to job-level `parameters`, because a job cannot mix job-level parameters with task base_parameters",
+        "es_correcta": true,
+        "explicacion": "The bundle docs state that validation does not allow job-level `parameters` and task-level `base_parameters` in the same job, a restriction inherited from the API, so all task parameters must move to the job level."
+      },
+      {
+        "texto_opcion": "Replace `base_parameters` with bundle variables referenced as `${var.path}`, since variables can coexist with job parameters but are passed at run time",
+        "es_correcta": false,
+        "explicacion": "Variables can coexist with job parameters but are resolved at deployment, not run time, so this mischaracterizes how they work."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "job parameters",
+      "base_parameters"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/job-parameters",
+      "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands"
+    ]
+  },
+  {
+    "pregunta": "A bundle repository is laid out as follows:\n\n```text\ndatabricks.yml        # bundle name + targets only\n.gitignore            # contains: dist/\nresources/ingest.job.yml\nresources/report.job.yml\ndist/etl-0.3.0-py3-none-any.whl\n```\n\n`databricks bundle deploy` succeeds but neither job is created, and the locally built wheel is missing from the deployed files. Which configuration fixes both problems?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `sync.include: ['resources/*.yml', 'dist/*.whl']`; any YAML file synced to the workspace is loaded as configuration",
+        "es_correcta": false,
+        "explicacion": "`sync` controls which files are uploaded, not which files are parsed as bundle configuration; configuration files must be in the top-level `include`."
+      },
+      {
+        "texto_opcion": "Add `include: ['resources/*.yml', 'dist/*.whl']`; the top-level include also uploads ignored artifacts",
+        "es_correcta": false,
+        "explicacion": "The top-level `include` lists configuration files, not arbitrary artifacts; ignored files are uploaded through `sync.include`."
+      },
+      {
+        "texto_opcion": "Rename the resource files to `databricks.ingest.yml` and `databricks.report.yml`; any file starting with `databricks` is loaded",
+        "es_correcta": false,
+        "explicacion": "A bundle has exactly one `databricks.yml`; other configuration files are loaded through `include`, regardless of file name."
+      },
+      {
+        "texto_opcion": "Add `include: ['resources/*.yml']` to `databricks.yml` and `sync.include: ['dist/*.whl']`",
+        "es_correcta": true,
+        "explicacion": "Aside from `databricks.yml`, configuration files must be listed in the top-level `include` array; files ignored by `.gitignore` are synced only when explicitly listed in `sync.include`."
+      }
+    ],
+    "tags": [
+      "8.3",
+      "Bundles",
+      "include",
+      "sync"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/reference",
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/settings"
+    ]
   }
 ]

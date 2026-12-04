@@ -133,5 +133,590 @@
     "fuente": [
       "https://docs.databricks.com/aws/en/sql/user/queries/query-profile"
     ]
+  },
+  {
+    "pregunta": "A data engineer wants a consultant to review the query profile of a slow statement that ran on a production SQL warehouse. The consultant is not a member of the workspace. A teammate who is a workspace member also needs to view profiles of other users' queries on that warehouse. Which combination follows the documented approach?",
+    "opciones": [
+      {
+        "texto_opcion": "Share the profile URL with the consultant, and grant the teammate CAN USE on the warehouse",
+        "es_correcta": false,
+        "explicacion": "The URL works only for users with CAN MANAGE on the query, and CAN USE is not the documented permission for viewing others' query profiles."
+      },
+      {
+        "texto_opcion": "Share the profile URL with both, because profile URLs are readable by any authenticated Databricks user",
+        "es_correcta": false,
+        "explicacion": "Sharing the URL is documented only for users with CAN MANAGE on the query; others need the downloaded JSON."
+      },
+      {
+        "texto_opcion": "Send the consultant the downloaded JSON profile; grant the teammate CAN MONITOR on the warehouse",
+        "es_correcta": true,
+        "explicacion": "Users without CAN MANAGE on the query, or outside the workspace, receive the profile as a downloaded JSON that they import in query history. Viewing profiles requires owning the query or at least CAN MONITOR on the warehouse."
+      },
+      {
+        "texto_opcion": "Export the Spark UI event log for the consultant, and add the teammate to the workspace admins group",
+        "es_correcta": false,
+        "explicacion": "The documented way to share outside the workspace is the JSON download; admin rights are far more than the least privilege needed to view profiles."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "Query profile",
+      "permissions",
+      "sharing"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/queries/query-profile"
+    ]
+  },
+  {
+    "pregunta": "In a query's details panel, the **Query wall-clock duration** is 40 seconds while the **Aggregated task time** is 32 minutes. A second query shows 50 seconds of wall-clock duration but only 20 seconds of aggregated task time. Which interpretation is consistent with the documented definitions?",
+    "opciones": [
+      {
+        "texto_opcion": "The first query spilled heavily to disk, which inflates task time; the second was served from the result cache",
+        "es_correcta": false,
+        "explicacion": "Task time far above wall-clock time reflects parallelism, not spill, and results served from the cache do not have a query profile to compare."
+      },
+      {
+        "texto_opcion": "The first query was queued for most of its duration, and the second ran on a single core with no parallelism",
+        "es_correcta": false,
+        "explicacion": "Queuing increases wall-clock time without adding task time, which does not match the first query's large task time."
+      },
+      {
+        "texto_opcion": "The first ran many tasks in parallel; in the second, tasks probably waited for available nodes",
+        "es_correcta": true,
+        "explicacion": "Aggregated task time combines execution time across all cores of all nodes. It can be much longer than wall-clock time when tasks run in parallel, and shorter when tasks waited for available nodes."
+      },
+      {
+        "texto_opcion": "Both values measure the same interval; the gaps come from rounding the aggregated task time to whole minutes",
+        "es_correcta": false,
+        "explicacion": "Wall-clock duration and aggregated task time measure different things, and there is no documented rounding behavior."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "Query profile",
+      "task time",
+      "metrics"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/queries/query-profile"
+    ]
+  },
+  {
+    "pregunta": "A Databricks SQL query joins `orders` (2 million rows) to `promotions` (40,000 rows) on `region`. The query profile shows the join operator outputting 3.1 billion rows and dominating time spent, and the details panel lists an insight. Which insight and remedy match this symptom?",
+    "opciones": [
+      {
+        "texto_opcion": "`DATA_SKEW`; salt the `region` key so that the join work is distributed across more tasks",
+        "es_correcta": false,
+        "explicacion": "Salting addresses uneven distribution; it does not change the fact that the join condition multiplies rows."
+      },
+      {
+        "texto_opcion": "`EXPLODING_JOIN`; tighten the join condition or reduce the input rows on both sides",
+        "es_correcta": true,
+        "explicacion": "An exploding join produces far more rows than it reads. The documented recommendation is to determine the result subset you need and update the join condition or reduce the number of input rows from both relations."
+      },
+      {
+        "texto_opcion": "`REDUNDANT_JOIN`; remove the join because no columns from `promotions` change the outer row count",
+        "es_correcta": false,
+        "explicacion": "That insight flags outer joins that leave the outer row count unchanged and use no joined columns; here the join multiplies rows."
+      },
+      {
+        "texto_opcion": "`SELECTIVE_JOIN`; push filters below the join on both tables",
+        "es_correcta": false,
+        "explicacion": "A selective join produces far fewer rows than it reads, which is the opposite of this symptom."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "Query profile",
+      "exploding join",
+      "performance insights"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/queries/performance-insights",
+      "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/slow-spark-stage-low-io"
+    ]
+  },
+  {
+    "pregunta": "A query joins the 8-billion-row `events` table with `devices` and then applies `WHERE e.event_type = 'purchase' AND d.country = 'BR'`. The profile shows the join reads billions of rows but outputs only a few hundred thousand, and the `SELECTIVE_JOIN` insight appears. What is the documented recommendation?",
+    "opciones": [
+      {
+        "texto_opcion": "Decide which subset is needed and add filters before the join to cut its input rows",
+        "es_correcta": true,
+        "explicacion": "`SELECTIVE_JOIN` indicates the join produces significantly fewer rows than it reads. The documented recommendation is to add filters before the join to reduce input rows."
+      },
+      {
+        "texto_opcion": "Add a `BROADCAST(events)` hint so the large side is sent to every executor and the shuffle disappears",
+        "es_correcta": false,
+        "explicacion": "Broadcasting the 8-billion-row table is inappropriate, and the insight's recommendation is about reducing input rows, not changing join strategy."
+      },
+      {
+        "texto_opcion": "Collect optimizer statistics with `ANALYZE TABLE` so the cost-based optimizer reorders the joins",
+        "es_correcta": false,
+        "explicacion": "Missing optimizer statistics surface as `COVERAGE_STATS_OPTIMIZER`; the remedy for `SELECTIVE_JOIN` is to filter earlier."
+      },
+      {
+        "texto_opcion": "Increase the warehouse size so that the join has more memory and finishes faster",
+        "es_correcta": false,
+        "explicacion": "Resizing addresses spill or capacity insights; it does not reduce the rows needlessly read into the join."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "Query profile",
+      "selective join",
+      "performance insights"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/queries/performance-insights"
+    ]
+  },
+  {
+    "pregunta": "`main.iot.readings` is an external Delta table with 60 columns. Queries filter on `device_serial`, which is column 45, and the profile shows almost every file read plus the `COVERAGE_STATS_DELTA` insight with status **Unavailable**. The engineer runs on Databricks Runtime 15.4 LTS. Which fix enables file skipping for the existing data as well as new writes?",
+    "opciones": [
+      {
+        "texto_opcion": "Run `ANALYZE TABLE main.iot.readings COMPUTE STATISTICS FOR ALL COLUMNS` to populate file-level min and max values",
+        "es_correcta": false,
+        "explicacion": "That command collects cost-based optimizer statistics; Delta file-skipping statistics are recomputed with `COMPUTE DELTA STATISTICS` after the stats columns are changed."
+      },
+      {
+        "texto_opcion": "Add `device_serial` to `delta.dataSkippingStatsColumns`, then run `ANALYZE TABLE ... COMPUTE DELTA STATISTICS`",
+        "es_correcta": true,
+        "explicacion": "External tables collect stats on the first 32 columns by default. Changing `dataSkippingStatsColumns` affects future writes only; in DBR 14.3 LTS and above, `ANALYZE TABLE ... COMPUTE DELTA STATISTICS` recomputes statistics for existing data."
+      },
+      {
+        "texto_opcion": "Run `OPTIMIZE main.iot.readings ZORDER BY (device_serial)` without changing any statistics settings",
+        "es_correcta": false,
+        "explicacion": "Databricks recommends against Z-ordering on columns without collected statistics because it is ineffective and wastes compute."
+      },
+      {
+        "texto_opcion": "Set `delta.dataSkippingStatsColumns` to include `device_serial`; existing files get statistics automatically on the next read",
+        "es_correcta": false,
+        "explicacion": "Updating the property doesn't recompute statistics for existing data; it only affects future collection."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "Query profile",
+      "data skipping",
+      "statistics"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/data-skipping",
+      "https://docs.databricks.com/aws/en/sql/user/queries/performance-insights"
+    ]
+  },
+  {
+    "pregunta": "`sales.orders` is liquid clustered by `order_id` (BIGINT) and has file statistics on that column. A BI tool generates:\n\n```sql\nSELECT * FROM sales.orders\nWHERE CAST(order_id AS STRING) = '9918273645';\n```\n\nThe profile shows nearly all files read, and `COVERAGE_STATS_DELTA` reports the statistics status for the filter as **Unused**. What is the most likely cause and fix?",
+    "opciones": [
+      {
+        "texto_opcion": "The table needs `OPTIMIZE FULL`, because liquid clustering ignores equality filters until all files are reclustered",
+        "es_correcta": false,
+        "explicacion": "Liquid clustering supports data skipping on clustering keys; the documented meaning of **Unused** is a filter that converts the type."
+      },
+      {
+        "texto_opcion": "The predicate is pushed down correctly, but Photon cannot accelerate string comparisons and reads every file",
+        "es_correcta": false,
+        "explicacion": "Photon coverage is a separate insight (`COVERAGE_PHOTON`); it does not explain why statistics are reported as unused."
+      },
+      {
+        "texto_opcion": "The filter converts the column's type, so stats are unusable; compare `order_id` to a BIGINT literal",
+        "es_correcta": true,
+        "explicacion": "The **Unused** status means statistics can't be used because the filter converts the data type. Rewriting the predicate to compare the column in its own type lets min and max statistics prune files."
+      },
+      {
+        "texto_opcion": "Clustering keys are excluded from statistics, so `order_id` has none",
+        "es_correcta": false,
+        "explicacion": "Clustering keys must be columns that have statistics collected; the insight reports **Unused**, not **Unavailable**."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "Query profile",
+      "data skipping",
+      "type conversion"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/queries/performance-insights",
+      "https://docs.databricks.com/aws/en/tables/data-skipping"
+    ]
+  },
+  {
+    "pregunta": "`main.web.clicks` is liquid clustered by `(event_date, site_id)`. An analyst's dashboard query filters only on `session_id` and `browser`, and its profile shows most files read plus the `COVERAGE_FILTER_KEYS_CLUSTERING` insight. The analyst cannot change the table. What does the insight mean, and what is its recommendation?",
+    "opciones": [
+      {
+        "texto_opcion": "The table needs to be repartitioned by `session_id`, because clustered tables only skip files on partition columns",
+        "es_correcta": false,
+        "explicacion": "Clustered tables skip files on clustering keys; partitioning is not the recommendation and the analyst cannot change the table."
+      },
+      {
+        "texto_opcion": "The query reads too many small files, so the table owner should run `OPTIMIZE` to compact them",
+        "es_correcta": false,
+        "explicacion": "Small files surface as `DATA_FILE_SIZE`; this insight concerns which columns the filters use."
+      },
+      {
+        "texto_opcion": "The clustering keys lack statistics, so `ANALYZE TABLE` must be run before data skipping can work",
+        "es_correcta": false,
+        "explicacion": "Missing statistics produce `COVERAGE_STATS_DELTA`; this insight is about filters not using the clustering keys."
+      },
+      {
+        "texto_opcion": "The scan's filters don't use the clustering keys; add filters on those keys, such as a date range",
+        "es_correcta": true,
+        "explicacion": "`COVERAGE_FILTER_KEYS_CLUSTERING` flags a table clustered by keys that aren't used in filters during the scan, and recommends adding filters on the clustering keys."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "Query profile",
+      "clustering keys",
+      "performance insights"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/queries/performance-insights"
+    ]
+  },
+  {
+    "pregunta": "A 3 TB Unity Catalog managed table is partitioned by `ingest_date` and `store_id`, producing tens of thousands of small partitions. Predictive optimization is enabled, yet query profiles still show the `DATA_FILE_SIZE` insight with scans reading huge numbers of small files. Which recommendation from the insight addresses why predictive optimization has not fixed it?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `ingest_date` and `store_id` to `delta.dataSkippingStatsColumns` so the files are skipped instead of read",
+        "es_correcta": false,
+        "explicacion": "Statistics help skipping, but they do not fix the small-file problem caused by over-partitioning."
+      },
+      {
+        "texto_opcion": "Switch the table to liquid clustering, because predictive optimization can't compact small files across partitions",
+        "es_correcta": true,
+        "explicacion": "The `DATA_FILE_SIZE` recommendations include switching partitioned tables to liquid clustering, noting that predictive optimization can't compact small files across partitions."
+      },
+      {
+        "texto_opcion": "Schedule `OPTIMIZE` hourly in addition to predictive optimization, which compacts files across partition boundaries",
+        "es_correcta": false,
+        "explicacion": "`OPTIMIZE` on partitioned tables compacts within partitions; it cannot combine files across partition boundaries."
+      },
+      {
+        "texto_opcion": "Increase the SQL warehouse size so that more tasks read the small files in parallel",
+        "es_correcta": false,
+        "explicacion": "More compute may hide the symptom, but the documented recommendations target file layout, not warehouse size."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "Query profile",
+      "small files",
+      "partitioning"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/queries/performance-insights",
+      "https://docs.databricks.com/aws/en/tables/partitions"
+    ]
+  },
+  {
+    "pregunta": "A query does `small_dim LEFT OUTER JOIN huge_fact ON ...`, where `small_dim` is 8 MB after filtering and `huge_fact` is several terabytes. `spark.databricks.adaptive.autoBroadcastJoinThreshold` is at its default, yet the profile shows a sort merge join with both sides shuffled. Why didn't AQE convert it to a broadcast hash join?",
+    "opciones": [
+      {
+        "texto_opcion": "AQE does not change join strategies at runtime; it only coalesces partitions and handles skew",
+        "es_correcta": false,
+        "explicacion": "Dynamically changing sort merge join into broadcast hash join is one of AQE's four documented capabilities."
+      },
+      {
+        "texto_opcion": "The default threshold is 10 MB and applies to the size before filtering, so the table was considered too large",
+        "es_correcta": false,
+        "explicacion": "The documented default for `spark.databricks.adaptive.autoBroadcastJoinThreshold` is 30MB, and AQE decides using runtime statistics after the shuffle."
+      },
+      {
+        "texto_opcion": "AQE only re-optimizes queries that contain a subquery, and this join has none",
+        "es_correcta": false,
+        "explicacion": "AQE applies to non-streaming queries with at least one exchange or subquery; a join with shuffles qualifies."
+      },
+      {
+        "texto_opcion": "AQE can't broadcast the left side of a `LEFT OUTER JOIN`, and here the small table is on the left",
+        "es_correcta": true,
+        "explicacion": "The AQE FAQ explains that some join types can't broadcast one side; for example, AQE can't broadcast the left side of a `LEFT OUTER JOIN`."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "AQE",
+      "broadcast join",
+      "join types"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/aqe"
+    ]
+  },
+  {
+    "pregunta": "An engineer writes:\n\n```sql\nSELECT /*+ BROADCAST(customers), SHUFFLE_HASH(o) */ *\nFROM main.sales.orders AS o\nJOIN main.sales.customers AS c\n  ON o.customer_id = c.customer_id;\n```\n\nThe plan shows neither the broadcast of `customers` that was intended nor an error. What is the most likely reason?",
+    "opciones": [
+      {
+        "texto_opcion": "`SHUFFLE_HASH` takes priority over `BROADCAST` when both appear, so the broadcast hint was overridden",
+        "es_correcta": false,
+        "explicacion": "The documented priority is `BROADCAST` over `MERGE` over `SHUFFLE_HASH` over `SHUFFLE_REPLICATE_NL`, so a valid broadcast hint would win."
+      },
+      {
+        "texto_opcion": "Join hints are ignored on SQL warehouses and apply only to Databricks Runtime clusters",
+        "es_correcta": false,
+        "explicacion": "The hints reference applies to both Databricks SQL and Databricks Runtime."
+      },
+      {
+        "texto_opcion": "Multiple hints in one comment are not allowed; only the first hint in the list is parsed",
+        "es_correcta": false,
+        "explicacion": "The syntax allows several comma-separated hints in one comment."
+      },
+      {
+        "texto_opcion": "The hint must name the alias `c`; `BROADCAST(customers)` refers to an occluded table name",
+        "es_correcta": true,
+        "explicacion": "When a table name is occluded by an alias, you must use the alias name in the hint. The hint therefore refers to nothing in this query."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "Join hints",
+      "aliases",
+      "precedence"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-hints"
+    ]
+  },
+  {
+    "pregunta": "A sort merge join between `clicks` and `campaigns` is slow. In the Spark UI, the join stage's median shuffle partition is 20 MB, but a dozen partitions for one hot campaign are about 180 MB each, and the plan's `SortMergeJoin` does not show `isSkew=true`. AQE and skew handling are at defaults. What explains this, and what is a documented fix?",
+    "opciones": [
+      {
+        "texto_opcion": "They are under the 256MB `skewedPartitionThresholdInBytes`, so they aren't skewed to AQE; lower it",
+        "es_correcta": true,
+        "explicacion": "AQE treats a partition as skewed only if it is larger than both `skewedPartitionFactor` (5) times the median and `skewedPartitionThresholdInBytes` (256MB). At 180 MB, the second condition fails; the docs suggest adjusting the thresholds."
+      },
+      {
+        "texto_opcion": "The partitions exceed 5 times the median, so AQE should handle them; the `SKEW` hint is required to activate it",
+        "es_correcta": false,
+        "explicacion": "AQE needs both conditions, and Databricks recommends AQE skew handling over the skew hint."
+      },
+      {
+        "texto_opcion": "`spark.sql.adaptive.coalescePartitions.enabled` merges the hot partitions, so it must be disabled first",
+        "es_correcta": false,
+        "explicacion": "Coalescing combines small partitions; it does not prevent skew detection for large ones."
+      },
+      {
+        "texto_opcion": "AQE never handles skew in sort merge joins, only in broadcast hash joins",
+        "es_correcta": false,
+        "explicacion": "It is the opposite: AQE handles skew in sort merge and shuffle hash joins and never in broadcast joins."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "AQE",
+      "skew join",
+      "thresholds"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/aqe",
+      "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page"
+    ]
+  },
+  {
+    "pregunta": "To check whether AQE split skewed partitions and coalesced post-shuffle partitions, an engineer runs `EXPLAIN` on the SQL statement, sees a plain `SortMergeJoin`, and concludes AQE did nothing. Which approach correctly verifies what AQE applied?",
+    "opciones": [
+      {
+        "texto_opcion": "Compare `spark.sql.shuffle.partitions` before and after the run, because AQE rewrites the setting when it coalesces",
+        "es_correcta": false,
+        "explicacion": "AQE changes the plan, not the session configuration; the evidence is in the plan nodes."
+      },
+      {
+        "texto_opcion": "Run `EXPLAIN EXTENDED`, which includes the runtime plan after AQE optimizations with `isFinalPlan=true`",
+        "es_correcta": false,
+        "explicacion": "Any form of `SQL EXPLAIN` does not execute the query, so AQE cannot re-optimize it; only the initial plan is shown."
+      },
+      {
+        "texto_opcion": "Run it, then check the final plan for `isSkew=true` and a `Coalesced` `CustomShuffleReader` node",
+        "es_correcta": true,
+        "explicacion": "`SQL EXPLAIN` doesn't run the query, so it shows only the initial plan. AQE changes are visible after execution: skew handling sets `isSkew` to true on `SortMergeJoin`, and coalescing adds a `CustomShuffleReader` node with the `Coalesced` property."
+      },
+      {
+        "texto_opcion": "Look for a `LocalTableScan` node, which marks every AQE optimization",
+        "es_correcta": false,
+        "explicacion": "A `LocalTableScan` with an empty relation indicates empty relation propagation only, not skew handling or coalescing."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "AQE",
+      "query plans",
+      "EXPLAIN"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/aqe"
+    ]
+  },
+  {
+    "pregunta": "A query joins `ops.sensor_readings` (6 GB, 900 files, not partitioned) to a filtered `ops.devices` table on `device_id`, using Photon. The profile shows every file of `sensor_readings` scanned, although only 1% of devices match the filter. Dynamic file pruning is enabled. What is the most likely reason it did not prune?",
+    "opciones": [
+      {
+        "texto_opcion": "Dynamic file pruning only works on partitioned tables, and `sensor_readings` is not partitioned",
+        "es_correcta": false,
+        "explicacion": "The documentation says DFP improves performance most for non-partitioned tables and joins on non-partitioned columns."
+      },
+      {
+        "texto_opcion": "The table is under the default 10 GB `deltaTableSizeThreshold`, so pruning didn't trigger",
+        "es_correcta": true,
+        "explicacion": "By default, dynamic file pruning triggers only when the large Delta table in the join is at least 10 GB and has at least 10 files. The threshold can be tuned when a smaller table would benefit."
+      },
+      {
+        "texto_opcion": "Dynamic file pruning applies only to `MERGE`, `UPDATE` and `DELETE`, not to `SELECT` joins",
+        "es_correcta": false,
+        "explicacion": "DFP applies to joins in `SELECT` statements too; Photon provides broader and more reliable DFP for them."
+      },
+      {
+        "texto_opcion": "The table has fewer than the default 1,000 files needed by `deltaTableFilesThreshold`",
+        "es_correcta": false,
+        "explicacion": "The default file threshold is 10 files, and the table has 900."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "Dynamic file pruning",
+      "joins",
+      "thresholds"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/dynamic-file-pruning"
+    ]
+  },
+  {
+    "pregunta": "A five-table join on a classic cluster running Databricks Runtime 16.4 LTS is far slower than expected. The engineer suspects a bad join order. Running `EXPLAIN` shows a section listing `missing = date_dim, store` under optimizer statistics. What is the documented corrective action?",
+    "opciones": [
+      {
+        "texto_opcion": "Enable AQE skew handling, because AQE reorders joins at runtime once it has shuffle statistics",
+        "es_correcta": false,
+        "explicacion": "The AQE FAQ states that AQE doesn't reorder joins at runtime; the fix is to collect statistics for the CBO."
+      },
+      {
+        "texto_opcion": "Run `ANALYZE TABLE ... COMPUTE DELTA STATISTICS` so that the optimizer gets row counts for join planning",
+        "es_correcta": false,
+        "explicacion": "That command recomputes Delta file-skipping statistics; the CBO needs table and column statistics from `COMPUTE STATISTICS`."
+      },
+      {
+        "texto_opcion": "Set `spark.sql.cbo.enabled` to false so that the optimizer falls back to rule-based join ordering",
+        "es_correcta": false,
+        "explicacion": "Disabling the CBO is documented only to mitigate a specific planning issue caused by statistics, not to fix missing statistics."
+      },
+      {
+        "texto_opcion": "Run `ANALYZE TABLE ... COMPUTE STATISTICS FOR ALL COLUMNS` on the listed tables",
+        "es_correcta": true,
+        "explicacion": "Since Databricks Runtime 16.0, `EXPLAIN` lists tables with missing, partial and full stats and suggests this command. The cost-based optimizer depends on these statistics for join order and strategy."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "Cost-based optimizer",
+      "statistics",
+      "join order"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/cbo"
+    ]
+  },
+  {
+    "pregunta": "A stage in a classic-compute job has 400 tasks. In the stage's **Summary Metrics**, task duration is 25th percentile 9 s, median 11 s, 75th percentile 12 s, and Max 4.2 min. No spill statistics are shown. The stage performs an aggregation by `merchant_id`, where a few merchants hold most rows. What do the docs suggest?",
+    "opciones": [
+      {
+        "texto_opcion": "The stage lacks parallelism; remove `coalesce(1)` because only one task does the work",
+        "es_correcta": false,
+        "explicacion": "The stage has 400 tasks; the single-task pattern does not apply."
+      },
+      {
+        "texto_opcion": "The stage is I/O bound; enable the disk cache so that repeated input reads are faster",
+        "es_correcta": false,
+        "explicacion": "The I/O check comes after ruling out skew and spill, and a single 4-minute outlier among 12-second tasks points to skew."
+      },
+      {
+        "texto_opcion": "It is skewed; salt the hot `merchant_id` keys and aggregate in two stages",
+        "es_correcta": true,
+        "explicacion": "The Spark UI guide flags possible skew when Max exceeds the 75th percentile by 50% or more. For a few key values holding most of the data in an aggregation, it recommends salting the keys and aggregating in two stages."
+      },
+      {
+        "texto_opcion": "It is spilling; add executor memory for the long task",
+        "es_correcta": false,
+        "explicacion": "The stage shows no spill statistics, which means it has no spill; the symptom is an outlier task duration."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "Spark UI",
+      "skew",
+      "summary metrics"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page"
+    ]
+  },
+  {
+    "pregunta": "A job's longest stage has exactly one task that runs for 25 minutes while the other 63 cores sit idle. The SQL is:\n\n```sql\nSELECT *, ROW_NUMBER() OVER (ORDER BY event_ts) AS seq\nFROM main.web.events_today;\n```\n\nAdding workers made no difference. What is the documented cause and fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Without `PARTITION BY`, one task handles every row; add a `PARTITION BY` if logic allows",
+        "es_correcta": true,
+        "explicacion": "A window function without `PARTITION BY` spans the whole dataset, so one task processes every row. Adding workers doesn't help because Spark can't spread the work."
+      },
+      {
+        "texto_opcion": "The source files are gzip-compressed and unsplittable; convert them to uncompressed CSV",
+        "es_correcta": false,
+        "explicacion": "Unsplittable files are a different single-task cause, and the source here is a table queried with a global window."
+      },
+      {
+        "texto_opcion": "The query spills; set `spark.sql.shuffle.partitions` to `auto` so that more partitions are created",
+        "es_correcta": false,
+        "explicacion": "More shuffle partitions don't help a window with no `PARTITION BY`, which still collects all rows into one partition."
+      },
+      {
+        "texto_opcion": "The stage is skewed; enable AQE skew join handling so the single task is split into smaller tasks",
+        "es_correcta": false,
+        "explicacion": "AQE skew handling applies to sort merge and shuffle hash joins; the cause here is a global window with no partitioning."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "Spark UI",
+      "single task",
+      "window functions"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/one-spark-task"
+    ]
+  },
+  {
+    "pregunta": "A daily batch job's longest stage shows **Shuffle Read** of 1.8 TB and **Shuffle Write** of 1.7 TB, no spill, and an even task duration distribution. Input and output are modest. The job uses the default `spark.sql.shuffle.partitions` value of 200. What does the Spark UI diagnostic guide recommend first?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `spark.sql.shuffle.partitions` to `auto` to size shuffle partitions from the plan",
+        "es_correcta": true,
+        "explicacion": "For high shuffle, the guide recommends setting `spark.sql.shuffle.partitions` to `auto`, which enables auto-optimized shuffle sized from the query plan and input data."
+      },
+      {
+        "texto_opcion": "Add a `SKEW` hint on the join keys so that shuffle partitions are balanced across tasks",
+        "es_correcta": false,
+        "explicacion": "Task durations are even, so there is no skew, and Databricks recommends AQE skew join handling over the skew hint."
+      },
+      {
+        "texto_opcion": "Enable the disk cache so that shuffle files are written to local SSD instead of cloud storage",
+        "es_correcta": false,
+        "explicacion": "The disk cache stores copies of Parquet data files read from storage; it is not a shuffle mechanism and is the remedy for repeated input reads."
+      },
+      {
+        "texto_opcion": "Turn on optimized writes so that fewer, larger files are produced during the shuffle",
+        "es_correcta": false,
+        "explicacion": "Optimized writes target the size of files written to tables, a documented remedy for writing many small files, not for high shuffle."
+      }
+    ],
+    "tags": [
+      "5.5",
+      "Spark UI",
+      "shuffle",
+      "auto-optimized shuffle"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-io",
+      "https://docs.databricks.com/aws/en/optimizations/aqe",
+      "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/slow-spark-stage-low-io"
+    ]
   }
 ]

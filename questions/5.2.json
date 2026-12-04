@@ -131,5 +131,584 @@
       "https://docs.databricks.com/aws/en/tables/features/deletion-vectors",
       "https://docs.databricks.com/aws/en/sql/language-manual/delta-reorg-table"
     ]
+  },
+  {
+    "pregunta": "A Delta table is read every hour by a partner's open-source Spark job that uses OSS Delta Lake 2.2 and cannot be upgraded this year. The table receives occasional DELETEs from Databricks jobs. An engineer proposes enabling deletion vectors to speed up those DELETEs.\n\nWhat is the most important consideration?",
+    "opciones": [
+      {
+        "texto_opcion": "Enabling them upgrades the table protocol, which makes the table unreadable for the partner's OSS Delta 2.2 client",
+        "es_correcta": true,
+        "explicacion": "Enabling deletion vectors upgrades the table protocol so clients without deletion vector support can't read the table; OSS Delta needs 2.3.0 or above to read them. Databricks recommends deletion vectors except where incompatible runtimes or external clients are involved."
+      },
+      {
+        "texto_opcion": "Deletion vectors only affect writes, so the partner's reader is unaffected as long as it does not write",
+        "es_correcta": false,
+        "explicacion": "Readers must also support deletion vectors, because reads apply the deletion vector entries to resolve the current state."
+      },
+      {
+        "texto_opcion": "The partner's job would see deleted rows until the next OPTIMIZE, which is acceptable for hourly reporting",
+        "es_correcta": false,
+        "explicacion": "Readers that lack deletion vector support cannot read the upgraded table at all; it is not a matter of temporarily stale rows."
+      },
+      {
+        "texto_opcion": "Deletion vectors can be enabled for Databricks writers only, while external readers keep seeing the table without them",
+        "es_correcta": false,
+        "explicacion": "The feature is a table-level protocol upgrade that applies to all clients; there is no per-client view of the table."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "deletion vectors",
+      "client compatibility"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/features/deletion-vectors",
+      "https://docs.databricks.com/aws/en/admin/workspace-settings/deletion-vectors"
+    ]
+  },
+  {
+    "pregunta": "A team enables deletion vectors on a large Delta table that receives frequent MERGE upserts. The MERGE job runs on a classic cluster **without Photon** using Databricks Runtime 13.3 LTS. After enabling the feature, MERGE latency is unchanged, while a DELETE job on the same runtime got much faster.\n\nWhat explains this, according to the client compatibility table?",
+    "opciones": [
+      {
+        "texto_opcion": "MERGE uses deletion vectors only when the table is partitioned on the merge key, which keeps changed rows in fewer files",
+        "es_correcta": false,
+        "explicacion": "Partitioning is not a documented requirement for deletion vectors; the compatibility table ties MERGE support to runtime and Photon."
+      },
+      {
+        "texto_opcion": "Deletion vectors never accelerate MERGE; only DELETE and UPDATE can mark rows without rewriting the Parquet files",
+        "es_correcta": false,
+        "explicacion": "Deletion vectors accelerate DELETE, UPDATE and MERGE; the limitation here is the runtime version without Photon."
+      },
+      {
+        "texto_opcion": "Without Photon, MERGE writes deletion vectors only from Databricks Runtime 14.3 LTS; DELETE has support from 12.2 LTS",
+        "es_correcta": true,
+        "explicacion": "The compatibility table shows that on Databricks Runtime without Photon, DELETE supports deletion vectors from 12.2 LTS, UPDATE from 14.1 and MERGE from 14.3 LTS. With Photon, MERGE, UPDATE and DELETE are supported from 12.2 LTS."
+      },
+      {
+        "texto_opcion": "The table must also have row tracking enabled before MERGE can use deletion vectors on any Databricks Runtime version",
+        "es_correcta": false,
+        "explicacion": "Row tracking is a separate feature and not a documented prerequisite for writing deletion vectors."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "deletion vectors",
+      "runtime support",
+      "very hard"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/features/deletion-vectors"
+    ]
+  },
+  {
+    "pregunta": "A 400 TB Delta table with deletion vectors must be purged monthly with `REORG TABLE ... APPLY (PURGE)`. Only a small fraction of files contain soft-deleted rows, and the table has never had a column dropped. The purge takes many hours, mostly scanning Parquet footers.\n\nWhich change does the documentation suggest?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `spark.databricks.delta.reorg.purgeMode` to `rows` so only files with soft deletes are handled",
+        "es_correcta": true,
+        "explicacion": "By default purge mode is `all`, which scans all Parquet footers for dropped column data and soft-deleted rows. Setting it to `rows` limits the work to files with soft-deleted rows, which can help on large tables with no dropped columns."
+      },
+      {
+        "texto_opcion": "Set `spark.databricks.delta.reorg.purgeMode` to `all`, which skips the footer scan for files without deletion vectors",
+        "es_correcta": false,
+        "explicacion": "`all` is the default and is the mode that scans every footer, which causes the slow purge."
+      },
+      {
+        "texto_opcion": "Replace the REORG with `OPTIMIZE ... FULL`, which only touches files that contain deletion vector entries",
+        "es_correcta": false,
+        "explicacion": "OPTIMIZE FULL reclusters data for liquid clustering keys; it is not the documented way to speed up purges."
+      },
+      {
+        "texto_opcion": "Drop the deletion vectors feature before each purge and re-enable it afterward to avoid the footer scan",
+        "es_correcta": false,
+        "explicacion": "Dropping the feature itself triggers a purge-style rewrite (the purge mode setting applies to it too), so this adds work."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "deletion vectors",
+      "purge performance"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/features/deletion-vectors"
+    ]
+  },
+  {
+    "pregunta": "Two jobs run MERGE statements at the same time against the same Delta table: one updates EU customers, the other updates US customers. They often fail with concurrent modification conflicts, even though they never touch the same rows. The jobs run on Databricks Runtime 15.4 LTS and the table was created with:\n\n```sql\nCREATE TABLE crm.customers (customer_id BIGINT, region STRING, ingest_date DATE, ...)\nPARTITIONED BY (ingest_date)\nTBLPROPERTIES ('delta.enableDeletionVectors' = true);\n```\n\nWhat change enables row-level conflict detection?",
+    "opciones": [
+      {
+        "texto_opcion": "Upgrade the jobs to Databricks Runtime 16.4 LTS, because row-level concurrency for MERGE starts with that version",
+        "es_correcta": false,
+        "explicacion": "The requirement is DBR 14.3 LTS and above, which 15.4 LTS already meets."
+      },
+      {
+        "texto_opcion": "Switch the isolation level to Serializable, which detects conflicts at the row level instead of the file level",
+        "es_correcta": false,
+        "explicacion": "Serializable is the stricter level; row-level detection depends on deletion vectors and an unpartitioned table, not on choosing Serializable."
+      },
+      {
+        "texto_opcion": "Enable deletion vectors again with `ALTER TABLE`, because enabling them on a partitioned table needs a second ALTER to take effect",
+        "es_correcta": false,
+        "explicacion": "Deletion vectors are already enabled; the blocker is the partitioning, not the property."
+      },
+      {
+        "texto_opcion": "Convert the table from partitioning to liquid clustering, because row-level concurrency requires an unpartitioned table",
+        "es_correcta": true,
+        "explicacion": "Row-level concurrency is enabled automatically on DBR 14.3 LTS+ when the table has deletion vectors and is not partitioned. Partitioned tables don't allow it; the conversion docs list reduced write conflicts through row-level concurrency as a benefit."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "row-level concurrency",
+      "concurrent MERGE"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/isolation/row-level-concurrency",
+      "https://docs.databricks.com/aws/en/tables/convert-to-liquid-clustering"
+    ]
+  },
+  {
+    "pregunta": "An unpartitioned Delta table with deletion vectors has row-level concurrency. Streaming MERGE jobs run continuously, and a nightly `OPTIMIZE events ZORDER BY (device_id)` job frequently fails with conflicts against the MERGEs. The team wants both to run without conflicts while still optimizing layout on `device_id`.\n\nWhat should they do?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep ZORDER but partition the table by `device_id`, so each OPTIMIZE touches different files than the MERGEs",
+        "es_correcta": false,
+        "explicacion": "Partitioning would disable row-level concurrency, and partitioning on a high-cardinality device ID creates many small partitions."
+      },
+      {
+        "texto_opcion": "Keep ZORDER and set the table to Serializable isolation, which lets OPTIMIZE ZORDER commit after concurrent MERGEs",
+        "es_correcta": false,
+        "explicacion": "Both isolation levels list MERGE + OPTIMIZE as able to conflict when ZORDER BY is used."
+      },
+      {
+        "texto_opcion": "Keep ZORDER and enable deletion vectors on the OPTIMIZE job's cluster through a Spark configuration",
+        "es_correcta": false,
+        "explicacion": "Deletion vectors are a table feature and are already enabled; ZORDER is what causes the conflicts."
+      },
+      {
+        "texto_opcion": "Replace ZORDER with liquid clustering on `device_id` and run plain OPTIMIZE, which does not conflict with MERGE",
+        "es_correcta": true,
+        "explicacion": "In the row-level concurrency conflict matrix, UPDATE/DELETE/MERGE + OPTIMIZE can conflict when ZORDER BY is used and cannot conflict otherwise. Liquid clustering replaces ZORDER and is clustered by OPTIMIZE without ZORDER."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "row-level concurrency",
+      "ZORDER",
+      "OPTIMIZE conflicts"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/isolation/row-level-concurrency",
+      "https://docs.databricks.com/aws/en/tables/clustering"
+    ]
+  },
+  {
+    "pregunta": "Two new Unity Catalog managed tables are being designed, with predictive optimization enabled:\n- `iot.readings` (20 TB): every query filters on `device_id` and `reading_ts`, and this is not expected to change.\n- `mkt.events` (4 TB): used by many analysts whose filters vary and change every quarter.\n\nWhich layout choice best fits each table?",
+    "opciones": [
+      {
+        "texto_opcion": "Manual `CLUSTER BY (device_id, reading_ts)` for `iot.readings`, and `CLUSTER BY AUTO` for `mkt.events`",
+        "es_correcta": true,
+        "explicacion": "Manual keys suit stable, known filter columns; automatic liquid clustering analyzes the historical query workload and selects new keys when patterns change, which fits the analysts' shifting filters. Both are recommended over partitioning."
+      },
+      {
+        "texto_opcion": "`CLUSTER BY AUTO` for `iot.readings`, and manual `CLUSTER BY` on the current analyst filters for `mkt.events`",
+        "es_correcta": false,
+        "explicacion": "This reverses the fit: manual keys on shifting filters must be revisited, and the stable table gains little from automatic selection."
+      },
+      {
+        "texto_opcion": "`PARTITIONED BY (device_id)` for `iot.readings`, and `CLUSTER BY AUTO` for `mkt.events`",
+        "es_correcta": false,
+        "explicacion": "Partitioning on high-cardinality device IDs creates tiny partitions; for 1-100 TB tables Databricks recommends liquid clustering instead of partitioning."
+      },
+      {
+        "texto_opcion": "`PARTITIONED BY (reading_ts)` with ZORDER on `device_id` for `iot.readings`, and no layout for `mkt.events`",
+        "es_correcta": false,
+        "explicacion": "Liquid clustering replaces partitioning and ZORDER and is not compatible with them; predictive optimization ignores ZORDER."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "CLUSTER BY AUTO",
+      "manual keys",
+      "choosing"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/automatic-liquid-clustering",
+      "https://docs.databricks.com/aws/en/tables/clustering",
+      "https://docs.databricks.com/aws/en/tables/partitions"
+    ]
+  },
+  {
+    "pregunta": "A team enables automatic liquid clustering on an existing managed table and wants key selection to start from `region` and `order_date`, which they know are common filters, while letting Databricks adapt the keys later.\n\nWhich SQL achieves this?",
+    "opciones": [
+      {
+        "texto_opcion": "`ALTER TABLE t CLUSTER BY AUTO;` followed by `ALTER TABLE t CLUSTER BY (region, order_date);`",
+        "es_correcta": false,
+        "explicacion": "Running a manual CLUSTER BY after AUTO turns off automatic clustering and fixes the keys."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE t CLUSTER BY (region, order_date);` then `ALTER TABLE t CLUSTER BY AUTO;`",
+        "es_correcta": true,
+        "explicacion": "The docs show setting initial clustering column hints by first setting the clustering keys and then turning on automatic clustering with CLUSTER BY AUTO."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE t SET TBLPROPERTIES ('clusterByAuto' = 'true', 'clusteringColumns' = 'region,order_date');`",
+        "es_correcta": false,
+        "explicacion": "These properties are shown by DESCRIBE/SHOW TBLPROPERTIES; the documented way to enable automatic clustering and hints is ALTER TABLE ... CLUSTER BY."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE t CLUSTER BY AUTO (region, order_date);` in a single statement",
+        "es_correcta": false,
+        "explicacion": "SQL does not accept columns after AUTO; the documented hint pattern uses two statements (the single-operation hint is a Python API option)."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "CLUSTER BY AUTO",
+      "hints"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/automatic-liquid-clustering"
+    ]
+  },
+  {
+    "pregunta": "A nightly job rebuilds a managed table that had automatic liquid clustering, using:\n\n```sql\nCREATE OR REPLACE TABLE sales.daily_agg AS\nSELECT * FROM sales.staging_agg;\n```\n\nAfter a few weeks, analysts notice that data skipping on the table has degraded and `DESCRIBE TABLE` no longer shows `clusterByAuto = true`. What happened?",
+    "opciones": [
+      {
+        "texto_opcion": "`CREATE OR REPLACE` without `CLUSTER BY AUTO` turns off automatic clustering and drops the clustering columns",
+        "es_correcta": true,
+        "explicacion": "The docs state that running CREATE OR REPLACE on a table with automatic liquid clustering without CLUSTER BY AUTO turns it off and does not preserve clustering columns; include CLUSTER BY AUTO in the replace statement."
+      },
+      {
+        "texto_opcion": "Predictive optimization removed the keys because the staging source table has no clustering configuration",
+        "es_correcta": false,
+        "explicacion": "Clustering configuration is not copied from the source of a CTAS; the replacement statement must declare it."
+      },
+      {
+        "texto_opcion": "CTAS statements cannot cluster on write, so automatic clustering was suspended until OPTIMIZE FULL runs",
+        "es_correcta": false,
+        "explicacion": "CTAS and RTAS are listed among the operations that cluster on write; the issue is the missing CLUSTER BY AUTO clause."
+      },
+      {
+        "texto_opcion": "Automatic clustering is disabled when a table is replaced more than once a day, to avoid repeated key selection costs",
+        "es_correcta": false,
+        "explicacion": "No frequency rule is documented; the replace statement itself removed the setting."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "CLUSTER BY AUTO",
+      "CREATE OR REPLACE",
+      "troubleshooting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/automatic-liquid-clustering",
+      "https://docs.databricks.com/aws/en/tables/clustering"
+    ]
+  },
+  {
+    "pregunta": "A PySpark job appends daily data to a managed Delta table that currently has manual clustering keys. The engineer wants to switch the table to automatic liquid clustering and adds an option to the daily write:\n\n```python\n(df.write.format(\"delta\").mode(\"append\")\n   .option(\"clusterByAuto\", \"true\")\n   .saveAsTable(\"main.sales.orders\"))\n```\n\nThe write fails. What is the documented approach?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `.option(\"mergeSchema\", \"true\")` so the append can update the table's clustering metadata",
+        "es_correcta": false,
+        "explicacion": "Schema merging concerns columns, not the clustering configuration; the append still cannot switch to automatic clustering."
+      },
+      {
+        "texto_opcion": "Add `.clusterBy(\"order_date\")` next to the option so that the append supplies a hint for key selection",
+        "es_correcta": false,
+        "explicacion": "Hints are honoured when creating or replacing; with an append the clustering setting cannot be changed."
+      },
+      {
+        "texto_opcion": "Switch to `mode(\"overwrite\")` without `overwriteSchema`, which enables automatic clustering while keeping existing data",
+        "es_correcta": false,
+        "explicacion": "Overwriting without schema replacement and clusterByAuto on a non-auto table also fails; enabling via DataFrameWriter requires a full overwrite with overwriteSchema."
+      },
+      {
+        "texto_opcion": "Run `ALTER TABLE main.sales.orders CLUSTER BY AUTO` once in SQL and keep the append unchanged",
+        "es_correcta": true,
+        "explicacion": "For Delta tables, append mode doesn't change the automatic clustering setting; with saveAsTable, setting clusterByAuto on a table without automatic clustering fails with DELTA_CLUSTER_BY_AUTO_MISMATCH in append mode. The docs say to change it separately with SQL ALTER TABLE."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "CLUSTER BY AUTO",
+      "DataFrame writes"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/automatic-liquid-clustering"
+    ]
+  },
+  {
+    "pregunta": "A table stores device telemetry with a column `meta STRUCT<site: STRING, model: STRING>` and `tags MAP<STRING,STRING>`. Most queries filter on `meta.site`, and some on `tags['env']`. The team wants data skipping on these filters without adding extra top-level columns.\n\nWhich statement is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "`CLUSTER BY (meta.site)` is supported, but the `tags['env']` map element cannot be used as a clustering key",
+        "es_correcta": true,
+        "explicacion": "Liquid clustering supports struct fields with dot notation, and the partitioning docs say liquid clustering is the only way to data-skip on a struct field without extracting it. Map and array elements cannot be clustering keys."
+      },
+      {
+        "texto_opcion": "`CLUSTER BY (meta)` is required, because clustering keys must be top-level columns and cannot reference nested fields",
+        "es_correcta": false,
+        "explicacion": "Clustering on a whole StructType is not allowed, but clustering on a struct field with dot notation is supported."
+      },
+      {
+        "texto_opcion": "`PARTITIONED BY (meta.site)` gives the best skipping, because partitions on struct fields avoid the small file problem",
+        "es_correcta": false,
+        "explicacion": "Partition columns must be top-level; Delta treats a struct field in PARTITIONED BY as an expression, not a column reference."
+      },
+      {
+        "texto_opcion": "`CLUSTER BY (meta.site, tags['env'])` works, because clustering supports map elements when the value type is STRING",
+        "es_correcta": false,
+        "explicacion": "MapType and ArrayType elements such as `map_col['key']` cannot be used as clustering keys."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "liquid clustering",
+      "struct fields",
+      "data types"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/clustering",
+      "https://docs.databricks.com/aws/en/tables/partitions"
+    ]
+  },
+  {
+    "pregunta": "A wide table has 120 columns. The team wants to cluster on `customer_id` (column 3) and `campaign_code` (column 58), both frequent filters. `ALTER TABLE ... CLUSTER BY (customer_id, campaign_code)` fails, while `CLUSTER BY (customer_id)` works. No table properties related to statistics have been changed.\n\nWhat explains this?",
+    "opciones": [
+      {
+        "texto_opcion": "`campaign_code` is highly correlated with `customer_id`, and liquid clustering rejects correlated keys",
+        "es_correcta": false,
+        "explicacion": "The guidance says only one of two correlated columns is needed, but correlation does not make the statement fail."
+      },
+      {
+        "texto_opcion": "Clustering keys need collected statistics, and by default statistics are collected only for the first 32 columns",
+        "es_correcta": true,
+        "explicacion": "The liquid clustering docs state that clustering keys must be columns with statistics collected, and Delta collects statistics for the first 32 columns by default; the statistics column configuration must include `campaign_code`."
+      },
+      {
+        "texto_opcion": "Liquid clustering allows at most one key on tables smaller than 10 TB, so the second key is rejected",
+        "es_correcta": false,
+        "explicacion": "Up to four keys are allowed; for smaller tables, more keys can degrade single-column filter performance, but they are not rejected."
+      },
+      {
+        "texto_opcion": "String columns can only be clustering keys when they are the first key, so `campaign_code` must come first",
+        "es_correcta": false,
+        "explicacion": "String is a supported key type in any position, and keys can be defined in any order."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "liquid clustering",
+      "statistics columns",
+      "troubleshooting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/clustering"
+    ]
+  },
+  {
+    "pregunta": "A 2 TB table is clustered by `(event_date, country, product_id, store_id)`. Most queries filter on only `event_date`, and the team notices these single-column queries are slower than on a test copy clustered by `(event_date, country)`. `country` is almost fully determined by `store_id`.\n\nWhat does the key selection guidance suggest?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `event_date` as a partition column on top of the four clustering keys to speed up the date filters",
+        "es_correcta": false,
+        "explicacion": "Liquid clustering is not compatible with partitioning."
+      },
+      {
+        "texto_opcion": "Reorder the keys so that `event_date` is listed first, because liquid clustering prioritizes the first listed key",
+        "es_correcta": false,
+        "explicacion": "Keys can be defined in any order; prioritization requires the hierarchical clustering property, not key order."
+      },
+      {
+        "texto_opcion": "Keep all four keys and run `OPTIMIZE ... FULL` daily, because single-column performance improves after full reclustering",
+        "es_correcta": false,
+        "explicacion": "The slowdown is a documented effect of the number of keys on smaller tables; OPTIMIZE FULL only reclusters data with current keys."
+      },
+      {
+        "texto_opcion": "Use fewer keys and keep one of each correlated pair, since extra keys slow single-column filters here",
+        "es_correcta": true,
+        "explicacion": "The guidance: up to four keys; for smaller tables (under 10 TB), more keys can degrade single-column filtering (four keys performs worse than two), and when two columns are highly correlated only one is needed."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "liquid clustering",
+      "number of keys"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/clustering"
+    ]
+  },
+  {
+    "pregunta": "A 25 TB table `orders` is partitioned by `region` and Z-ordered by `order_id`. The team converts it on Databricks Runtime 18.1 and wants regions to keep priority in the layout while `order_id` remains a clustering key:\n\n```sql\nALTER TABLE orders REPLACE PARTITIONED BY WITH CLUSTER BY (region, order_id);\n```\n\nWhich statement about the result is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "Both columns become standard clustering keys; set `delta.liquid.hierarchicalClusteringColumns = 'region'` afterward",
+        "es_correcta": false,
+        "explicacion": "Kept partition columns automatically become hierarchical keys during conversion; the property is not needed."
+      },
+      {
+        "texto_opcion": "`region` becomes a hierarchical clustering key and `order_id` a standard key, with no property to set",
+        "es_correcta": true,
+        "explicacion": "When you convert a partitioned table and keep partition columns as clustering keys, they become hierarchical clustering keys; the docs say you don't need to set `delta.liquid.hierarchicalClusteringColumns` after conversion. Using partition and ZORDER columns as keys matches the migration guidance."
+      },
+      {
+        "texto_opcion": "`order_id` becomes the hierarchical key because high-cardinality columns are prioritized during conversion",
+        "es_correcta": false,
+        "explicacion": "Partition columns kept as keys become hierarchical; Databricks advises keeping high-cardinality columns as standard keys."
+      },
+      {
+        "texto_opcion": "The command fails, because the ZORDER column must be dropped from the layout before a partitioned table can be converted",
+        "es_correcta": false,
+        "explicacion": "The migration guidance recommends using both partition and ZORDER columns as keys; the conversion supports this."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "hierarchical clustering",
+      "partition conversion"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/convert-to-liquid-clustering",
+      "https://docs.databricks.com/aws/en/tables/clustering"
+    ]
+  },
+  {
+    "pregunta": "A team designs three tables: `ref.products` (40 GB), `sales.orders` (8 TB), and `logs.raw` (250 TB, almost all queries filter on `log_date`). An architect proposes partitioning all three by date. Which plan follows the documented size guidance?",
+    "opciones": [
+      {
+        "texto_opcion": "Partition all three by date, as long as each partition holds at least 1 GB of data",
+        "es_correcta": false,
+        "explicacion": "The 1 GB per-partition minimum is an additional condition; tables under 1 TB should not be partitioned at all."
+      },
+      {
+        "texto_opcion": "Partition `ref.products` and `sales.orders` by date and use liquid clustering only for the 250 TB table",
+        "es_correcta": false,
+        "explicacion": "This inverts the guidance: small tables should not be partitioned, and partitioning is only considered at 100 TB+."
+      },
+      {
+        "texto_opcion": "Partition `sales.orders` by date and leave the other two unpartitioned, since mid-sized tables benefit most",
+        "es_correcta": false,
+        "explicacion": "For 1-100 TB the docs recommend liquid clustering instead, noting partitioning more often hurts than helps."
+      },
+      {
+        "texto_opcion": "Don't partition the first two; for 250 TB, try liquid clustering first and partition only if proven",
+        "es_correcta": true,
+        "explicacion": "Databricks says not to partition tables under 1 TB, to use liquid clustering instead of partitioning for 1-100 TB, and that at 100 TB+ partitioning might help but liquid clustering should be tried first and verified."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "partitioning vs clustering",
+      "table size"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/partitions",
+      "https://docs.databricks.com/aws/en/tables/clustering"
+    ]
+  },
+  {
+    "pregunta": "A 30 TB clustered table used `CLUSTER BY (store_id)`. Query patterns changed, so the team ran `ALTER TABLE sales CLUSTER BY (order_date, store_id)`. Two weeks later, queries filtering on recent `order_date` values skip data well, but queries on 2025 dates do not. The cluster runs Databricks Runtime 18.1.\n\nWhich command most efficiently fixes the older data?",
+    "opciones": [
+      {
+        "texto_opcion": "`OPTIMIZE sales` run once after the key change",
+        "es_correcta": false,
+        "explicacion": "Incremental OPTIMIZE does not rewrite data files that are already clustered, even with different keys; forcing that requires FULL."
+      },
+      {
+        "texto_opcion": "`OPTIMIZE sales FULL WHERE order_date < '2026-01-01'`",
+        "es_correcta": true,
+        "explicacion": "Changing keys doesn't rewrite existing data; OPTIMIZE FULL reclusters it, and on DBR 18.1+ `OPTIMIZE ... FULL WHERE <predicate>` reclusters only the matching subset, skipping files already clustered with the current keys."
+      },
+      {
+        "texto_opcion": "`REORG TABLE sales APPLY (PURGE) WHERE order_date < '2026-01-01'`",
+        "es_correcta": false,
+        "explicacion": "REORG PURGE rewrites files to apply soft deletes and dropped columns; it is not the command for reclustering on new keys."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE sales CLUSTER BY NONE` and then re-run the `ALTER TABLE` with the new keys",
+        "es_correcta": false,
+        "explicacion": "Setting keys to NONE does not rewrite data; re-adding keys again affects only subsequent writes and OPTIMIZE runs."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "liquid clustering",
+      "changing keys",
+      "OPTIMIZE FULL"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/clustering"
+    ]
+  },
+  {
+    "pregunta": "A workspace admin wants every new Delta table created by SQL warehouses and clusters on Databricks Runtime 14.0 and above to have deletion vectors, including tables that are not Unity Catalog managed. Existing tables must not be changed.\n\nWhich setting achieves this, and what else must be done?",
+    "opciones": [
+      {
+        "texto_opcion": "Set Auto-Enable Deletion Vectors to All new tables in workspace settings, then restart running compute",
+        "es_correcta": true,
+        "explicacion": "The workspace setting Auto-Enable Deletion Vectors controls whether new Delta tables are created with deletion vectors. The All new tables option applies to all new Delta tables (the other option covers new UC managed and DBSQL tables), and running compute must be restarted to apply changes."
+      },
+      {
+        "texto_opcion": "Set Auto-Enable Deletion Vectors to All new tables; existing tables also get them at their next write",
+        "es_correcta": false,
+        "explicacion": "The setting applies to new tables only; existing tables need `ALTER TABLE ... SET TBLPROPERTIES ('delta.enableDeletionVectors' = true)`."
+      },
+      {
+        "texto_opcion": "Leave the setting at Default, because the default already enables deletion vectors for all new tables in every region",
+        "es_correcta": false,
+        "explicacion": "The default varies by region and workspace, and Databricks encourages admins to choose an explicit option."
+      },
+      {
+        "texto_opcion": "Set Auto-Enable Deletion Vectors to New UC managed and Databricks SQL tables, then restart running compute",
+        "es_correcta": false,
+        "explicacion": "That option only covers new UC managed tables, Databricks SQL tables, MVs and STs, not all new Delta tables such as external tables created on clusters."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "deletion vectors",
+      "workspace setting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/workspace-settings/deletion-vectors",
+      "https://docs.databricks.com/aws/en/tables/features/deletion-vectors"
+    ]
+  },
+  {
+    "pregunta": "A Structured Streaming job writes small micro-batches (about 20 MB each) into a Unity Catalog managed table clustered by one key. Predictive optimization is not enabled for this catalog. The team notices newly written data is not clustered until OPTIMIZE runs, and asks whether they can cluster on write.\n\nWhich statement is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `delta.autoOptimize.optimizeWrite` to true, which clusters each micro-batch by the clustering key regardless of size",
+        "es_correcta": false,
+        "explicacion": "Optimized writes concern file sizes; the documented setting for clustering streaming writes is the eager clustering config with size thresholds."
+      },
+      {
+        "texto_opcion": "Enable `spark.databricks.delta.liquid.eagerClustering.streaming.enabled`; it needs a recent update over 64 MB",
+        "es_correcta": true,
+        "explicacion": "Streaming writes support clustering on write with that Spark config, and it triggers only if at least one of the last five streaming updates exceeds the size threshold (64 MB for one key on UC managed tables). Regular OPTIMIZE is still recommended."
+      },
+      {
+        "texto_opcion": "Clustering on write requires a 1 GB transaction for every clustered table, so 20 MB micro-batches can never be clustered on write",
+        "es_correcta": false,
+        "explicacion": "For one clustering key on UC managed tables the threshold is 64 MB, and streaming considers the last five updates."
+      },
+      {
+        "texto_opcion": "Streaming writes always cluster on write for liquid clustering tables, so OPTIMIZE is unnecessary for this table",
+        "es_correcta": false,
+        "explicacion": "Streaming needs the eager clustering config, and clustering on write triggers only above size thresholds; Databricks recommends running OPTIMIZE frequently."
+      }
+    ],
+    "tags": [
+      "5.2",
+      "liquid clustering",
+      "streaming writes",
+      "clustering on write"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/clustering"
+    ]
   }
 ]
