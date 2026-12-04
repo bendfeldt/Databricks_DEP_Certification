@@ -169,5 +169,510 @@
     "fuente": [
       "https://docs.databricks.com/aws/en/database-objects/tags"
     ]
+  },
+  {
+    "pregunta": "A data steward tagged several Unity Catalog tables with the key `domain` and values such as `finance` and `marketing`. An analyst wants to use the workspace search bar to list only tables whose `domain` tag has the value `finance`. Which search term should the analyst enter?",
+    "opciones": [
+      {
+        "texto_opcion": "`tags.domain = 'finance'`",
+        "es_correcta": false,
+        "explicacion": "This resembles a SQL predicate; the workspace search bar does not accept SQL expressions, and tag values are queried in SQL through the information schema tag views."
+      },
+      {
+        "texto_opcion": "`tag:domain:finance`",
+        "es_correcta": true,
+        "explicacion": "The search documentation uses `tag:<tag_key>` to search by key and `tag:<tag_key>:<tag_value>` to search by key and value, with exact term matching."
+      },
+      {
+        "texto_opcion": "`tag:domain=finance`",
+        "es_correcta": false,
+        "explicacion": "The documented separator between key and value in search is a colon, not an equals sign; `=` is used when setting tags in SQL, not in search."
+      },
+      {
+        "texto_opcion": "`domain:finance`",
+        "es_correcta": false,
+        "explicacion": "Without the `tag:` prefix the term is not interpreted as a tag filter; filters such as `type:` and `owner:` have their own keywords."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "tags",
+      "workspace search",
+      "syntax"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/search/"
+    ]
+  },
+  {
+    "pregunta": "Two teams tagged tables independently: one used the key `Sales`, the other `sales`. A steward runs a workspace search for `tag:sales` and sees only half of the expected tables. Downstream ABAC policies keyed on `sales` also miss some tables. What explains both symptoms?",
+    "opciones": [
+      {
+        "texto_opcion": "Tag keys are case sensitive, so `Sales` and `sales` are different tags, and tag search requires an exact term match",
+        "es_correcta": true,
+        "explicacion": "The tags documentation states keys are case sensitive (`Sales` and `sales` are different tags) and that tag search requires exact term matching."
+      },
+      {
+        "texto_opcion": "Workspace search lowercases keys but ABAC policies are case sensitive, so only the policies are affected by the mismatch",
+        "es_correcta": false,
+        "explicacion": "Search requires exact term matching too; both the search results and the policies treat the two keys as distinct."
+      },
+      {
+        "texto_opcion": "The tables tagged `Sales` were created before the tag existed, so search indexes their tags only after the next `ANALYZE TABLE` run",
+        "es_correcta": false,
+        "explicacion": "Search does not depend on ANALYZE TABLE; the mismatch comes from the differently cased keys."
+      },
+      {
+        "texto_opcion": "Tag keys inherited from a parent catalog take precedence, so the table-level `Sales` tag is hidden from search results",
+        "es_correcta": false,
+        "explicacion": "Inheritance resolves the same key set at multiple levels; `Sales` and `sales` are different keys, so precedence is not involved."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "tags",
+      "case sensitivity"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/database-objects/tags"
+    ]
+  },
+  {
+    "pregunta": "A platform team wants to encode classification metadata as Unity Catalog tags and drafts this statement:\n\n```sql\nALTER TABLE hr.core.employees\nSET TAGS ('data.classification' = 'confidential', 'owner_email' = 'jane.doe@corp.com');\n```\n\nA reviewer rejects the design. Which concerns are grounded in the tag documentation?",
+    "opciones": [
+      {
+        "texto_opcion": "A table can have at most two tags set in one statement, and every tag key must be written in lowercase",
+        "es_correcta": false,
+        "explicacion": "The documented limits are 50 tags per object and 1,000 column tags per table; keys are case sensitive but need not be lowercase."
+      },
+      {
+        "texto_opcion": "Table tags must be set with `SET TAG ON TABLE`; `ALTER TABLE ... SET TAGS` is limited to columns, and values are capped at 64 characters",
+        "es_correcta": false,
+        "explicacion": "The ALTER syntax supports tags on securable objects, and keys and values may be up to 256 characters."
+      },
+      {
+        "texto_opcion": "Tags on tables require a governed tag policy first, and an ungoverned key like `owner_email` is rejected by Unity Catalog",
+        "es_correcta": false,
+        "explicacion": "Ungoverned tags can be created and assigned by users with the appropriate privileges; a governed tag policy is not required."
+      },
+      {
+        "texto_opcion": "Keys cannot contain `.`, and tag data is plain text that should not carry personal information such as an email address",
+        "es_correcta": true,
+        "explicacion": "The tag constraints exclude `. , - = / :` in keys, and the docs warn that tag data is stored as plain text and may be replicated globally, so tags must not contain personal or sensitive information."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "tags",
+      "constraints"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/database-objects/tags"
+    ]
+  },
+  {
+    "pregunta": "Maya is not the owner of `sales.gold.orders`. An admin ran:\n\n```sql\nGRANT APPLY TAG ON TABLE sales.gold.orders TO `maya@corp.com`;\nGRANT USE SCHEMA ON SCHEMA sales.gold TO `maya@corp.com`;\n```\n\nHer `ALTER TABLE sales.gold.orders SET TAGS ('team' = 'growth')` fails. A colleague with identical grants plus one more privilege succeeds. Which missing privilege explains the difference?",
+    "opciones": [
+      {
+        "texto_opcion": "`MODIFY` on `sales.gold.orders`",
+        "es_correcta": false,
+        "explicacion": "MODIFY governs data changes and comments; the documented requirement for tagging is APPLY TAG plus USE SCHEMA and USE CATALOG."
+      },
+      {
+        "texto_opcion": "`SELECT` on `sales.gold.orders`",
+        "es_correcta": false,
+        "explicacion": "Reading data is not part of the documented requirement for applying tags."
+      },
+      {
+        "texto_opcion": "`MANAGE` on `sales.gold`",
+        "es_correcta": false,
+        "explicacion": "MANAGE lets a principal manage privileges on objects, but the documented requirements for tagging do not include it."
+      },
+      {
+        "texto_opcion": "`USE CATALOG` on `sales`",
+        "es_correcta": true,
+        "explicacion": "To add tags, a non-owner needs `APPLY TAG` on the object plus `USE SCHEMA` on the parent schema and `USE CATALOG` on the parent catalog."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "tags",
+      "APPLY TAG",
+      "privileges"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/database-objects/tags"
+    ]
+  },
+  {
+    "pregunta": "A governance dashboard runs this query as a service principal to inventory sensitive columns across the metastore:\n\n```sql\nSELECT catalog_name, schema_name, table_name, column_name\nFROM system.information_schema.column_tags\nWHERE tag_name = 'pii';\n```\n\nStewards know of 1,200 tagged columns, but the query returns 740. The tags exist and are spelled correctly. What is the most likely cause?",
+    "opciones": [
+      {
+        "texto_opcion": "Columns inherit the `pii` tag from their catalog, and inherited tags are not listed in COLUMN_TAGS",
+        "es_correcta": false,
+        "explicacion": "Tags do not inherit to the column level, so column tags are always set directly and would appear in the view."
+      },
+      {
+        "texto_opcion": "The view returns rows only for columns that the querying service principal has permission to interact with",
+        "es_correcta": true,
+        "explicacion": "The COLUMN_TAGS reference states that information is displayed only for columns the user has permission to interact with, so tags on objects the service principal cannot access are filtered out."
+      },
+      {
+        "texto_opcion": "COLUMN_TAGS lists only governed tags; ungoverned `pii` tags on columns appear in TABLE_TAGS instead",
+        "es_correcta": false,
+        "explicacion": "COLUMN_TAGS has CATALOG_NAME, SCHEMA_NAME, TABLE_NAME, COLUMN_NAME, TAG_NAME and TAG_VALUE for column tags; it is not restricted to governed tags."
+      },
+      {
+        "texto_opcion": "Tag rows are written to the information schema asynchronously once a day, so recent tags are missing",
+        "es_correcta": false,
+        "explicacion": "The documented reason rows are hidden is privilege filtering; no daily refresh is described for these views."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "tags",
+      "information schema",
+      "column_tags"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/information-schema/column_tags"
+    ]
+  },
+  {
+    "pregunta": "A company wants every Unity Catalog table to carry a `sensitivity` tag whose value is one of `public`, `internal` or `restricted`, and only data stewards should be able to assign it. Engineers currently create ad-hoc values such as `Restricted!` and `secret`. Which feature addresses this?",
+    "opciones": [
+      {
+        "texto_opcion": "Add a CHECK constraint `sensitivity IN ('public','internal','restricted')` to each table",
+        "es_correcta": false,
+        "explicacion": "CHECK constraints validate column data inside the table, not tag metadata on the object."
+      },
+      {
+        "texto_opcion": "Grant `APPLY TAG` on every catalog only to stewards so that nobody else can create ungoverned tags",
+        "es_correcta": false,
+        "explicacion": "Restricting APPLY TAG controls who tags objects but does not define or enforce allowed values for the key."
+      },
+      {
+        "texto_opcion": "Store the allowed values in the catalog comment and ask engineers to copy them when tagging",
+        "es_correcta": false,
+        "explicacion": "Comments are free-form descriptions and enforce nothing; ungoverned tags would still accept arbitrary values."
+      },
+      {
+        "texto_opcion": "Make `sensitivity` an account-level governed tag with allowed values and controlled assignment",
+        "es_correcta": true,
+        "explicacion": "Governed tags are account-level tags with a tag policy; they have a predefined set of allowed values, and permissions determine who can assign them."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "governed tags",
+      "allowed values"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/governed-tags/"
+    ]
+  },
+  {
+    "pregunta": "An engineer needs to remove the column `ssn` from `abac.customers.profiles`. Earlier, a steward had run:\n\n```sql\nALTER TABLE abac.customers.profiles ALTER COLUMN ssn SET TAGS ('pii' = 'ssn');\n```\n\nwhere `pii` is a governed tag. Now `ALTER TABLE abac.customers.profiles DROP COLUMN ssn` fails. Which sequence is documented to succeed?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `delta.columnMapping.mode` to `name` so the column can be dropped regardless of tags",
+        "es_correcta": false,
+        "explicacion": "Column mapping enables column drops in Delta, but it does not override the restriction on dropping columns with governed tags."
+      },
+      {
+        "texto_opcion": "Run `UNSET TAG ON COLUMN abac.customers.profiles.ssn pii`, then drop the column",
+        "es_correcta": true,
+        "explicacion": "The tags documentation states that a column with governed tags cannot be dropped and shows unsetting each governed tag on the column before running DROP COLUMN."
+      },
+      {
+        "texto_opcion": "Run `ALTER TABLE ... DROP COLUMN ssn FORCE` to bypass the governed tag check",
+        "es_correcta": false,
+        "explicacion": "No FORCE option is documented for this case; the governed tags must be unset first."
+      },
+      {
+        "texto_opcion": "Delete the governed tag `pii` at account level so its assignments disappear, then drop the column",
+        "es_correcta": false,
+        "explicacion": "Deleting a governed tag makes its assignments ungoverned but leaves them on objects, and it would affect every object using the tag."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "governed tags",
+      "drop column"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/database-objects/tags"
+    ]
+  },
+  {
+    "pregunta": "Ravi has `MANAGE` on the view `sales.gold.v_revenue` and `MODIFY` plus `SELECT` on the table `sales.gold.revenue`, with `USE CATALOG` and `USE SCHEMA` on the parents. He can add a comment to the table, but his `COMMENT ON` for the view fails. What explains this?",
+    "opciones": [
+      {
+        "texto_opcion": "`COMMENT ON` applies only to catalogs and schemas, so views need `ALTER VIEW ... SET TBLPROPERTIES`",
+        "es_correcta": false,
+        "explicacion": "COMMENT ON supports tables and other objects; the failure is due to the ownership requirement on views."
+      },
+      {
+        "texto_opcion": "Views do not support comments; descriptions can only be stored in the defining query as SQL comments",
+        "es_correcta": false,
+        "explicacion": "Comments can be added to any Unity Catalog securable object, including views, with COMMENT ON or the COMMENT option."
+      },
+      {
+        "texto_opcion": "Commenting a view requires `MODIFY` on the view in addition to `MANAGE`",
+        "es_correcta": false,
+        "explicacion": "For views the requirement is ownership; MODIFY is the requirement for tables and columns."
+      },
+      {
+        "texto_opcion": "Commenting a view requires being its owner; the MANAGE privilege is insufficient",
+        "es_correcta": true,
+        "explicacion": "The comments documentation says views and materialized views require ownership and explicitly notes that MANAGE is insufficient, while tables accept MODIFY plus SELECT and the USE privileges."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "comments",
+      "privileges",
+      "views"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/comments/",
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-comment"
+    ]
+  },
+  {
+    "pregunta": "An engineer maintains Unity Catalog comments as code in a version-controlled SQL file that runs after each deployment. The table `ops.silver.tickets` has an outdated description that must be removed entirely, and the existing column `sla_hours` needs a new description. Which pair of statements accomplishes this?",
+    "opciones": [
+      {
+        "texto_opcion": "`COMMENT ON TABLE ops.silver.tickets IS ''` and `ALTER TABLE ops.silver.tickets SET TAGS ('sla_hours' = 'SLA in hours')`",
+        "es_correcta": false,
+        "explicacion": "An empty string sets an empty comment rather than removing it, and SET TAGS adds a table tag instead of describing the column."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE ops.silver.tickets UNSET COMMENT` and `COMMENT ON COLUMN sla_hours = 'SLA in hours'`",
+        "es_correcta": false,
+        "explicacion": "There is no UNSET COMMENT clause; removal uses NULL, and COMMENT ON uses `IS`, not `=`, with a qualified column name."
+      },
+      {
+        "texto_opcion": "`COMMENT ON TABLE ops.silver.tickets IS NULL` and `ALTER TABLE ops.silver.tickets ALTER COLUMN sla_hours COMMENT 'SLA in hours'`",
+        "es_correcta": true,
+        "explicacion": "COMMENT ON accepts a STRING literal or NULL, and NULL removes any existing comment; existing columns are commented with ALTER TABLE ... ALTER COLUMN ... COMMENT."
+      },
+      {
+        "texto_opcion": "`DROP COMMENT ON TABLE ops.silver.tickets` and `ALTER TABLE ops.silver.tickets ALTER COLUMN sla_hours SET COMMENT 'SLA in hours'`",
+        "es_correcta": false,
+        "explicacion": "DROP COMMENT is not valid syntax, and the column form is `ALTER COLUMN col COMMENT 'text'`, without SET."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "comments",
+      "SQL syntax"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-comment",
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-table-manage-column",
+      "https://docs.databricks.com/aws/en/comments/"
+    ]
+  },
+  {
+    "pregunta": "A data platform team with a small staff plans to generate AI comments for 2,000 tables and their columns in Catalog Explorer, accept them in bulk, then rely on those descriptions to identify every column containing PII for masking. Which concern from the documentation applies to this plan?",
+    "opciones": [
+      {
+        "texto_opcion": "AI-generated comments are applied automatically to every table once enabled at catalog level, so they cannot be reviewed",
+        "es_correcta": false,
+        "explicacion": "Comments are generated per object on request and can be accepted or edited; the page states there is no workspace-level or catalog-level toggle."
+      },
+      {
+        "texto_opcion": "AI-generated comments are available only for views and materialized views, not for tables and their columns",
+        "es_correcta": false,
+        "explicacion": "The feature supports tables and table columns, among other objects; for views and materialized views only the owner can add them."
+      },
+      {
+        "texto_opcion": "AI-generated comments are stored as ungoverned tags, so any user with APPLY TAG can overwrite the descriptions",
+        "es_correcta": false,
+        "explicacion": "They are saved as comments through an ALTER command, not as tags."
+      },
+      {
+        "texto_opcion": "Suggestions need review before saving, and the model should not be relied on to detect which columns hold PII",
+        "es_correcta": true,
+        "explicacion": "The AI-generated comments page says AI models are not always accurate, comments must be reviewed before saving, and the model should not be relied on for data classification such as detecting PII columns."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "comments",
+      "AI-generated comments"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/comments/ai-comments"
+    ]
+  },
+  {
+    "pregunta": "On a busy Monday, a steward uses Catalog Explorer to add descriptions to a dozen production tables written by scheduled Lakeflow Jobs. Shortly afterward, one job's write fails. Which documented behaviour should the team take into account when scheduling such metadata edits?",
+    "opciones": [
+      {
+        "texto_opcion": "Catalog Explorer places an exclusive lock on the whole schema while the comment editor is open",
+        "es_correcta": false,
+        "explicacion": "No schema lock is described; the documentation identifies the ALTER command as the source of disruption."
+      },
+      {
+        "texto_opcion": "Editing comments temporarily revokes `MODIFY` from job owners and restores it when saved",
+        "es_correcta": false,
+        "explicacion": "Editing comments does not change grants; the documented concern is the ALTER command it triggers."
+      },
+      {
+        "texto_opcion": "Saving a comment rewrites the table's data files to embed the description, conflicting with writers",
+        "es_correcta": false,
+        "explicacion": "Comments are metadata; the documented risk comes from the ALTER statement, not from rewriting data files."
+      },
+      {
+        "texto_opcion": "Saving a comment runs an `ALTER` command on the object, which can disrupt jobs and pipelines",
+        "es_correcta": true,
+        "explicacion": "The comments documentation warns that saving comments triggers an ALTER SQL command, which can disrupt Databricks pipelines and jobs."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "comments",
+      "operational impact"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/comments/",
+      "https://docs.databricks.com/aws/en/comments/ai-comments"
+    ]
+  },
+  {
+    "pregunta": "An engineer wants a materialized view defined in a Lakeflow Spark Declarative Pipeline (`from pyspark import pipelines as dp`) to publish a table description and per-column descriptions to Unity Catalog so they appear in Catalog Explorer. Which decorator does this?",
+    "opciones": [
+      {
+        "texto_opcion": "`@dp.materialized_view(comment=\"Revenue by region\", cluster_by=[\"region COMMENT 'Sales region'\", \"revenue COMMENT 'Net revenue'\"])`",
+        "es_correcta": false,
+        "explicacion": "`cluster_by` lists liquid clustering key columns; it does not accept column descriptions."
+      },
+      {
+        "texto_opcion": "`@dp.materialized_view(table_properties={\"comment\": \"Revenue by region\", \"region\": \"Sales region\", \"revenue\": \"Net revenue\"})`",
+        "es_correcta": false,
+        "explicacion": "Table properties are key-value settings for the table; they are not the documented way to describe columns."
+      },
+      {
+        "texto_opcion": "`@dp.materialized_view(description=\"Revenue by region\", column_comments={\"region\": \"Sales region\", \"revenue\": \"Net revenue\"})`",
+        "es_correcta": false,
+        "explicacion": "Neither `description` nor `column_comments` is in the documented parameter list; the parameters are `comment` and `schema`."
+      },
+      {
+        "texto_opcion": "`@dp.materialized_view(comment=\"Revenue by region\", schema=\"region STRING COMMENT 'Sales region', revenue DOUBLE COMMENT 'Net revenue'\")`",
+        "es_correcta": true,
+        "explicacion": "The materialized view reference lists `comment` as the table description and `schema` as a SQL DDL string or StructType; its examples show column COMMENT clauses inside the DDL string."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "comments",
+      "Lakeflow pipelines",
+      "Python"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/developer/ldp-python-ref-materialized-view"
+    ]
+  },
+  {
+    "pregunta": "A steward writes table comments with Markdown headings, bullet lists and links. In Catalog Explorer they look well formatted, but an analyst running `DESCRIBE TABLE EXTENDED` sees raw symbols, and an embedded architecture diagram does not appear anywhere. Which statement is accurate?",
+    "opciones": [
+      {
+        "texto_opcion": "`DESCRIBE TABLE EXTENDED` renders Markdown once the table property `delta.comment.format` is set to `markdown`",
+        "es_correcta": false,
+        "explicacion": "No such property is documented; DESCRIBE output does not render Markdown."
+      },
+      {
+        "texto_opcion": "Images are supported if they are uploaded to a Unity Catalog volume and referenced with a `/Volumes/` path",
+        "es_correcta": false,
+        "explicacion": "The documentation states images are not supported in comments."
+      },
+      {
+        "texto_opcion": "Basic Markdown renders in the Catalog Explorer UI but not in `DESCRIBE` output, and images are not supported",
+        "es_correcta": true,
+        "explicacion": "The comments documentation says basic Markdown can style comments in Catalog Explorer, Markdown does not render in DESCRIBE output, and images are not supported."
+      },
+      {
+        "texto_opcion": "Markdown renders everywhere only when the comment is set with SQL; Catalog Explorer saves comments as plain text",
+        "es_correcta": false,
+        "explicacion": "Rendering depends on where the comment is displayed, not on how it was written."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "comments",
+      "Markdown"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/comments/"
+    ]
+  },
+  {
+    "pregunta": "A team is midway through migrating 3,000 tables from the legacy Hive metastore to Unity Catalog. Analysts report that workspace search finds `main.sales.orders` when they type words from its column comments, but finds nothing for a table in `hive_metastore.legacy` with similar comments. Which statement explains this?",
+    "opciones": [
+      {
+        "texto_opcion": "Search covers names, comments, column names, column comments and tag keys of Unity Catalog tables only",
+        "es_correcta": true,
+        "explicacion": "The search documentation lists those metadata fields for Unity Catalog-enabled workspaces and states that Hive metastore tables are excluded."
+      },
+      {
+        "texto_opcion": "The legacy table is hidden because users need `BROWSE` on `hive_metastore`, which is granted per table",
+        "es_correcta": false,
+        "explicacion": "The documented reason is that only tables registered in Unity Catalog are indexed."
+      },
+      {
+        "texto_opcion": "Search indexes only table names; the Unity Catalog table matched because its name happens to contain the term",
+        "es_correcta": false,
+        "explicacion": "Column names and column comments are also searched for Unity Catalog tables."
+      },
+      {
+        "texto_opcion": "Hive metastore tables become searchable after `ANALYZE TABLE ... COMPUTE STATISTICS` populates their comments",
+        "es_correcta": false,
+        "explicacion": "Statistics collection has no effect; Hive metastore tables are excluded from this search."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "workspace search",
+      "metadata indexed"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/search/"
+    ]
+  },
+  {
+    "pregunta": "A governance lead enables data classification on the catalog `customer360` and expects sensitive columns to receive `class.*` governed tags such as `class.email_address`. A week later the Data Classification UI shows detections, but no columns carry `class.*` tags. What is the most likely reason?",
+    "opciones": [
+      {
+        "texto_opcion": "`class.*` tags apply only to tables, never columns, so column-level detections are recorded as comments",
+        "es_correcta": false,
+        "explicacion": "`class.*` system tags are applied to columns with PII or other sensitive data."
+      },
+      {
+        "texto_opcion": "Classification writes results only to `system.data_classification.results`; tags can never be applied from detections",
+        "es_correcta": false,
+        "explicacion": "Results are stored in that system table, but automatic tagging can be enabled so detections become tags."
+      },
+      {
+        "texto_opcion": "The catalog owner lacks `MODIFY` on each table, which classification requires in order to scan data",
+        "es_correcta": false,
+        "explicacion": "Enabling classification requires owning the catalog or MANAGE on it; MODIFY on each table is not the documented requirement."
+      },
+      {
+        "texto_opcion": "Automatic tagging is off by default and must be enabled per classification tag at metastore or catalog level",
+        "es_correcta": true,
+        "explicacion": "The data classification page says tags are not applied automatically by default; automatic tagging is enabled per classification tag, after which existing detections are tagged on the next scan."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "data classification",
+      "class tags"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification",
+      "https://docs.databricks.com/aws/en/admin/governed-tags/"
+    ]
   }
 ]
