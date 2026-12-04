@@ -613,5 +613,106 @@
       "https://docs.databricks.com/aws/en/lakehouse-architecture/performance-efficiency/best-practices",
       "https://docs.databricks.com/aws/en/optimizations/disk-cache"
     ]
+  },
+  {
+    "pregunta": "A deterministic reporting query runs on serverless SQL warehouse `wh_bi` from a JDBC client at 08:00. The underlying tables are not modified for the rest of the day or the next. The same query text is then submitted through the SQL Statement Execution API to a different serverless warehouse, `wh_apps`, which is running, first at 11:00 and again at 10:00 the next day.\n\nWhich outcome matches the documented caching behavior?",
+    "opciones": [
+      {
+        "texto_opcion": "Both runs execute again, because the result cache is kept per cluster and `wh_apps` never ran the query before",
+        "es_correcta": false,
+        "explicacion": "The local cache is per cluster, but the lookup falls back to the remote result cache, which is shared across all warehouses in the workspace."
+      },
+      {
+        "texto_opcion": "Both runs are served from cache, because result cache entries stay valid until the underlying tables are updated",
+        "es_correcta": false,
+        "explicacion": "Result cache entries are invalidated when tables are updated, but they also have a 24-hour life cycle from cache entry, so the next-day run is not served."
+      },
+      {
+        "texto_opcion": "Only the SQL editor UI cache can help here, because it keeps results for up to 7 days for any user and client",
+        "es_correcta": false,
+        "explicacion": "The UI cache is per user, applies to the SQL UI, and is not used for Statement Execution API requests."
+      },
+      {
+        "texto_opcion": "11:00 can be served from the workspace-wide remote result cache; the next-day run executes again, as entries last 24 hours",
+        "es_correcta": true,
+        "explicacion": "The query caching page describes the remote result cache as a persistent shared cache across all warehouses in a workspace (serverless only), usable from ODBC/JDBC and the Statement API, with a 24-hour life cycle from cache entry; the next-day run is past that window."
+      }
+    ],
+    "tags": [
+      "5.3",
+      "Query result cache",
+      "serverless SQL warehouse"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/queries/query-caching"
+    ]
+  },
+  {
+    "pregunta": "A team queries a 300 GB external table defined `USING PARQUET` over files in S3; it is not a Delta table. The same columns are scanned dozens of times a day from a classic cluster with SSD-backed workers on which the disk cache is enabled. A colleague insists that the table must first be converted to Delta, because \"the Delta cache only works with Delta Lake tables.\"\n\nWhich statement is accurate?",
+    "opciones": [
+      {
+        "texto_opcion": "Parquet tables are cached only on SQL warehouses, while classic clusters cache only Delta tables through Photon",
+        "es_correcta": false,
+        "explicacion": "The documentation describes disk caching on cluster workers with SSDs for any Parquet table; there is no Delta-only restriction for classic clusters."
+      },
+      {
+        "texto_opcion": "The table must be cached explicitly with `CACHE TABLE`, because the disk cache does not populate automatically for non-Delta formats",
+        "es_correcta": false,
+        "explicacion": "The disk cache is triggered automatically on the first read of Parquet data when enabled; `CACHE TABLE` is the Spark cache."
+      },
+      {
+        "texto_opcion": "Only Delta tables are cached, because the cache relies on the Delta transaction log to detect changed files",
+        "es_correcta": false,
+        "explicacion": "The disk cache detects created, deleted, modified or overwritten data files itself and applies to all Parquet files, not only Delta tables."
+      },
+      {
+        "texto_opcion": "The disk cache (formerly Delta cache) covers any Parquet table on cloud storage, so these reads already benefit",
+        "es_correcta": true,
+        "explicacion": "The disk cache page says the cache applies to any Parquet table stored on S3, ABFS and other file systems, including Delta tables, and that the old name was changed because it is a Databricks feature, not part of the Delta Lake protocol."
+      }
+    ],
+    "tags": [
+      "5.3",
+      "Disk cache",
+      "Parquet"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/disk-cache"
+    ]
+  },
+  {
+    "pregunta": "Analysts use a classic pro SQL warehouse with a 10-minute auto-stop. Throughout the day they run varied ad hoc queries (different filters and columns) against the same few fact tables, in bursts separated by 15 to 30 minutes of inactivity. The first queries of every burst read everything from cloud storage and are slow; later queries in the burst are much faster.\n\nWhich change most directly addresses the slow first queries of each burst?",
+    "opciones": [
+      {
+        "texto_opcion": "Run `CACHE SELECT` on the fact tables when the warehouse starts, so their data is preloaded into the disk cache",
+        "es_correcta": false,
+        "explicacion": "On SQL warehouses the `CACHE SELECT` command is ignored, and an enhanced disk caching algorithm is used instead."
+      },
+      {
+        "texto_opcion": "Move to a serverless SQL warehouse, whose disk cache persists through stops and is shared by all warehouses in the workspace",
+        "es_correcta": false,
+        "explicacion": "What persists through stops on serverless is the remote result cache of query results; the disk cache shares the local cache's lifecycle, and varied ad hoc queries would not hit identical cached results anyway."
+      },
+      {
+        "texto_opcion": "Lengthen auto-stop during working hours so the warehouse and its disk cache stay warm between bursts",
+        "es_correcta": true,
+        "explicacion": "The query caching page says the disk cache and the local result cache do not persist through stopping or restarting a warehouse, so each auto-stop discards the locally cached data that makes the later queries fast."
+      },
+      {
+        "texto_opcion": "Set `spark.databricks.io.cache.maxDiskUsage` higher in the warehouse's Spark configuration to keep more data cached",
+        "es_correcta": false,
+        "explicacion": "Cache capacity is not the problem; the cache is emptied when the warehouse stops, and this cluster Spark config is not how SQL warehouses are tuned."
+      }
+    ],
+    "tags": [
+      "5.3",
+      "Disk cache",
+      "SQL warehouse",
+      "auto-stop"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/queries/query-caching",
+      "https://docs.databricks.com/aws/en/optimizations/disk-cache"
+    ]
   }
 ]

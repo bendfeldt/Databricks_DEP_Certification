@@ -23,14 +23,15 @@ It is a companion to [DE_associate_databricks](https://github.com/AlejandroSPosa
 ## Features
 
 - **Exam trainer (`quiz.html`)**: open it in a browser. No server, install or file picking needed; the bank is preloaded from `questions/bundle.js`.
-  - **Study mode**: click a domain or subtopic, answer, and read an explanation for every option.
-  - **Exam simulation**: 60 questions drawn in proportion to the official domain weights, a 120-minute timer, flag-for-review, a question navigator and a per-domain score report.
+  - **Study mode**: click a domain or subtopic and answer. The trainer then shows whether you were right, marks the correct option, explains every option, and links to the official Databricks documentation page that confirms the answer.
+  - **Exam simulation**: 60 questions drawn in proportion to the official domain weights, a 120-minute timer, flag-for-review, a question navigator and a per-domain score report. As on the real exam, answers are revealed only after you submit; the review then shows the correct option and the documentation link for every question.
   - **Mistakes mode**: replays every question you last answered wrong.
   - Options are shuffled on every attempt. Progress is saved in your browser (localStorage). Keyboard: `A`–`D` / `1`–`4`, `Enter`/`→`, `←`, `F` to flag.
   - **Load JSON files…** also accepts any bank in this format, including the Associate repo's `questions/*.json`.
-- **Question bank (`questions/`)**: 239 scenario-style questions in 46 subtopic files, covering all 45 objectives in the official guide, with an explanation for every right and wrong answer.
+- **Question bank (`questions/`)**: 1,000 exam-style questions in 46 subtopic files: 22 for each of the 45 official objectives, plus 10 for the supporting MERGE topic (3.5). Every question has an explanation for every option and a `fuente` link to the official documentation.
+  - Only generally available behaviour is tested. Questions that depended on Beta or Private Preview features were removed during review.
   - Each question was fact-checked against docs.databricks.com by independent reviewers.
-  - Distractors are plausible, real Databricks features applied wrongly. Answer length and position do not give away the correct option: it is the longest in about 8% of questions and the shortest in about 16%, against 25% by chance.
+  - Distractors are plausible, real Databricks features applied wrongly. Answer length and position do not give away the correct option: it is the longest in about LONGEST_PCT of questions and the shortest in about SHORTEST_PCT, against 25% by chance.
 - **Study notes (`documentation/`)**: one condensed guide per domain, with tables, syntax and decision rules.
 - **Validator (`tools/build_bank.py`)**: checks every question and rebuilds the bundle. It also runs in GitHub Actions.
 
@@ -142,11 +143,12 @@ Add an object to `questions/<subtopic>.json`:
     { "texto_opcion": "Option text", "es_correcta": true,  "explicacion": "Why it is right" },
     { "texto_opcion": "Option text", "es_correcta": false, "explicacion": "Why it is wrong" }
   ],
-  "tags": ["1.7", "AUTO CDC"]
+  "tags": ["1.7", "AUTO CDC"],
+  "fuente": ["https://docs.databricks.com/aws/en/ldp/cdc"]
 }
 ```
 
-`tags[0]` must be the subtopic number. Then run:
+`tags[0]` must be the subtopic number, and `fuente` must list 1-3 official documentation URLs, the first being the page that proves the correct answer. Then run:
 
 ```bash
 python3 tools/build_bank.py

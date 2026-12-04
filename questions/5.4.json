@@ -679,5 +679,72 @@
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
     ]
+  },
+  {
+    "pregunta": "`silver.customers` (900 million rows) has had change data feed enabled for a year. A new team starts a stream into their own table:\n\n```python\n(spark.readStream\n   .option(\"readChangeFeed\", \"true\")\n   .table(\"silver.customers\")\n   .writeStream.option(\"checkpointLocation\", ckpt)\n   .toTable(\"mkt.customer_changes\"))\n```\n\nThe first micro-batch runs for hours and writes about 900 million rows, all with `_change_type = 'insert'`, although only a few thousand customers changed today. They only want changes from now on. What explains this, and what should they change?",
+    "opciones": [
+      {
+        "texto_opcion": "The rows are inserts because the target table has no primary key; declaring one makes the feed emit only `update_postimage` rows",
+        "es_correcta": false,
+        "explicacion": "`_change_type` describes the change in the source table, not the target's constraints; the initial records are inserts because they represent the starting snapshot."
+      },
+      {
+        "texto_opcion": "Change data feed is not supported for streaming reads of large tables, so the reader falls back to a full table scan; switch to `table_changes` in batch",
+        "es_correcta": false,
+        "explicacion": "Streaming reads of the change feed are supported with `readStream` and `readChangeFeed`; the snapshot is the documented initial behaviour, not a fallback."
+      },
+      {
+        "texto_opcion": "The feed replays every change since CDF was enabled, compacted into inserts; set `maxFilesPerTrigger` to process the backlog in smaller batches",
+        "es_correcta": false,
+        "explicacion": "The stream does not replay a year of changes; it emits the current snapshot as inserts. Rate limits would split that snapshot across batches but still deliver all of it."
+      },
+      {
+        "texto_opcion": "A new CDF stream first emits the latest snapshot as inserts; restart with a new checkpoint and `startingVersion` set to the current version",
+        "es_correcta": true,
+        "explicacion": "The change data feed page states that when a CDF stream starts it returns the latest snapshot of the table as INSERT records and then future changes; specifying a starting version limits the read to changes from that version."
+      }
+    ],
+    "tags": [
+      "5.4",
+      "Change Data Feed",
+      "streaming",
+      "initial snapshot"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/delta/delta-change-data-feed"
+    ]
+  },
+  {
+    "pregunta": "A nightly batch job reads one day of changes from `sales.silver.orders` and appends them to an audit table:\n\n```python\n(spark.read.option(\"readChangeFeed\", \"true\")\n   .option(\"startingTimestamp\", start_day)\n   .option(\"endingTimestamp\", next_day)\n   .table(\"sales.silver.orders\"))\n```\n\nwhere `start_day` and `next_day` are strings formatted as `yyyy-MM-dd` (for example `2026-11-03` and `2026-11-04`). Auditors find that a few change records appear in two consecutive days' extracts. What is the cause?",
+    "opciones": [
+      {
+        "texto_opcion": "Both bounds are inclusive, so a commit at exactly midnight is read twice; end each range just before the next day starts",
+        "es_correcta": true,
+        "explicacion": "The change data feed page states that timestamps use the format `yyyy-MM-dd[ HH:mm:ss[.SSS]]` and that both the start and end values are inclusive, so a commit at the boundary falls into both ranges."
+      },
+      {
+        "texto_opcion": "Batch CDF reads return the latest snapshot as inserts first, so unchanged rows are repeated in every extract",
+        "es_correcta": false,
+        "explicacion": "The initial snapshot behaviour applies when a CDF stream starts; batch reads with a version or timestamp range return only the changes in that range."
+      },
+      {
+        "texto_opcion": "The timestamps are interpreted in the session time zone for the start and UTC for the end, so ranges overlap by several hours",
+        "es_correcta": false,
+        "explicacion": "The documentation describes timestamp format and inclusive bounds; it does not describe mixing time zones between the two options."
+      },
+      {
+        "texto_opcion": "`endingTimestamp` is rounded up to the next table checkpoint, so commits after midnight are included until the checkpoint",
+        "es_correcta": false,
+        "explicacion": "The documentation does not describe rounding to checkpoints; the overlap comes from both bounds being inclusive."
+      }
+    ],
+    "tags": [
+      "5.4",
+      "Change Data Feed",
+      "timestamps"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/delta/delta-change-data-feed"
+    ]
   }
 ]

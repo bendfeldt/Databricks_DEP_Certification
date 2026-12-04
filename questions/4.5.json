@@ -638,5 +638,105 @@
     "fuente": [
       "https://docs.databricks.com/aws/en/jobs/monitor"
     ]
+  },
+  {
+    "pregunta": "A monitoring script calls Jobs API 2.2 `GET /api/2.2/jobs/runs/get?run_id=...` for a nightly job with 140 tasks and computes per-task durations from the `tasks` array. The report always lists exactly 100 tasks, so failures in some later tasks are never reported. The script does not inspect any other field of the response.\n\nWhat change makes the report complete?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `limit=200` to the `runs/get` request so that the response returns up to 200 task runs in the `tasks` array",
+        "es_correcta": false,
+        "explicacion": "`runs/get` caps arrays such as `tasks` at 100 elements per response; the documented way to get the rest is to pass `next_page_token` back as `page_token`, not a larger page size."
+      },
+      {
+        "texto_opcion": "Add `expand_tasks=true` to the `runs/get` request so that all task runs are returned in a single response",
+        "es_correcta": false,
+        "explicacion": "`expand_tasks` applies to the list endpoints, which omit tasks by default; even there only the first 100 elements are accessible, and single-run requests must be paged with tokens."
+      },
+      {
+        "texto_opcion": "Call `jobs/runs/list` with `expand_tasks=true` and read every task from the run objects it returns",
+        "es_correcta": false,
+        "explicacion": "List responses with `expand_tasks` expose only the first 100 elements and set `has_more` in the object; the docs direct you to the single-run request to get the rest."
+      },
+      {
+        "texto_opcion": "Re-request with the returned `next_page_token` as `page_token` until no token comes back, merging the `tasks` arrays",
+        "es_correcta": true,
+        "explicacion": "The Jobs API 2.2 update notes state that arrays such as `tasks` and `job_clusters` are limited to 100 elements per response, that a `next_page_token` is returned when more exist, and that it is passed as the `page_token` query parameter."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "Jobs API",
+      "pagination"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/reference/jobs-api-2-2-updates"
+    ]
+  },
+  {
+    "pregunta": "A job run with 12 tasks failed; an engineer repaired it twice before it succeeded. A reporting script reads the run with Jobs API 2.2 `jobs/runs/get` and counts task runs whose `state` shows a failure. Because the response includes the original attempts as well as the task runs from both repairs, the report shows failures that were already fixed.\n\nWhich change returns only the task runs that reflect the run's current outcome?",
+    "opciones": [
+      {
+        "texto_opcion": "Pass `include_history=false` so that the repair history entries are stripped from the run object before it is returned",
+        "es_correcta": false,
+        "explicacion": "The documented parameter for removing superseded retries and repairs from `runs/get` in 2.2 is `only_latest`; repair history is a different part of the response."
+      },
+      {
+        "texto_opcion": "Add the query parameter `only_latest=true`, which omits task runs that were superseded by a retry or a repair",
+        "es_correcta": true,
+        "explicacion": "The Jobs API 2.2 update notes add `only_latest` to `runs/get`; when true, runs superseded by a retry or a repair are omitted from the response."
+      },
+      {
+        "texto_opcion": "Call `jobs/runs/get-output` for the parent run, which reports only the final attempt of each task in the run",
+        "es_correcta": false,
+        "explicacion": "`runs/get-output` returns output or error for a single task run identified by its run ID; it does not filter superseded attempts for a multi-task run."
+      },
+      {
+        "texto_opcion": "Filter the `tasks` array client-side to keep the entry with the lowest `attempt_number` for each `task_key`",
+        "es_correcta": false,
+        "explicacion": "Keeping the lowest attempt number would keep the original failed attempts, the opposite of what is needed; `only_latest=true` does the filtering on the server."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "Jobs API",
+      "repair",
+      "only_latest"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/reference/jobs-api-2-2-updates"
+    ]
+  },
+  {
+    "pregunta": "A job has a `For each` task `load_country` that runs a nested notebook task for 300 countries. An on-call script must list the countries whose nested task run failed in last night's run, using Jobs API 2.2 `jobs/runs/get`. The engineer's first attempt calls it with the job run's ID, reads the `tasks` array and finds a single entry for `load_country` with no per-country detail.\n\nHow does the script get the per-iteration task runs?",
+    "opciones": [
+      {
+        "texto_opcion": "Call `runs/get` with the `load_country` task run's `run_id` and page through its `iterations` array",
+        "es_correcta": true,
+        "explicacion": "The Jobs API 2.2 update notes state that when `run_id` refers to a For each task run, the response includes an `iterations` field listing the nested task runs, and that pagination applies to `iterations` instead of `tasks` (more than 100 entries here)."
+      },
+      {
+        "texto_opcion": "Call `runs/get` on the job run with `expand_tasks=true`, which expands nested iterations into `tasks` entries",
+        "es_correcta": false,
+        "explicacion": "`expand_tasks` is a list-endpoint option for including tasks and job clusters; nested iteration details are exposed in the `iterations` array of `runs/get`."
+      },
+      {
+        "texto_opcion": "In the `repair_history` array, where each iteration of the nested task is recorded as a separate repair attempt",
+        "es_correcta": false,
+        "explicacion": "Repair history records repairs of the run; iterations of a For each task are reported in the `iterations` array, not as repairs."
+      },
+      {
+        "texto_opcion": "Only in the `system.lakeflow.job_task_run_timeline` table, since the Jobs API does not expose nested iteration runs",
+        "es_correcta": false,
+        "explicacion": "Jobs API 2.2 explicitly exposes nested task runs of a For each task through the `iterations` array."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "Jobs API",
+      "For each"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/reference/jobs-api-2-2-updates"
+    ]
   }
 ]

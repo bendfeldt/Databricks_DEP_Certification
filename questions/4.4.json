@@ -576,5 +576,173 @@
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-quality-monitoring/data-profiling/monitor-alerts",
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-quality-monitoring/data-profiling/"
     ]
+  },
+  {
+    "pregunta": "A data quality alert returns one row per invalid shipment. The engineer customizes the notification body as an HTML snippet that embeds `{{QUERY_RESULT_TABLE}}` and subscribes both an email distribution list and a Slack notification destination. Yesterday the query returned about 260 rows. Two complaints arrive: the email shows a nicely formatted table but stops well short of 260 rows, and the Slack message does not show a formatted table at all.\n\nWhich explanation accounts for both observations?",
+    "opciones": [
+      {
+        "texto_opcion": "The notification frequency setting sends the remaining rows in later messages, and Slack needs a webhook destination instead",
+        "es_correcta": false,
+        "explicacion": "Notification frequency repeats notifications while the alert stays TRIGGERED; it does not page through result rows. Switching to a generic webhook would not render HTML either, since only email destinations do."
+      },
+      {
+        "texto_opcion": "The alert's aggregation was left on First value, so only the first page of rows is sent, and Slack requires the Markdown editor's `@QUERY_RESULT_TABLE`",
+        "es_correcta": false,
+        "explicacion": "The condition's data value (first value vs aggregation) controls what is compared to the threshold, not how many rows the table variable holds. The Markdown editor is an authoring option; it does not make Slack render HTML."
+      },
+      {
+        "texto_opcion": "Email destinations truncate messages to their size limit, and Slack destinations only support the default template, ignoring any custom body",
+        "es_correcta": false,
+        "explicacion": "The truncation comes from the documented 100-row limit of the results table, not an email size limit. Custom templates apply to notifications generally; the documented restriction is that only email renders HTML."
+      },
+      {
+        "texto_opcion": "The results table variable holds only the first 100 rows, and HTML in the template is rendered only for email destinations",
+        "es_correcta": true,
+        "explicacion": "The Create an alert page states that `QUERY_RESULT_TABLE` is an HTML table of the first 100 rows (the results table is limited to 100 rows) and that only email destinations render HTML, so Slack does not show the formatted table."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "notification templates"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/create"
+    ]
+  },
+  {
+    "pregunta": "A cost alert currently runs as the engineer who created it. She is moving to another team, and the platform lead wants the alert to keep working under the service principal `sp-finops`, which already has SELECT on the billing system tables and CAN USE on the alert's SQL warehouse. The platform lead is not a workspace admin.\n\nWhat must be true for the platform lead to switch the alert's run-as identity to `sp-finops` and for subsequent evaluations to succeed?",
+    "opciones": [
+      {
+        "texto_opcion": "Only a workspace admin can change an alert's run-as identity, which is otherwise fixed to the owner at creation time",
+        "es_correcta": false,
+        "explicacion": "Run-as can be changed by anyone with CAN MANAGE on the alert, through the UI pencil icon or the API `run_as` field; it is not restricted to workspace admins."
+      },
+      {
+        "texto_opcion": "The lead needs CAN RUN on the alert and must be added to the `sp-finops` group, after which the alert inherits the principal's grants",
+        "es_correcta": false,
+        "explicacion": "CAN MANAGE (not CAN RUN) is required, and the relevant role on a service principal is Service Principal User; service principals are not groups to join."
+      },
+      {
+        "texto_opcion": "CAN MANAGE on the alert and the Service Principal User role on `sp-finops`; the principal also needs permission on the alert",
+        "es_correcta": true,
+        "explicacion": "The Manage alerts page says changing run-as requires CAN MANAGE on the alert, you can choose a service principal on which you have the Service Principal User role, and the run-as identity must have permissions on the alert, the SQL warehouse and the data the query reads."
+      },
+      {
+        "texto_opcion": "Run-as can only be set when the alert is created, so the lead must recreate the alert through the API with `run_as` set to `sp-finops`",
+        "es_correcta": false,
+        "explicacion": "The API accepts `run_as` both when creating an alert and in `update_mask` when updating one, and the UI also allows changing it on an existing alert."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "run as",
+      "service principal"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/manage"
+    ]
+  },
+  {
+    "pregunta": "A team versions its Databricks SQL alerts by keeping them in a Databricks Git folder. To promote them, a release engineer clones the repository into a Git folder in the production workspace. The alert definitions open correctly in production, but a week later nobody has received a notification, and alert history shows no evaluations, even though the conditions were clearly met.\n\nWhat is the most likely reason?",
+    "opciones": [
+      {
+        "texto_opcion": "Alerts in Git folders run only when a Lakeflow Job triggers them as SQL alert tasks, not on their own schedules",
+        "es_correcta": false,
+        "explicacion": "Alerts in Git folders keep their own schedules; the documented behavior after cloning is that those schedules are paused, not that they require a job."
+      },
+      {
+        "texto_opcion": "Notification destinations are stored in the alert file, so the production alerts still point to the development workspace's Slack destination",
+        "es_correcta": false,
+        "explicacion": "Even with a wrong destination, alert history would still show evaluations; the absence of any evaluation points to paused schedules after cloning."
+      },
+      {
+        "texto_opcion": "The workspace's active alert run limit was reached, so every scheduled evaluation of the new alerts was skipped",
+        "es_correcta": false,
+        "explicacion": "The workspace limit on concurrently active alert runs can cause occasional skipped runs when many alerts fire together, but it would not leave newly cloned alerts with no evaluation history at all for a week."
+      },
+      {
+        "texto_opcion": "Alerts that arrive through a Git folder clone have their schedules paused, and users must resume them explicitly",
+        "es_correcta": true,
+        "explicacion": "The Manage alerts page states that cloned alerts only appear in the listing page or API after a user interacts with them, and their schedules are paused until users explicitly resume them."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "Git folders"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/manage"
+    ]
+  },
+  {
+    "pregunta": "FinOps wants a daily alert when yesterday's Lakeflow Connect managed ingestion usage that lands in any schema of the `erp` catalog exceeds 400 DBUs for that schema. An engineer drafts the alert query:\n\n```sql\nSELECT usage_metadata.uc_table_schema AS target_schema,\n       SUM(usage_quantity) AS dbus\nFROM system.billing.usage\nWHERE /* filter A */\n  AND usage_metadata.uc_table_catalog = 'erp'\n  AND usage_unit = 'DBU'\n  AND usage_date = current_date() - INTERVAL 1 DAY\nGROUP BY 1\nORDER BY dbus DESC\n```\n\nThe alert checks the first value of `dbus` with `> 400`. Which predicate should replace `/* filter A */`?",
+    "opciones": [
+      {
+        "texto_opcion": "`usage_metadata.dlt_pipeline_id IS NOT NULL`",
+        "es_correcta": false,
+        "explicacion": "`dlt_pipeline_id` identifies a pipeline, but it is also populated for ordinary Lakeflow Spark Declarative Pipelines and SQL-created materialized views, so it would mix non-ingestion pipeline usage into the total."
+      },
+      {
+        "texto_opcion": "`billing_origin_product = 'LAKEFLOW_CONNECT'`",
+        "es_correcta": true,
+        "explicacion": "The Lakeflow Connect cost monitoring page says `billing_origin_product` is set to `LAKEFLOW_CONNECT` for all managed connector usage, and destination tables are identified by `usage_metadata.uc_table_catalog`, `uc_table_schema` and `uc_table_name`. With ORDER BY descending, the first value is the largest schema."
+      },
+      {
+        "texto_opcion": "`usage_unit = 'MILLISECOND' AND usage_type = 'COMPUTE_TIME'`",
+        "es_correcta": false,
+        "explicacion": "Managed ingestion records usage both in MILLISECOND and DBU units; this predicate filters on the raw time unit, contradicts the DBU filter already in the query, and does not isolate Lakeflow Connect."
+      },
+      {
+        "texto_opcion": "`billing_origin_product = 'JOBS' AND usage_type = 'COMPUTE_TIME'`",
+        "es_correcta": false,
+        "explicacion": "Managed connector usage is attributed to the `LAKEFLOW_CONNECT` product, not JOBS, even when a job triggers the ingestion pipeline."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "cost",
+      "Lakeflow Connect"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/monitor-costs",
+      "https://docs.databricks.com/aws/en/sql/user/alerts/"
+    ]
+  },
+  {
+    "pregunta": "A team routes alert notifications to an internal incident service through a generic webhook notification destination. The receiver code is:\n\n```python\ndef handle(payload):\n    a = payload[\"alert\"][\"alert\"]\n    ev = a[\"evaluations\"][0]\n    subject = payload[\"alert\"][\"title\"]\n    last = ev[\"last_triggered_at\"]\n    open_incident(a[\"name\"], ev[\"state\"], subject, last)\n```\n\nIt works for some alerts but raises `KeyError` for others, typically alerts that define no custom notification subject or alerts that have never been TRIGGERED. What is the correct fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Enable Notify on OK in Advanced settings so that every notification includes the full evaluation history with timestamps",
+        "es_correcta": false,
+        "explicacion": "Notify on OK sends a notification when the alert returns to OK; it does not force omitted optional fields such as `title` or `last_triggered_at` to be present."
+      },
+      {
+        "texto_opcion": "Read the fields from `payload[\"alert\"][\"evaluations\"]` instead, because the nested `alert.alert` object exists only for legacy alerts",
+        "es_correcta": false,
+        "explicacion": "In the documented payload for current alerts, `evaluations`, `name` and the other definition fields sit inside the nested `alert.alert` object; legacy alerts use a different payload."
+      },
+      {
+        "texto_opcion": "Switch the destination to the Slack Block Kit template, which always sends every field of the alert definition",
+        "es_correcta": false,
+        "explicacion": "Changing the destination type does not change the documented webhook contract; the fix belongs in the receiver, which must tolerate omitted optional fields."
+      },
+      {
+        "texto_opcion": "Handle optional fields such as `alert.title` and `last_triggered_at` as absent when they have no value, since such fields are omitted",
+        "es_correcta": true,
+        "explicacion": "The webhook payload page states that fields without values are omitted and that receivers should handle missing optional fields; `alert.title` is omitted when the alert doesn't define a custom subject, and `last_triggered_at` is omitted when the alert hasn't triggered."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "webhook payload"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/webhook-payload"
+    ]
   }
 ]

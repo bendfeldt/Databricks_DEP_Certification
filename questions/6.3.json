@@ -725,5 +725,39 @@
       "https://docs.databricks.com/aws/en/security/secrets/unity-catalog-secrets",
       "https://docs.databricks.com/aws/en/udf/unity-catalog"
     ]
+  },
+  {
+    "pregunta": "A data team pseudonymizes customer identifiers before publishing two Silver tables to an analytics sandbox. In `orders`, `customer_id` is `INT`; in `tickets`, ingested from a different source, it is `BIGINT`. Both tables use the same expression:\n\n```sql\nSELECT xxhash64(customer_id) AS customer_key, * EXCEPT (customer_id)\nFROM ...\n```\n\nAnalysts report that joining the two tables on `customer_key` returns no matches, although the underlying IDs are numerically equal. Which change BEST fixes the pseudonyms so they match across tables?",
+    "opciones": [
+      {
+        "texto_opcion": "Cast to one common type before hashing in both pipelines, e.g. `xxhash64(CAST(customer_id AS BIGINT))`",
+        "es_correcta": true,
+        "explicacion": "The xxhash64 documentation states that the hash value depends on the input data type and recommends explicitly casting values to the desired type when stable hash values across data types are needed. Casting both sides to the same type makes equal IDs produce equal pseudonyms."
+      },
+      {
+        "texto_opcion": "Wrap the expression in a SQL UDF declared `DETERMINISTIC` so equal IDs always yield the same key",
+        "es_correcta": false,
+        "explicacion": "xxhash64 is already deterministic for a given typed input; the mismatch comes from the differing input data types, which a DETERMINISTIC flag does not normalize."
+      },
+      {
+        "texto_opcion": "Replace `xxhash64` with `hash(customer_id)` in both pipelines, since it returns a smaller `INTEGER` value",
+        "es_correcta": false,
+        "explicacion": "`hash` also documents that its result depends on the input data type (`hash(1::INT)` and `hash(1::BIGINT)` differ), so the INT and BIGINT tables would still get different keys."
+      },
+      {
+        "texto_opcion": "Keep the keys and join on `CAST(t.customer_key AS BIGINT) = o.customer_key` to align the column types",
+        "es_correcta": false,
+        "explicacion": "Both `customer_key` columns are already `BIGINT` (xxhash64 returns BIGINT); the values themselves differ because they were computed from different input types, so casting the output changes nothing."
+      }
+    ],
+    "tags": [
+      "6.3",
+      "pseudonymization",
+      "hash type dependence"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/xxhash64",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/hash"
+    ]
   }
 ]
