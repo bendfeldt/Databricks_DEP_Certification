@@ -136,5 +136,388 @@
     "fuente": [
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/requirements"
     ]
+  },
+  {
+    "pregunta": "A governance engineer wants Data Classification to scan the `raw` catalog and automatically apply `class.*` tags to detected PII columns so ABAC policies can mask them. She has `USE CATALOG` on `raw` and nothing else. Which additional privileges does she need to both enable classification and turn on automatic tagging for the catalog?",
+    "opciones": [
+      {
+        "texto_opcion": "Ownership of or `MANAGE` on `raw`, plus `APPLY TAG` on `raw` and `ASSIGN` on the classification tags",
+        "es_correcta": true,
+        "explicacion": "Enabling Data Classification requires owning the catalog or `MANAGE` on it. Enabling catalog-level automatic tagging requires `USE CATALOG` and `APPLY TAG` on the catalog and `ASSIGN` on the tag being applied."
+      },
+      {
+        "texto_opcion": "Account admin rights, because only account admins can enable Data Classification on any catalog",
+        "es_correcta": false,
+        "explicacion": "Catalog owners or users with `MANAGE` can enable classification; account admins hold `ASSIGN` on classification tags by default but can grant it to others."
+      },
+      {
+        "texto_opcion": "`SELECT` on all tables in `raw`, because the classification engine scans data with the enabling user's identity",
+        "es_correcta": false,
+        "explicacion": "Classification runs as a background serverless job; enabling it is gated by ownership or `MANAGE`, not by table-level `SELECT`."
+      },
+      {
+        "texto_opcion": "`READ METADATA` on `raw` and `MANAGE` on the `class.*` system tags, which can be edited to add custom values",
+        "es_correcta": false,
+        "explicacion": "`READ METADATA` allows viewing results, not enabling the feature, and system governed tags cannot be edited."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "Data Classification",
+      "automatic tagging",
+      "permissions"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification",
+      "https://docs.databricks.com/aws/en/admin/governed-tags/manage-permissions"
+    ]
+  },
+  {
+    "pregunta": "An ABAC column mask policy matches `has_tag('class.email_address')` on the `raw` catalog. Classification has been running for weeks and has detected email columns, but automatic tagging was inactive. At 10:00 the engineer turns automatic tagging on. Which statement describes what happens next?",
+    "opciones": [
+      {
+        "texto_opcion": "All previously detected columns are tagged within seconds, so the policy masks them immediately after 10:00",
+        "es_correcta": false,
+        "explicacion": "The docs state tags are not backfilled immediately; they are populated in the next scan."
+      },
+      {
+        "texto_opcion": "Only columns detected after 10:00 are tagged; previously detected columns require a manual full scan before they are ever tagged",
+        "es_correcta": false,
+        "explicacion": "Enabling automatic tagging tags all existing and future detections; existing ones are backfilled in the next scan."
+      },
+      {
+        "texto_opcion": "Existing detections are tagged in the next scan, within about 24 hours; after that, new detections are tagged immediately, so masking starts once tags appear",
+        "es_correcta": true,
+        "explicacion": "When automatic tagging is enabled, tags are not backfilled immediately but are populated in the next scan, which should take effect within 24 hours; subsequent classifications are tagged immediately."
+      },
+      {
+        "texto_opcion": "Tags are applied only after a steward approves each column in the review panel, because automatic tagging is a recommendation mode",
+        "es_correcta": false,
+        "explicacion": "Automatic tagging applies tags to all existing and future detections; the review panel is used to exclude incorrect detections."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "Data Classification",
+      "automatic tagging",
+      "timing"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification"
+    ]
+  },
+  {
+    "pregunta": "A company enables Data Classification from the results page using **Configure** and selects all available catalogs. Six months later a new catalog `partner_raw` is created and loaded with customer files, and a review finds none of its PII columns were classified. Why?",
+    "opciones": [
+      {
+        "texto_opcion": "Classification skips catalogs that contain only files loaded by Auto Loader, because it scans managed tables only",
+        "es_correcta": false,
+        "explicacion": "The docs describe scanning tables, streaming tables and materialized views in enabled catalogs; the load method is irrelevant."
+      },
+      {
+        "texto_opcion": "Data Classification scans only catalogs whose tables are older than 30 days, so `partner_raw` will be scanned next month",
+        "es_correcta": false,
+        "explicacion": "New tables and columns in enabled catalogs are typically scanned within 24 hours; the issue is that the catalog was never enabled."
+      },
+      {
+        "texto_opcion": "Enabling all available catalogs does not enable catalogs created later, so `partner_raw` must be enabled explicitly",
+        "es_correcta": true,
+        "explicacion": "The docs state that enabling all available catalogs does not automatically enable future catalogs; return to the Configure dialog to enable a new catalog."
+      },
+      {
+        "texto_opcion": "The default schema scope is **Only selected schemas**, so new schemas in every catalog are skipped until added manually",
+        "es_correcta": false,
+        "explicacion": "The default schema scope is **All selected and future schemas**; schema scope also does not apply to a catalog that was never enabled."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "Data Classification",
+      "schema scope",
+      "future catalogs"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification"
+    ]
+  },
+  {
+    "pregunta": "A privacy team lead asks for `SELECT` on `system.data_classification.results` so that her schema owners can review detections in their own schemas. Which statement should guide the account admin's decision?",
+    "opciones": [
+      {
+        "texto_opcion": "The table can be queried from any classic cluster, so it should be exposed through a dynamic view on a standard access mode cluster",
+        "es_correcta": false,
+        "explicacion": "The results table is only accessible with serverless compute."
+      },
+      {
+        "texto_opcion": "It holds metastore-wide results with sample values; let schema owners review via `READ METADATA` or `MANAGE` on their schema",
+        "es_correcta": true,
+        "explicacion": "The results table is accessible only to account admins by default and contains metastore-wide results with sample values. Schema-level privileges let a central team delegate review to schema owners without catalog-wide access."
+      },
+      {
+        "texto_opcion": "The table is automatically filtered by each reader's Unity Catalog privileges, so schema owners would see only their own schemas",
+        "es_correcta": false,
+        "explicacion": "The docs state it contains all classification results across the metastore; access must be granted carefully."
+      },
+      {
+        "texto_opcion": "The table contains only column names and class labels, never data values, so granting `SELECT` to all schema owners is low risk",
+        "es_correcta": false,
+        "explicacion": "The docs warn that it includes sample values from tables in each catalog."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "Data Classification",
+      "results system table",
+      "least privilege"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification"
+    ]
+  },
+  {
+    "pregunta": "Security wants one policy in the `raw` catalog that masks every column detected as a person's name, email address or phone number, including columns detected in tables created later, for everyone except `privacy_admins`. Which clause completes the policy?\n\n```sql\nCREATE POLICY confidential_pii ON CATALOG raw\nCOLUMN MASK gov.sec.mask_string\nTO `account users` EXCEPT `privacy_admins`\nFOR TABLES\n______________________________\nON COLUMN pii;\n```",
+    "opciones": [
+      {
+        "texto_opcion": "`MATCH COLUMNS has_tag('class.name') OR has_tag('class.email_address') OR has_tag('class.phone_number') AS pii`",
+        "es_correcta": true,
+        "explicacion": "Data Classification applies `class.*` system governed tags to detected columns. A column condition can combine tags with `OR`, so one policy covers all three classes, now and as new detections are tagged."
+      },
+      {
+        "texto_opcion": "`WHEN has_tag('class.name') OR has_tag('class.email_address') OR has_tag('class.phone_number')`",
+        "es_correcta": false,
+        "explicacion": "`WHEN` matches tables by their tags and defines no column alias; classification tags are applied to columns, and `ON COLUMN pii` needs a `MATCH COLUMNS` alias."
+      },
+      {
+        "texto_opcion": "`MATCH COLUMNS has_tag('class.name') AS pii, has_tag('class.email_address') AS pii, has_tag('class.phone_number') AS pii`",
+        "es_correcta": false,
+        "explicacion": "Multiple comma-separated column conditions must all match for the policy to apply, so it would only apply to tables having all three classes, and aliases must be distinct."
+      },
+      {
+        "texto_opcion": "`MATCH COLUMNS has_tag_value('class', 'pii') AS pii`",
+        "es_correcta": false,
+        "explicacion": "Classification tags are separate keys such as `class.email_address`, not a single `class` key with a `pii` value, so no columns would match."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "ABAC",
+      "classification tags",
+      "code"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts"
+    ]
+  },
+  {
+    "pregunta": "A Python Lakeflow pipeline publishes `customers_silver`. Analysts outside the US must see only US rows, and `ssn` must be masked by an existing function that also uses the `region` column. Which definition follows the documented approach?",
+    "opciones": [
+      {
+        "texto_opcion": "`@dp.table(schema=\"id int, name string, region string, ssn string MASK cat.sec.ssn_mask USING COLUMNS (region)\", row_filter=\"ROW FILTER cat.sec.us_filter ON (region)\")`",
+        "es_correcta": true,
+        "explicacion": "Row filters and column masks on pipeline tables are defined in the dataset definition: masks in the schema DDL with `MASK ... USING COLUMNS`, and the filter in the `row_filter` clause. They are then evaluated at query time."
+      },
+      {
+        "texto_opcion": "`@dp.table(table_properties={\"row_filter\": \"cat.sec.us_filter\", \"column_mask.ssn\": \"cat.sec.ssn_mask\"})`",
+        "es_correcta": false,
+        "explicacion": "Table properties do not define row filters or column masks; the decorator's `schema` and `row_filter` arguments are the documented mechanism."
+      },
+      {
+        "texto_opcion": "`@dp.table()` returning `df.withColumn(\"ssn\", expr(\"cat.sec.ssn_mask(ssn, region)\")).filter(\"region = 'US'\")`",
+        "es_correcta": false,
+        "explicacion": "This writes masked and filtered data physically, so even authorized users would never see full SSNs or non-US rows; the controls are not evaluated per user."
+      },
+      {
+        "texto_opcion": "Define `@dp.table()` without controls and run `ALTER TABLE ... SET ROW FILTER` and `ALTER COLUMN ssn SET MASK` after every pipeline update",
+        "es_correcta": false,
+        "explicacion": "Filters and masks on materialized views and streaming tables should be added, updated or dropped through the dataset definition (`CREATE OR REFRESH`), not by altering the table outside the pipeline."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "pipelines",
+      "row filter",
+      "column mask",
+      "code"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/developer/ldp-python-ref-table",
+      "https://docs.databricks.com/aws/en/ldp/unity-catalog"
+    ]
+  },
+  {
+    "pregunta": "An engineer builds a materialized view in a pipeline owned by `sp_etl` and adds `WHERE is_account_group_member('emea_team')` to the view's defining query, expecting EMEA members to see rows and others to see none. After the refresh the view is empty for everyone. Which change gives per-user filtering?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `sp_etl` to the `emea_team` group so that the refresh retains EMEA rows for all users",
+        "es_correcta": false,
+        "explicacion": "The view would then contain rows for everyone, because the predicate was evaluated once during refresh; no per-user filtering would occur."
+      },
+      {
+        "texto_opcion": "Replace `is_account_group_member` with `current_user()` in the query, because `current_user()` is evaluated at query time in materialized views",
+        "es_correcta": false,
+        "explicacion": "Any user-context function inside the defining query is evaluated during refresh with the owner's context; per-user logic belongs in a row filter."
+      },
+      {
+        "texto_opcion": "Convert the materialized view to a streaming table, because streaming tables evaluate their defining query for each reader",
+        "es_correcta": false,
+        "explicacion": "Streaming tables also materialize results at update time; per-user filtering still requires a row filter."
+      },
+      {
+        "texto_opcion": "Move the check into a row filter on the materialized view, which evaluates user-context functions for the querying user",
+        "es_correcta": true,
+        "explicacion": "When a pipeline refreshes a materialized view, filter and mask functions run with the pipeline owner's rights. When the view is queried, user-context functions in its row filter are evaluated with the invoker's context."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "pipelines",
+      "row filter",
+      "refresh as owner"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/unity-catalog"
+    ]
+  },
+  {
+    "pregunta": "A team wants its Lakeflow pipeline to pseudonymize emails in Silver by calling a SQL function. They put `CREATE FUNCTION silver.pseudo_email(...)` at the top of the pipeline's SQL source file, followed by the streaming table definition that calls it. The pipeline fails. What is the correct approach?",
+    "opciones": [
+      {
+        "texto_opcion": "Create the function in Unity Catalog outside the pipeline, for example in a setup job, and call it from the pipeline",
+        "es_correcta": true,
+        "explicacion": "Creating Unity Catalog UDFs within a pipeline is not supported; pipelines can call existing Unity Catalog UDFs in their queries."
+      },
+      {
+        "texto_opcion": "Declare the function as `CREATE TEMPORARY FUNCTION` in the pipeline file so it exists only for the update",
+        "es_correcta": false,
+        "explicacion": "Pipelines do not support creating functions inside the pipeline; the documented path is to call an existing Unity Catalog UDF."
+      },
+      {
+        "texto_opcion": "Move the pipeline to the legacy Hive metastore publishing mode, which allows creating functions in pipeline code",
+        "es_correcta": false,
+        "explicacion": "Unity Catalog pipelines cannot publish to the Hive metastore, and moving away from Unity Catalog would lose governance controls."
+      },
+      {
+        "texto_opcion": "Replace the SQL function with a session-scoped Python UDF registered with `spark.udf.register` in a notebook attached to the pipeline cluster",
+        "es_correcta": false,
+        "explicacion": "A function registered in an interactive session is not available to the pipeline update and is not governed in Unity Catalog."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "pipelines",
+      "UC functions",
+      "masking UDF"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/unity-catalog"
+    ]
+  },
+  {
+    "pregunta": "A Unity Catalog-enabled Lakeflow pipeline occasionally prints sample records containing PII to its driver logs during debugging. Several analysts have CAN VIEW on the pipeline. Who can read the driver logs from the pipeline's compute by default?",
+    "opciones": [
+      {
+        "texto_opcion": "Any user with `SELECT` on the pipeline's target tables, because logs inherit the tables' Unity Catalog grants",
+        "es_correcta": false,
+        "explicacion": "Driver log access is not governed by table privileges."
+      },
+      {
+        "texto_opcion": "No one, because Unity Catalog pipelines redact all record values from driver logs automatically",
+        "es_correcta": false,
+        "explicacion": "No automatic redaction of record values is documented; restricting who can read logs is the control."
+      },
+      {
+        "texto_opcion": "Only the pipeline owner and workspace admins, unless access is explicitly extended",
+        "es_correcta": true,
+        "explicacion": "For Unity Catalog-enabled pipelines, by default only the pipeline owner and workspace admins can view the driver logs from the compute that runs the pipeline."
+      },
+      {
+        "texto_opcion": "Every user with CAN VIEW or higher on the pipeline, because pipeline permissions include driver logs",
+        "es_correcta": false,
+        "explicacion": "The general pipeline ACL table lists driver logs for CAN VIEW, but for Unity Catalog-enabled pipelines the documented default restricts driver logs to the owner and admins."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "pipelines",
+      "driver logs",
+      "sensitive data"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/unity-catalog",
+      "https://docs.databricks.com/aws/en/security/auth/access-control/"
+    ]
+  },
+  {
+    "pregunta": "Because removing a `pii` tag from a column silently removes ABAC masking, the security team wants a daily report of who added or removed tag assignments on Unity Catalog objects. Which query source is correct?\n\n```sql\nSELECT event_time, action_name, user_identity.email AS actor,\n       request_params.tag_assignment\nFROM ____________________\nWHERE service_name = 'unityCatalog'\n  AND action_name IN ('createEntityTagAssignment', 'deleteEntityTagAssignment')\n```",
+    "opciones": [
+      {
+        "texto_opcion": "`system.access.audit`",
+        "es_correcta": true,
+        "explicacion": "Governed tag and ABAC policy operations are logged in the audit log system table; tag assignment and deletion events appear with `service_name = 'unityCatalog'` and actions such as `createEntityTagAssignment` and `deleteEntityTagAssignment`."
+      },
+      {
+        "texto_opcion": "`system.access.table_lineage`",
+        "es_correcta": false,
+        "explicacion": "Lineage tables record data flows between tables, not governance actions on tags."
+      },
+      {
+        "texto_opcion": "`system.data_classification.results`",
+        "es_correcta": false,
+        "explicacion": "This table stores classification detections and sample values, not the history of who changed tag assignments."
+      },
+      {
+        "texto_opcion": "`system.information_schema.column_tags`",
+        "es_correcta": false,
+        "explicacion": "Information schema views describe current metadata such as existing tags; they do not record who added or removed assignments over time."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "audit",
+      "governed tags",
+      "system tables",
+      "code"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/"
+    ]
+  },
+  {
+    "pregunta": "A team builds an AI Search index from `support.cases`, whose `customer_email` column is masked by a catalog-level ABAC policy for all non-privileged users. Compliance requires that the index never exposes clear-text emails to its users. Which statement and action are correct?",
+    "opciones": [
+      {
+        "texto_opcion": "The index stores only embeddings, so masked source columns can never be returned in search results",
+        "es_correcta": false,
+        "explicacion": "Synced columns are served from the index; the guidance is to exclude masked columns explicitly."
+      },
+      {
+        "texto_opcion": "Creating the index converts the column mask into a row filter on the index, so unauthorized users get no rows",
+        "es_correcta": false,
+        "explicacion": "There is no such conversion; the index does not enforce source policies."
+      },
+      {
+        "texto_opcion": "Source ABAC policies do not apply to the index, which syncs all rows, so exclude `customer_email` via columns to sync",
+        "es_correcta": true,
+        "explicacion": "The index syncs all rows from the source and does not enforce row filter or column mask policies when serving queries; for masked columns, exclude them via the columns to sync setting. Index creation on protected tables also requires an exempt principal."
+      },
+      {
+        "texto_opcion": "The index inherits the ABAC column mask, so each user's search results show the same masked value they would see in SQL",
+        "es_correcta": false,
+        "explicacion": "The docs state ABAC policies do not apply to AI Search indexes created from the table."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "AI Search",
+      "ABAC",
+      "masked columns"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/requirements",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policy-evaluation"
+    ]
   }
 ]

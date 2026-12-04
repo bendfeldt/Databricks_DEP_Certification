@@ -133,5 +133,603 @@
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts",
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/requirements"
     ]
+  },
+  {
+    "pregunta": "Every column tagged `pii : ssn` in schema `prod.customers` must show only its last 4 characters to `us_analysts`, except members of `admins`. The function already exists:\n\n```sql\nCREATE FUNCTION prod.customers.ssn_to_last_nr(ssn STRING, nr INT) RETURNS STRING\n  RETURN right(ssn, nr);\n\nCREATE POLICY mask_ssn ON SCHEMA prod.customers\nCOLUMN MASK prod.customers.ssn_to_last_nr\nTO us_analysts EXCEPT admins\nFOR TABLES\n______________________________\n```\n\nWhich clauses complete the policy?",
+    "opciones": [
+      {
+        "texto_opcion": "`MATCH COLUMNS has_tag_value('pii', 'ssn') AS ssn ON COLUMN ssn USING COLUMNS (4)`",
+        "es_correcta": true,
+        "explicacion": "`MATCH COLUMNS` identifies target columns by tag and assigns an alias, `ON COLUMN` names the alias to mask (bound automatically as the first UDF argument), and `USING COLUMNS` passes the remaining arguments, here the constant 4."
+      },
+      {
+        "texto_opcion": "`WHEN has_tag_value('pii', 'ssn') MATCH COLUMNS has_tag('pii') AS ssn ON COLUMN ssn USING COLUMNS (4)`",
+        "es_correcta": false,
+        "explicacion": "`WHEN` checks table-level tags (inherited from the catalog or schema), and the tables are not tagged `pii : ssn`; `has_tag('pii')` would also match every `pii` column, not only SSN columns."
+      },
+      {
+        "texto_opcion": "`MATCH COLUMNS has_tag('ssn') AS ssn ON COLUMN ssn USING COLUMNS ('4')`",
+        "es_correcta": false,
+        "explicacion": "This matches columns with a tag whose key is `ssn`, not columns tagged `pii` with value `ssn`, so the tagged columns would not be masked."
+      },
+      {
+        "texto_opcion": "`MATCH COLUMNS has_tag_value('pii', 'ssn') AS ssn USING COLUMNS (ssn, 4)`",
+        "es_correcta": false,
+        "explicacion": "A column mask policy needs `ON COLUMN` to say which matched column is masked; passing the column again in `USING COLUMNS` would also shift the function arguments."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "ABAC",
+      "CREATE POLICY",
+      "column mask",
+      "code"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts"
+    ]
+  },
+  {
+    "pregunta": "A steward tagged the table `crm.core.contacts` with `pii : email` and expected this existing catalog-level policy to mask its `email` column for analysts:\n\n```sql\nCREATE POLICY mask_email ON CATALOG crm\nCOLUMN MASK crm.sec.mask_email TO analysts FOR TABLES\nMATCH COLUMNS has_tag_value('pii', 'email') AS e ON COLUMN e;\n```\n\nAnalysts still see clear-text emails in `contacts`. What is the cause?",
+    "opciones": [
+      {
+        "texto_opcion": "Catalog-level policies apply only to tables created after the policy, so `contacts` must be re-created or the policy moved to the table",
+        "es_correcta": false,
+        "explicacion": "Policies attached at a catalog evaluate against all current and future tables in scope; the problem is where the tag was placed."
+      },
+      {
+        "texto_opcion": "A column mask policy needs a `WHEN has_tag_value('pii', 'email')` table condition before `MATCH COLUMNS`, otherwise it matches no tables",
+        "es_correcta": false,
+        "explicacion": "Omitting `WHEN` defaults to `TRUE`, applying the policy to all tables in scope; adding it would not make column matching see table tags."
+      },
+      {
+        "texto_opcion": "In `MATCH COLUMNS`, `has_tag_value` checks only tags set directly on the column; tags on the table do not propagate to its columns",
+        "es_correcta": true,
+        "explicacion": "Table conditions in `WHEN` see tags inherited from the catalog or schema, but column conditions match column-level tags only. The `email` column itself must carry `pii : email`."
+      },
+      {
+        "texto_opcion": "Tag changes take effect only after the next `OPTIMIZE` on the table, which rewrites files with the new governance metadata",
+        "es_correcta": false,
+        "explicacion": "Tag assignments can take a few minutes to take effect, but they are metadata changes evaluated at query time and do not depend on `OPTIMIZE`."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "ABAC",
+      "has_tag",
+      "column tags",
+      "troubleshooting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/requirements"
+    ]
+  },
+  {
+    "pregunta": "Before ABAC was adopted, a table owner applied `ALTER TABLE hr.people ALTER COLUMN ssn SET MASK hr.sec.ssn_mask_legacy`. A new catalog-level ABAC policy now masks all columns tagged `pii : ssn` with `gov.sec.mask_ssn`, and `hr.people.ssn` carries that tag. Since the policy was created, analysts get `COLUMN_MASKS_FEATURE_NOT_SUPPORTED.MULTIPLE_MASKS` on `hr.people`. Both functions return `***-**-` plus the last 4 digits. What resolves this?",
+    "opciones": [
+      {
+        "texto_opcion": "Nothing at the table level; the error disappears once the ABAC policy is moved from the catalog to the `hr` schema, which takes precedence",
+        "es_correcta": false,
+        "explicacion": "There is no precedence between a table-level mask and an ABAC mask; any two distinct masks on the same column for the same user conflict."
+      },
+      {
+        "texto_opcion": "Add the analysts to the `EXCEPT` clause of the ABAC policy, which leaves the column protected by the legacy mask only",
+        "es_correcta": false,
+        "explicacion": "That would remove the conflict for those users, but it weakens central governance and leaves protection dependent on a table owner who can remove the legacy mask at any time."
+      },
+      {
+        "texto_opcion": "Rewrite the legacy function so that its output is byte-for-byte identical to the policy's function, which makes the two masks compatible",
+        "es_correcta": false,
+        "explicacion": "Conflicts are evaluated by comparing functions, not data output, so identical results still produce the error."
+      },
+      {
+        "texto_opcion": "Drop the table-level mask or make it use the policy's function, since only one distinct mask can resolve per column",
+        "es_correcta": true,
+        "explicacion": "Databricks compares the functions applied, not their output. Different functions conflict and block access even if the data output is identical, so the legacy mask must go or match the policy's function."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "ABAC",
+      "table-level mask",
+      "conflict"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/abac-vs-rls-cm",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policy-evaluation"
+    ]
+  },
+  {
+    "pregunta": "Two catalog-level row filter policies apply to the `sales` catalog: `emea_only` (TO `emea_team`) and `hide_test_accounts` (TO `account users`), each with a different UDF. Members of `emea_team` now get `INVALID_PARAMETER_VALUE.UC_ABAC_MULTIPLE_ROW_FILTERS` on many tables, while other users are fine. What is the recommended way to diagnose and fix this?",
+    "opciones": [
+      {
+        "texto_opcion": "Run `SHOW EFFECTIVE POLICIES`, then consolidate the filters or adjust `TO`/`EXCEPT` so each user gets one filter",
+        "es_correcta": true,
+        "explicacion": "Only one distinct row filter can apply per table and user; `emea_team` members are in both `TO` lists. The documented fix refines conditions, adjusts principals or consolidates policies."
+      },
+      {
+        "texto_opcion": "Move `emea_only` to the schema level, because a schema-level policy overrides a catalog-level policy for the same user",
+        "es_correcta": false,
+        "explicacion": "Policies at different scopes are not prioritized; both still apply to the table and still conflict."
+      },
+      {
+        "texto_opcion": "Query `INFORMATION_SCHEMA.ROW_FILTERS`, which lists ABAC row filter policies per table, and drop the older policy",
+        "es_correcta": false,
+        "explicacion": "`INFORMATION_SCHEMA.ROW_FILTERS` shows table-level row filters, not ABAC policies, and dropping a policy would lose a required rule."
+      },
+      {
+        "texto_opcion": "Add `AND` logic to `hide_test_accounts` so that Unity Catalog evaluates both policies in sequence for `emea_team` members",
+        "es_correcta": false,
+        "explicacion": "Unity Catalog does not chain distinct row filters; two different filters for the same user and table are always a conflict."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "ABAC",
+      "row filter",
+      "policy conflict",
+      "SHOW EFFECTIVE POLICIES"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policy-evaluation",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies"
+    ]
+  },
+  {
+    "pregunta": "A governance admin deletes the governed tag `legacy_sensitivity`, believing it is unused because no tables carry it anymore. Minutes later, every query against any table in the `finance` catalog fails with `INVALID_PARAMETER_VALUE.UC_ABAC_UNKNOWN_TAG_POLICY`, including tables that never had the tag. What happened and how is it fixed?",
+    "opciones": [
+      {
+        "texto_opcion": "The error is transient while tag deletions propagate across workspaces, and queries succeed again within 30 minutes",
+        "es_correcta": false,
+        "explicacion": "The failure persists until the tag is restored or the referencing policy is changed; it is not a propagation delay."
+      },
+      {
+        "texto_opcion": "The tag deletion converted all of the catalog's column masks to row filters, which now reject every row",
+        "es_correcta": false,
+        "explicacion": "Deleting a tag does not change policy types; the dependent policy simply can no longer be evaluated, so access fails closed."
+      },
+      {
+        "texto_opcion": "Deleting a governed tag triggers a full re-scan by Data Classification, which locks the catalog's tables until the scan completes",
+        "es_correcta": false,
+        "explicacion": "Data Classification is unrelated; the error comes from a policy that depends on the deleted tag."
+      },
+      {
+        "texto_opcion": "A policy on `finance` still references the tag, so all queries in its scope fail; restore the tag or update the policy",
+        "es_correcta": true,
+        "explicacion": "ABAC is fail-closed: if a governed tag referenced by a policy is deleted, queries against the object where the policy is attached and its children fail, even for untagged tables. The UI and API do not prevent this deletion."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "governed tags",
+      "fail-closed",
+      "tag deletion"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policy-evaluation"
+    ]
+  },
+  {
+    "pregunta": "A Lakeflow pipeline's new version drops the column `legacy_phone` from a target table. That column carries the governed tag `pii : phone`, used by an ABAC mask policy. The pipeline update fails on the schema change. What is the documented way to unblock it?",
+    "opciones": [
+      {
+        "texto_opcion": "Delete the `pii` governed tag definition so the column becomes untagged, then recreate the governed tag afterwards",
+        "es_correcta": false,
+        "explicacion": "Deleting a governed tag referenced by a policy fails all queries in the policy's scope, causing a far larger outage."
+      },
+      {
+        "texto_opcion": "Run the pipeline with a full refresh, which bypasses governed-tag checks because the table is recreated from scratch",
+        "es_correcta": false,
+        "explicacion": "The docs describe the drop as blocked until the tag is removed by an authorized user; a full refresh is not a documented bypass."
+      },
+      {
+        "texto_opcion": "Add the pipeline's run-as identity to the policy's `EXCEPT` clause, which lets it alter tagged columns",
+        "es_correcta": false,
+        "explicacion": "`EXCEPT` exempts principals from filtering or masking; it does not allow dropping a column that carries a governed tag."
+      },
+      {
+        "texto_opcion": "A user with `ASSIGN` and `APPLY TAG` removes the tag, the pipeline drops the column, and the tag is reapplied where needed",
+        "es_correcta": true,
+        "explicacion": "Databricks prevents dropping a column that has a governed tag. The tag must be removed first; if tags are not reapplied where needed, queries can fail because the policy is still in scope but the expected tag is gone."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "governed tags",
+      "drop column",
+      "pipelines"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policy-evaluation"
+    ]
+  },
+  {
+    "pregunta": "After a catalog-level ABAC mask policy (TO `account users`) is created, a legacy job running as `sp_legacy` on a standard access mode cluster with Databricks Runtime 15.4 LTS fails when reading tables in the catalog. The job cannot be upgraded for two months, and analysts must stay masked. What does Databricks recommend in the meantime?",
+    "opciones": [
+      {
+        "texto_opcion": "Switch the cluster to dedicated access mode on 15.4 LTS, because dedicated compute delegates ABAC enforcement to serverless compute",
+        "es_correcta": false,
+        "explicacion": "Dedicated compute also needs 16.4+ with fine-grained access control for ABAC; on older runtimes access is denied."
+      },
+      {
+        "texto_opcion": "Grant `sp_legacy` `MANAGE` on the catalog, because principals that can manage policies are not subject to them",
+        "es_correcta": false,
+        "explicacion": "`MANAGE` lets a principal create and edit policies but does not exempt it; only the `EXCEPT` clause exempts principals."
+      },
+      {
+        "texto_opcion": "Replace the ABAC policy with a dynamic view, because dynamic views are readable from any runtime and access mode",
+        "es_correcta": false,
+        "explicacion": "Dynamic views also have compute requirements (dedicated compute needs 15.4 LTS+), and replacing the central policy loses governance for all other tables."
+      },
+      {
+        "texto_opcion": "Scope the policy to a group of the users to mask and add `sp_legacy` to `EXCEPT` until the job moves to 16.4+",
+        "es_correcta": true,
+        "explicacion": "ABAC needs Databricks Runtime 16.4+ or serverless; older runtimes fail closed. The documented workaround is to apply the policy to a specific group and exclude the principal running the older-runtime workload."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "ABAC",
+      "compute requirements",
+      "older runtimes"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/requirements",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policy-evaluation",
+      "https://docs.databricks.com/aws/en/views/dynamic"
+    ]
+  },
+  {
+    "pregunta": "A nightly backup job deep-clones `prod.crm.customers` to a disaster-recovery catalog. After an ABAC mask policy on `pii` columns was attached to the `prod` catalog for `account users`, the clone fails. Which change lets the backup continue while analysts stay masked?",
+    "opciones": [
+      {
+        "texto_opcion": "Remove the tag from the `customers` columns during the backup window and reapply it afterwards",
+        "es_correcta": false,
+        "explicacion": "This exposes clear-text PII to every user during the window and depends on manual retagging, which is unsafe."
+      },
+      {
+        "texto_opcion": "Replace `DEEP CLONE` with `SHALLOW CLONE`, which only copies metadata and therefore is not affected by column masks",
+        "es_correcta": false,
+        "explicacion": "Both deep and shallow clones are unsupported on ABAC-protected tables for non-exempt principals."
+      },
+      {
+        "texto_opcion": "Run the backup as a dedicated service principal and list it in the `EXCEPT` clause of every policy that applies to the table",
+        "es_correcta": true,
+        "explicacion": "Deep and shallow clones are not supported on tables with ABAC policies unless the executing principal is exempt from every applicable policy. Exempted principals see unmasked data, so only trusted service principals should be exempt."
+      },
+      {
+        "texto_opcion": "Grant the backup principal `SELECT` and `MODIFY` on the source table, because clones fail only when the cloner lacks write access",
+        "es_correcta": false,
+        "explicacion": "The failure is fail-closed enforcement of the policy, not a missing grant; privileges do not exempt a principal from masking."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "ABAC",
+      "deep clone",
+      "EXCEPT"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/requirements",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policy-evaluation"
+    ]
+  },
+  {
+    "pregunta": "A governance team wants data stewards to author and maintain row filter and column mask policies on the `retail` catalog using masking functions in `gov.sec`. The stewards must not own the catalog. Which privileges let them create such policies?",
+    "opciones": [
+      {
+        "texto_opcion": "`APPLY TAG` on the `retail` catalog and `ASSIGN` on the governed tags used in the policy conditions",
+        "es_correcta": false,
+        "explicacion": "These privileges let users tag objects; they do not allow creating policies."
+      },
+      {
+        "texto_opcion": "`MANAGE` on the `retail` catalog and `EXECUTE` on the masking functions in `gov.sec`",
+        "es_correcta": true,
+        "explicacion": "Creating a policy requires `MANAGE` on the securable where it is attached, or ownership, plus `EXECUTE` on the UDF that implements the filtering or masking logic."
+      },
+      {
+        "texto_opcion": "`READ METADATA` on the `retail` catalog and `EXECUTE` on the functions in `gov.sec`",
+        "es_correcta": false,
+        "explicacion": "`READ METADATA` allows viewing policies (`SHOW` and `DESCRIBE`) but not creating, editing or deleting them."
+      },
+      {
+        "texto_opcion": "`CREATE FUNCTION` on `gov.sec` and `ALL PRIVILEGES` on the `retail` catalog",
+        "es_correcta": false,
+        "explicacion": "`ALL PRIVILEGES` does not include `MANAGE` and does not let a principal manage access control, so policy creation would fail."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "ABAC",
+      "policy permissions",
+      "separation of duties"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts"
+    ]
+  },
+  {
+    "pregunta": "A bank has 900 tables across 40 schemas in the `core` catalog, owned by different domain teams. Compliance requires that columns classified as account numbers are masked for all analysts, that table owners cannot remove or weaken the masking, and that new tables are covered as soon as their columns are tagged. Which approach fits best?",
+    "opciones": [
+      {
+        "texto_opcion": "Dynamic views over every table that use `is_account_group_member()` to mask the column, with analysts granted only on the views",
+        "es_correcta": false,
+        "explicacion": "Views must be built and maintained per table, new tables are not covered automatically, and dynamic views lack tag metadata for auditing at scale."
+      },
+      {
+        "texto_opcion": "An ABAC GRANT policy that grants `SELECT` only on tables whose account-number columns are tagged, so analysts never read them",
+        "es_correcta": false,
+        "explicacion": "GRANT policies only add privileges on supported securable types such as models and services; they do not mask columns and cannot revoke direct grants."
+      },
+      {
+        "texto_opcion": "A catalog-level ABAC column mask policy on the governed tag, created by a principal with `MANAGE` on `core`",
+        "es_correcta": true,
+        "explicacion": "ABAC policies attached at a higher level apply to all matching tables, including new tagged ones, and table owners cannot override, modify or remove them. Table-level masks are managed by table owners, who can change or drop them."
+      },
+      {
+        "texto_opcion": "Table-level masks applied with `ALTER TABLE ... ALTER COLUMN ... SET MASK` by each domain team when it creates a table",
+        "es_correcta": false,
+        "explicacion": "Each table must be configured individually and table owners can modify or remove their own masks, which violates both requirements."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "ABAC vs table-level",
+      "governance"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/abac-vs-rls-cm",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/grant-policies"
+    ]
+  },
+  {
+    "pregunta": "New tables land in the `lake` catalog daily before stewards review them. The governance team wants new tables blocked for everyone except `data_admins` until a steward replaces the tag `classification : unverified`. They define:\n\n```sql\nCREATE FUNCTION lake.gov.block_all() RETURNS BOOLEAN RETURN FALSE;\n\nCREATE POLICY block_unverified ON CATALOG lake\nROW FILTER lake.gov.block_all\nTO `account users` EXCEPT `data_admins`\nFOR TABLES\nWHEN has_tag_value('classification', 'unverified');\n```\n\nHow should the `unverified` tag reach new tables with the least manual effort?",
+    "opciones": [
+      {
+        "texto_opcion": "Have each table creator add the tag in the `CREATE TABLE` statement, because tags are never inherited by tables",
+        "es_correcta": false,
+        "explicacion": "Tables do inherit tags from their catalog and schema; relying on creators to tag is error-prone and defeats the fallback."
+      },
+      {
+        "texto_opcion": "Leave new tables untagged, because `has_tag_value` in `WHEN` treats a table with no `classification` tag as `unverified`",
+        "es_correcta": false,
+        "explicacion": "`has_tag_value` returns true only when the tag with that value is set on the table directly or inherited from its catalog or schema; an untagged table does not match, so it would stay readable."
+      },
+      {
+        "texto_opcion": "Set the tag on the catalog or schema so new tables inherit it; stewards change it on each table after review",
+        "es_correcta": true,
+        "explicacion": "Securables inherit tags from their parent catalog or schema, and `WHEN` conditions see inherited tags. This is the documented fallback pattern for unclassified data."
+      },
+      {
+        "texto_opcion": "Apply the tag to every column of each new table, because `WHEN` conditions match only column-level tags",
+        "es_correcta": false,
+        "explicacion": "`WHEN` evaluates table tags, including tags inherited from parents; column-level tags are what `MATCH COLUMNS` uses."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "ABAC",
+      "unclassified data",
+      "row filter"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/common-patterns",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/best-practices"
+    ]
+  },
+  {
+    "pregunta": "A data steward owns no tables but must apply the governed tag `pii` (allowed values `email`, `phone`, `ssn`) to columns of tables in the `sales` catalog. When she tries, tagging fails. She already has `USE CATALOG` and `USE SCHEMA`. What does she need?",
+    "opciones": [
+      {
+        "texto_opcion": "`MODIFY` on the tables, because tags are table metadata changed with `ALTER TABLE`",
+        "es_correcta": false,
+        "explicacion": "Tagging is controlled by `APPLY TAG`, not by `MODIFY`, and governed tags further require `ASSIGN`."
+      },
+      {
+        "texto_opcion": "`MANAGE` on the `pii` governed tag, which includes the right to apply it to any object in the account",
+        "es_correcta": false,
+        "explicacion": "`MANAGE` on a governed tag lets a user edit, delete and grant permissions on it; assigning it to objects requires `ASSIGN` plus `APPLY TAG` on the objects."
+      },
+      {
+        "texto_opcion": "`APPLY TAG` on the tables (or on their schema or catalog) and `ASSIGN` on the `pii` governed tag",
+        "es_correcta": true,
+        "explicacion": "`APPLY TAG` on a table also enables column-level tagging, and applying a governed tag additionally requires the `ASSIGN` permission on that tag."
+      },
+      {
+        "texto_opcion": "The account-level CREATE permission on governed tags, so she can create her own copy of `pii` to apply",
+        "es_correcta": false,
+        "explicacion": "CREATE allows defining new governed tags; she needs to apply an existing one, and a duplicate tag key would not be a separate tag for the policy."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "governed tags",
+      "ASSIGN",
+      "APPLY TAG"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/governed-tags/manage-permissions",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference"
+    ]
+  },
+  {
+    "pregunta": "This policy is attached to the `logistics` catalog:\n\n```sql\nCREATE POLICY regional_orders ON CATALOG logistics\nROW FILTER logistics.gov.allowed_region\nTO analysts\nFOR TABLES\nMATCH COLUMNS has_tag('region') AS rgn\nUSING COLUMNS (rgn, 'us,ca,mx');\n```\n\nOn `logistics.ops.shipments`, both `ship_country` and `bill_country` are tagged `region`, and analysts' queries now fail with an error. The business wants rows kept when either country is allowed. What is the correct redesign?",
+    "opciones": [
+      {
+        "texto_opcion": "Give the two columns distinct tags, match each with its own alias, and pass both to a two-argument UDF",
+        "es_correcta": true,
+        "explicacion": "If an alias in `USING COLUMNS` matches more than one column, the engine cannot choose which to pass and the query fails. Separate tag conditions with distinct aliases (row filters allow up to six) feed a UDF that keeps rows when either value is allowed."
+      },
+      {
+        "texto_opcion": "Create two separate row filter policies, one per column, so that each policy receives exactly one matched column",
+        "es_correcta": false,
+        "explicacion": "Two distinct row filters for the same user and table conflict and block access; only one distinct row filter can apply."
+      },
+      {
+        "texto_opcion": "Change `has_tag('region')` to `has_tag_value('region', 'country')` so that only one of the two columns matches the alias",
+        "es_correcta": false,
+        "explicacion": "Both columns carry the same tag, so a value filter on that tag still matches both; the alias stays ambiguous."
+      },
+      {
+        "texto_opcion": "Add a `WHEN has_tag('region')` table condition so the engine picks the first tagged column in table order",
+        "es_correcta": false,
+        "explicacion": "`WHEN` filters tables, not columns, and the engine never picks a column by position for an ambiguous alias."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "ABAC",
+      "row filter",
+      "MATCH COLUMNS",
+      "very hard"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policy-evaluation",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/common-patterns",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/requirements"
+    ]
+  },
+  {
+    "pregunta": "A single ABAC column mask policy must mask columns tagged `pii : financial` that are typed `INT`, `DOUBLE` and `DECIMAL(18,2)` in different tables. The first attempt used a function that returns the `STRING` `'CONFIDENTIAL'`, and queries on numeric columns fail at runtime. Which masking function design does Databricks document for this case?",
+    "opciones": [
+      {
+        "texto_opcion": "A function declared `RETURNS STRING` that wraps the value in `CAST(... AS STRING)`, because ABAC converts string outputs to any column type",
+        "es_correcta": false,
+        "explicacion": "The output is cast to the column type following ANSI rules; non-numeric strings cannot be cast to `INT` or `DOUBLE` and fail at runtime."
+      },
+      {
+        "texto_opcion": "A function declared `RETURNS BIGINT` that adds a large offset to every value, because ABAC widens all numeric columns to `BIGINT`",
+        "es_correcta": false,
+        "explicacion": "The result is cast back to each column's type; out-of-range values overflow and fail, and an offset leaks the original value."
+      },
+      {
+        "texto_opcion": "Three functions with identical logic and three policies on the same tag, one per data type, each matching all `pii : financial` columns",
+        "es_correcta": false,
+        "explicacion": "Each policy would match every tagged column, producing multiple distinct masks for the same column and a conflict error."
+      },
+      {
+        "texto_opcion": "A function that takes and returns `VARIANT`, such as `RETURN 0::VARIANT`, cast back to each column's type",
+        "es_correcta": true,
+        "explicacion": "ABAC casts the input to the parameter type and the output to the column type. A `VARIANT` mask returning a castable constant can mask several numeric types with one function; `'CONFIDENTIAL'` cannot be cast to a number, so it fails."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "ABAC",
+      "VARIANT",
+      "type casting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/common-patterns",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policy-evaluation"
+    ]
+  },
+  {
+    "pregunta": "Alice has `SELECT` on the view `analytics.sales_v`, owned by Bob, but no privileges on its base table `core.sales`. A catalog-level ABAC row filter on `core` limits `emea_team` members to EMEA rows; Alice is in `emea_team`, Bob is not. When Alice queries the view on a SQL warehouse, which outcome is documented?",
+    "opciones": [
+      {
+        "texto_opcion": "Bob's access to `core.sales` is checked, and the row filter is evaluated for Alice, so she sees only EMEA rows",
+        "es_correcta": true,
+        "explicacion": "When querying through a view, access to underlying tables is checked against the view owner, while policies are evaluated against the querying user. Alice needs no base table access but still gets her own policies."
+      },
+      {
+        "texto_opcion": "Alice sees no rows, because a row filter applied through a view returns an empty result to non-owners",
+        "es_correcta": false,
+        "explicacion": "The filter is evaluated normally for the querying user; it does not empty results for non-owners."
+      },
+      {
+        "texto_opcion": "The query fails because Alice lacks `SELECT` on `core.sales`, which ABAC requires for any user subject to a row filter",
+        "es_correcta": false,
+        "explicacion": "On a SQL warehouse only the view owner's base-table access is checked; ABAC does not add a base-table grant requirement."
+      },
+      {
+        "texto_opcion": "Alice sees all rows, because policies on base tables are evaluated for the view owner, Bob, who is not in `emea_team`",
+        "es_correcta": false,
+        "explicacion": "Policies are evaluated against the identity of the querying user, not the view owner."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "ABAC",
+      "views",
+      "identity evaluation"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policy-evaluation"
+    ]
+  },
+  {
+    "pregunta": "An existing schema-level policy `mask_ssn` must exempt one more group, `compliance_team`. A governance engineer proposes this SQL:\n\n```sql\nCREATE OR REPLACE POLICY mask_ssn ON SCHEMA prod.customers\nCOLUMN MASK prod.customers.ssn_to_last_nr\nTO us_analysts EXCEPT admins, compliance_team\nFOR TABLES;\n```\n\nWhich statement about this change is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "It replaces the whole policy and drops the omitted clauses; restate all of them or use the SDK's `update_policy` with `update_mask`",
+        "es_correcta": true,
+        "explicacion": "`CREATE OR REPLACE POLICY` replaces the entire policy and requires specifying all clauses. The SDK `update_policy` supports partial updates through `update_mask`."
+      },
+      {
+        "texto_opcion": "It merges the new `EXCEPT` list into the existing policy and keeps every clause that is not repeated, like an `ALTER` statement",
+        "es_correcta": false,
+        "explicacion": "`CREATE OR REPLACE POLICY` is not a merge; omitted clauses are not preserved."
+      },
+      {
+        "texto_opcion": "It succeeds and also renames the policy scope to the catalog, because replacement policies always attach at the highest level",
+        "es_correcta": false,
+        "explicacion": "The replacement must be on the same securable object; the policy name and securable cannot be changed by editing."
+      },
+      {
+        "texto_opcion": "It fails because a policy cannot be replaced; the policy must be dropped and recreated under a different name",
+        "es_correcta": false,
+        "explicacion": "Replacement is supported as long as the replacement keeps the same name and the same securable object."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "ABAC",
+      "CREATE OR REPLACE POLICY",
+      "SDK"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies"
+    ]
+  },
+  {
+    "pregunta": "Engineers have used an ungoverned tag key `sensitivity` on thousands of columns for a year, with mostly consistent values. The governance team now wants `sensitivity` to drive ABAC policies and to stop arbitrary users from changing it. What happens if they create a governed tag with the key `sensitivity`?",
+    "opciones": [
+      {
+        "texto_opcion": "Existing assignments are converted, but any value not in the allowed list is deleted from the columns immediately",
+        "es_correcta": false,
+        "explicacion": "The docs state that existing assignments with values outside the allowed list are not removed; they simply cannot be reassigned with that out-of-policy value."
+      },
+      {
+        "texto_opcion": "Creation fails until every existing `sensitivity` assignment is removed, because a governed key cannot coexist with ungoverned assignments",
+        "es_correcta": false,
+        "explicacion": "The docs state existing assignments with that key automatically become governed."
+      },
+      {
+        "texto_opcion": "The governed tag is created, but existing assignments stay ungoverned until each one is removed and reapplied by a user with `ASSIGN`",
+        "es_correcta": false,
+        "explicacion": "No retagging is needed; existing assignments with the same key become governed automatically when the governed tag is created."
+      },
+      {
+        "texto_opcion": "Existing `sensitivity` assignments automatically become governed, so only `ASSIGN` holders can change them, using allowed values",
+        "es_correcta": true,
+        "explicacion": "Creating a governed tag with the same key as tags already assigned makes those assignments governed, adding governance to tags already in use without retagging."
+      }
+    ],
+    "tags": [
+      "6.2",
+      "governed tags",
+      "existing tags",
+      "governance"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/governed-tags/manage-governed-tags",
+      "https://docs.databricks.com/aws/en/admin/governed-tags/",
+      "https://docs.databricks.com/aws/en/admin/governed-tags/manage-permissions"
+    ]
   }
 ]

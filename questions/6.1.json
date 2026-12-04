@@ -133,5 +133,520 @@
     "fuente": [
       "https://docs.databricks.com/aws/en/jobs/privileges"
     ]
+  },
+  {
+    "pregunta": "The `ingest_eng` group must create and populate new tables in `analytics.staging` and read the tables there. It must not be able to create tables in any other schema of the `analytics` catalog, including schemas added later. Which set of grants meets the requirement with the least privilege?",
+    "opciones": [
+      {
+        "texto_opcion": "`ALL PRIVILEGES` on `analytics.staging` plus `USE CATALOG` on the `analytics` catalog",
+        "es_correcta": false,
+        "explicacion": "This works, but `ALL PRIVILEGES` implies every schema privilege (including new ones Databricks adds later), such as `CREATE FUNCTION` and `CREATE VOLUME`, which is broader than required."
+      },
+      {
+        "texto_opcion": "`USE CATALOG` on `analytics`; `USE SCHEMA`, `CREATE TABLE`, `SELECT` and `MODIFY` on `analytics.staging`",
+        "es_correcta": true,
+        "explicacion": "Creating a table needs `USE CATALOG` on the catalog plus `USE SCHEMA` and `CREATE TABLE` on the schema. Granting `SELECT` and `MODIFY` at the schema level covers current and future tables in that schema only. Databricks recommends granting `CREATE TABLE` at the schema level for least privilege."
+      },
+      {
+        "texto_opcion": "`USE SCHEMA`, `CREATE TABLE`, `SELECT` and `MODIFY` on `analytics.staging` only",
+        "es_correcta": false,
+        "explicacion": "Without `USE CATALOG` on the parent catalog the group cannot work with any object in it. All three levels of privileges are required."
+      },
+      {
+        "texto_opcion": "`USE CATALOG`, `USE SCHEMA` and `CREATE TABLE` on `analytics`; `SELECT` and `MODIFY` on `analytics.staging`",
+        "es_correcta": false,
+        "explicacion": "`CREATE TABLE` granted on the catalog applies to every current and future schema in it, so the group could create tables outside `staging`."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "least privilege",
+      "CREATE TABLE",
+      "schema-level grants"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts"
+    ]
+  },
+  {
+    "pregunta": "A table owner in the `finance` catalog runs the following so that a partner analyst can read one table:\n\n```sql\nGRANT SELECT ON TABLE finance.ledger.entries TO `ana@partner.com`;\n```\n\nThe analyst still gets a permission error. The table owner has no other privileges in the catalog, and the `finance` catalog owner wants to keep control over who enters the catalog. Which statement explains the error and the correct fix?",
+    "opciones": [
+      {
+        "texto_opcion": "The analyst also needs `BROWSE` on the `finance` catalog, which the table owner can grant because they own a child object",
+        "es_correcta": false,
+        "explicacion": "`BROWSE` only allows discovering objects and viewing metadata, not reading data, and owning a table does not let you grant privileges on its parent catalog."
+      },
+      {
+        "texto_opcion": "The analyst also needs `USE CATALOG` on `finance` and `USE SCHEMA` on `ledger`, granted by their owners or a `MANAGE` holder",
+        "es_correcta": true,
+        "explicacion": "Reading a table requires `SELECT` plus `USE CATALOG` and `USE SCHEMA` on the parents. Because only catalog owners or users with `MANAGE` can grant `USE CATALOG`, the catalog owner keeps a boundary that table owners cannot bypass."
+      },
+      {
+        "texto_opcion": "The grant must be repeated with `ALL PRIVILEGES` because `SELECT` alone does not cover reads from tables in another schema",
+        "es_correcta": false,
+        "explicacion": "`SELECT` is the read privilege for tables; what is missing are the usage privileges on the parents, which `ALL PRIVILEGES` on the table would not supply either."
+      },
+      {
+        "texto_opcion": "The table owner must grant `READ METADATA` on the table, because a user cannot resolve the table name without it",
+        "es_correcta": false,
+        "explicacion": "`READ METADATA` exposes security-sensitive metadata to auditors; it is not a prerequisite for querying a table and does not replace the usage privileges."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "usage privileges",
+      "troubleshooting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference"
+    ]
+  },
+  {
+    "pregunta": "A security audit team must review, across the whole `prod` catalog, the privilege grants, row filters and column masks, ABAC policies, and view and function definitions. They must not be able to read table data or change any access control. Which privilege should be granted on the `prod` catalog?",
+    "opciones": [
+      {
+        "texto_opcion": "`BROWSE`, which lets users discover every object in the catalog and view its metadata without needing `USE CATALOG` or `USE SCHEMA`",
+        "es_correcta": false,
+        "explicacion": "`BROWSE` shows that objects exist and their name, description and tags, but it does not expose security-sensitive metadata such as grants, masks or policies."
+      },
+      {
+        "texto_opcion": "`READ METADATA`, which exposes grants, row filters, column masks, policies and definitions without data access",
+        "es_correcta": true,
+        "explicacion": "`READ METADATA` is intended for security auditors and governance teams. It exposes privilege grants, row filters and column masks, ABAC policies and view and function definitions without data access or the ability to modify, and it needs no usage privileges when granted on a catalog."
+      },
+      {
+        "texto_opcion": "`USE CATALOG` and `USE SCHEMA` on the catalog, which allow running `SHOW GRANTS` and `DESCRIBE POLICY` on any object",
+        "es_correcta": false,
+        "explicacion": "Usage privileges are prerequisites for working with objects, but they do not grant visibility into policies; `DESCRIBE POLICY` requires `READ METADATA`, `MANAGE` or ownership."
+      },
+      {
+        "texto_opcion": "`MANAGE`, because it lets the auditors inspect all grants and policies on the catalog and every child object without reading data",
+        "es_correcta": false,
+        "explicacion": "`MANAGE` also allows granting and revoking privileges, transferring ownership and dropping objects, which violates the requirement that auditors cannot change access control."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "READ METADATA",
+      "auditors",
+      "BROWSE"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies"
+    ]
+  },
+  {
+    "pregunta": "A platform team granted the `domain_leads` group `ALL PRIVILEGES` on the schema `sales.curated` so that the leads could \"fully run\" it. A lead now tries:\n\n```sql\nGRANT SELECT ON TABLE sales.curated.orders TO `bi_readers`;\n```\n\nand gets a permission error. The leads must be able to grant and revoke access on the schema's tables without becoming their owners. What should the platform team do?",
+    "opciones": [
+      {
+        "texto_opcion": "Transfer ownership of the schema to `domain_leads`, because only a schema owner can grant privileges on objects inside it",
+        "es_correcta": false,
+        "explicacion": "Owning the schema would work, but the requirement is to manage grants without ownership; `MANAGE` exists precisely to delegate this without transferring ownership."
+      },
+      {
+        "texto_opcion": "Grant `domain_leads` `ALL PRIVILEGES` on the `sales` catalog, because only catalog-level grants let a principal delegate access to tables",
+        "es_correcta": false,
+        "explicacion": "Catalog-level `ALL PRIVILEGES` still excludes `MANAGE`, so the grant would keep failing while giving the leads much broader access."
+      },
+      {
+        "texto_opcion": "Re-grant `ALL PRIVILEGES` on each table in the schema, because privileges granted on a schema do not apply to tables that existed before the grant",
+        "es_correcta": false,
+        "explicacion": "Schema-level privileges apply to current and future child objects, and `ALL PRIVILEGES` on a table still would not include the ability to grant to others."
+      },
+      {
+        "texto_opcion": "Grant `MANAGE` on `sales.curated`, because `ALL PRIVILEGES` excludes `MANAGE`, which is needed to grant without ownership",
+        "es_correcta": true,
+        "explicacion": "To avoid privilege escalation, `ALL PRIVILEGES` excludes `MANAGE` (and `READ METADATA`, `EXTERNAL USE SCHEMA`). `MANAGE` lets a principal grant and revoke privileges, transfer ownership and drop objects without being the owner, and it is inherited by child objects."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "ALL PRIVILEGES",
+      "MANAGE",
+      "troubleshooting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference"
+    ]
+  },
+  {
+    "pregunta": "Data scientists must read raw CSV and image files that land in an S3 path already registered as an external location. They must not be able to write files or create tables there, and the governance team wants access managed with Unity Catalog objects that can be granted per dataset. Which approach does Databricks recommend?",
+    "opciones": [
+      {
+        "texto_opcion": "Grant the group `CREATE EXTERNAL VOLUME` on the external location so each scientist can register their own read-only volume",
+        "es_correcta": false,
+        "explicacion": "This lets users create new securables rather than granting read access, and the created volumes would be owned by individuals instead of being governed centrally."
+      },
+      {
+        "texto_opcion": "Grant the group `READ FILES` on the external location so they can read any file under the registered path",
+        "es_correcta": false,
+        "explicacion": "`READ FILES` works, but Databricks explicitly recommends using volumes and `READ VOLUME` rather than direct reads from external locations."
+      },
+      {
+        "texto_opcion": "Grant the group `READ FILES` and `WRITE FILES` on the storage credential so they can read the bucket through any path",
+        "es_correcta": false,
+        "explicacion": "Granting on the storage credential is broader than a path-scoped location, and `WRITE FILES` violates the read-only requirement."
+      },
+      {
+        "texto_opcion": "Create an external volume on that path and grant `READ VOLUME` on it, plus usage privileges on its parents",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends against reading files directly from external locations and instead managing read access to cloud object storage with volumes and the `READ VOLUME` privilege."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "volumes",
+      "READ VOLUME",
+      "external locations"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference"
+    ]
+  },
+  {
+    "pregunta": "The `ops_analysts` group has `USE CATALOG`, `USE SCHEMA` and `SELECT` on the view `hr.reporting.headcount_v`, but no privileges on the underlying `hr.core.employees` table. The view owner can read that table. Queries from a SQL warehouse succeed, but the same query from a dedicated access mode cluster on Databricks Runtime 15.3 fails with a permission error on `hr.core.employees`. What explains this?",
+    "opciones": [
+      {
+        "texto_opcion": "On dedicated compute on 15.3 and below, Unity Catalog checks the querying user's permissions on base tables too",
+        "es_correcta": true,
+        "explicacion": "On SQL warehouses, standard compute and dedicated compute on 15.4 LTS+ with fine-grained access control, only the view owner's permissions on the underlying data are checked. On dedicated compute 15.3 and below the user must also have `SELECT` on referenced tables."
+      },
+      {
+        "texto_opcion": "The analysts also need `BROWSE` on the `hr` catalog so that the cluster can resolve the base table referenced by the view",
+        "es_correcta": false,
+        "explicacion": "`BROWSE` is about discovering metadata; it has nothing to do with permission checks on the tables a view references."
+      },
+      {
+        "texto_opcion": "The view was created with `WITH SCHEMA BINDING`, which makes every compute type evaluate the querying user's permissions on base tables",
+        "es_correcta": false,
+        "explicacion": "Schema binding governs how a view reacts to schema changes in its sources, not permission checks; the documented difference depends on compute type and runtime, and the SQL warehouse query worked."
+      },
+      {
+        "texto_opcion": "Dedicated access mode clusters cannot read Unity Catalog views at all, so the job must move to a SQL warehouse",
+        "es_correcta": false,
+        "explicacion": "Views are readable from dedicated compute; the difference is only in which identities' permissions are checked on the underlying tables."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "views",
+      "SELECT",
+      "compute access mode"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/views/",
+      "https://docs.databricks.com/aws/en/views/dynamic"
+    ]
+  },
+  {
+    "pregunta": "A team deploys a job with a bundle and wants every task to run as the account group `sales-etl-runners` (assigned to the workspace) rather than as a person or service principal:\n\n```yaml\n# databricks.yml (excerpt)\nrun_as:\n  group_name: sales-etl-runners\nresources:\n  jobs:\n    sales_etl:\n      name: sales-etl\n```\n\nValidation rejects the configuration. What is the correct change?",
+    "opciones": [
+      {
+        "texto_opcion": "Move `run_as` with `group_name` under `resources.jobs.sales_etl`, since top-level `run_as` accepts only users or service principals",
+        "es_correcta": true,
+        "explicacion": "A job can run as a group by setting `group_name` in the job resource's `run_as` mapping. The bundle's top-level and target `run_as` mappings accept only `user_name` or `service_principal_name`."
+      },
+      {
+        "texto_opcion": "Replace the group with the workspace-local group `sales_etl_local`, because only workspace-local groups are allowed as a job run-as identity",
+        "es_correcta": false,
+        "explicacion": "The opposite is true: the group must be an account group assigned to the workspace; workspace-local groups cannot be a run-as identity."
+      },
+      {
+        "texto_opcion": "Set `permissions: [{level: IS_OWNER, group_name: sales-etl-runners}]`, because the owner is used as the Run as identity",
+        "es_correcta": false,
+        "explicacion": "A group cannot be assigned the IS OWNER permission on a job, and ownership does not replace the explicit `run_as` setting for groups."
+      },
+      {
+        "texto_opcion": "Keep the top-level mapping but change it to `run_as: {service_principal_name: sales-etl-runners}`, because groups are treated as service principals",
+        "es_correcta": false,
+        "explicacion": "A group is not a service principal; that value would reference a non-existent principal and still not make the job run as the group."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "jobs",
+      "Run as",
+      "group",
+      "bundles"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/privileges"
+    ]
+  },
+  {
+    "pregunta": "A data engineer creates the service principal `sp_orders` and tries to set it as the Run as identity of a job she owns, but `sp_orders` does not appear in the selector. A workspace admin proposes granting the **Service Principal User** role on `sp_orders` to the workspace `users` group so that this never happens again. What is the best response?",
+    "opciones": [
+      {
+        "texto_opcion": "Accept the proposal, because the Service Principal User role only lets members view the service principal and has no effect on job identities",
+        "es_correcta": false,
+        "explicacion": "The Service Principal User role is what lets workspace users run jobs as the service principal, so granting it broadly is a privilege-escalation risk."
+      },
+      {
+        "texto_opcion": "Grant the engineer workspace admin rights, because only workspace admins can set Run as to a service principal",
+        "es_correcta": false,
+        "explicacion": "Any user with CAN MANAGE or IS OWNER on the job can set Run as to a service principal on which they have the Service Principal User role; admin rights are far broader than needed."
+      },
+      {
+        "texto_opcion": "Grant the Service Principal User role on `sp_orders` to the engineer or her team, not to the `users` group",
+        "es_correcta": true,
+        "explicacion": "Setting Run as to a service principal requires the Service Principal User role. The Manager role a creator receives does not include the User role, and Databricks recommends not granting it to the `users` group, which includes every user and service principal in the workspace."
+      },
+      {
+        "texto_opcion": "Grant the engineer the Service Principal Manager role, because a manager can always select the service principal as a job's Run as identity",
+        "es_correcta": false,
+        "explicacion": "Users with the Service Principal Manager role do not inherit the Service Principal User role; the engineer already has Manager as the creator and still cannot select it."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "service principals",
+      "Service Principal User"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/security/auth/access-control/service-principal-acl",
+      "https://docs.databricks.com/aws/en/jobs/privileges"
+    ]
+  },
+  {
+    "pregunta": "On-call engineers have CAN RESTART on a standard access mode all-purpose cluster and must troubleshoot failures from its Spark driver logs. They must not be able to edit or resize the cluster. Today they cannot open the driver logs. What should the cluster admin do?",
+    "opciones": [
+      {
+        "texto_opcion": "Grant the on-call group CAN MANAGE on the cluster, because driver logs can only ever be viewed by cluster managers",
+        "es_correcta": false,
+        "explicacion": "CAN MANAGE would also allow editing, resizing and changing permissions, which the requirement forbids; the Spark property is the documented way to open logs to lower levels."
+      },
+      {
+        "texto_opcion": "Set `spark.databricks.acl.needAdminPermissionToViewLogs true` in a workspace-wide compute policy so the setting applies to every cluster",
+        "es_correcta": false,
+        "explicacion": "Setting `true` restricts logs to CAN MANAGE, the opposite of the goal; the property is set per compute in its Spark config."
+      },
+      {
+        "texto_opcion": "Set `spark.databricks.acl.needAdminPermissionToViewLogs false` in the cluster's Spark config, accepting unredacted secrets in logs",
+        "es_correcta": true,
+        "explicacion": "By default, driver logs on dedicated or standard access mode compute are viewable only with CAN MANAGE, because secrets are not redacted from driver stdout/stderr. Setting this property to `false` allows CAN ATTACH TO and CAN RESTART holders to view logs."
+      },
+      {
+        "texto_opcion": "Downgrade them to CAN ATTACH TO, because only users who attach notebooks are allowed to read driver logs by default",
+        "es_correcta": false,
+        "explicacion": "CAN ATTACH TO is a lower level than CAN RESTART; by default neither can view driver logs on this access mode."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "compute ACLs",
+      "driver logs",
+      "secrets"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/security/auth/access-control/",
+      "https://docs.databricks.com/aws/en/jobs/privileges"
+    ]
+  },
+  {
+    "pregunta": "An operations team must be able to start and stop updates of a production Lakeflow pipeline and view its Spark UI and driver logs. They must not be able to edit the pipeline's settings, delete it, or change who has access. Which pipeline permission should they receive?",
+    "opciones": [
+      {
+        "texto_opcion": "CAN RUN",
+        "es_correcta": true,
+        "explicacion": "For Lakeflow pipelines, CAN RUN allows viewing pipeline details, Spark UI and driver logs, and starting and stopping pipeline updates, but not editing settings, deleting the pipeline or modifying permissions."
+      },
+      {
+        "texto_opcion": "CAN VIEW",
+        "es_correcta": false,
+        "explicacion": "CAN VIEW allows viewing details, Spark UI and driver logs, but not starting or stopping pipeline updates."
+      },
+      {
+        "texto_opcion": "CAN MANAGE",
+        "es_correcta": false,
+        "explicacion": "CAN MANAGE additionally allows deleting the pipeline and modifying its permissions."
+      },
+      {
+        "texto_opcion": "CAN EDIT",
+        "es_correcta": false,
+        "explicacion": "CAN EDIT (Beta, folders only) also allows editing pipeline settings, which the team must not do."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "pipeline ACLs",
+      "CAN RUN"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/security/auth/access-control/"
+    ]
+  },
+  {
+    "pregunta": "A platform reliability team must watch query activity on a shared SQL warehouse: they need to see all users' queries and the monitoring tab, and be able to start the warehouse when it is stopped. They must not be able to stop, edit, or delete it. Analysts on the same warehouse should only run their own queries. Which permissions fit?",
+    "opciones": [
+      {
+        "texto_opcion": "CAN VIEW for the reliability team and CAN MONITOR for the analysts",
+        "es_correcta": false,
+        "explicacion": "CAN VIEW cannot start the warehouse, and CAN MONITOR would let analysts see everyone's queries."
+      },
+      {
+        "texto_opcion": "CAN MONITOR for the reliability team and CAN USE for the analysts",
+        "es_correcta": true,
+        "explicacion": "CAN MONITOR can start the warehouse, run queries, view warehouse queries and the monitoring tab, but cannot stop, edit or delete it. CAN USE can start it and run queries but cannot view other users' warehouse queries or the monitoring tab."
+      },
+      {
+        "texto_opcion": "CAN MANAGE for the reliability team and CAN USE for the analysts",
+        "es_correcta": false,
+        "explicacion": "CAN MANAGE also lets the team stop, edit and delete the warehouse and modify permissions, which exceeds the requirement."
+      },
+      {
+        "texto_opcion": "CAN USE for both groups, since CAN USE already includes the monitoring tab",
+        "es_correcta": false,
+        "explicacion": "CAN USE does not include viewing warehouse queries or the monitoring tab; the reliability team needs CAN MONITOR."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "SQL warehouse ACLs",
+      "CAN MONITOR"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/security/auth/access-control/"
+    ]
+  },
+  {
+    "pregunta": "Database passwords are stored as Unity Catalog secrets in the schema `main.orders_app`. The ETL service principal must read them in jobs. A separate rotation automation must update the values every 30 days but must never be able to read them. Which grants, in addition to `USE CATALOG` and `USE SCHEMA`, follow least privilege?",
+    "opciones": [
+      {
+        "texto_opcion": "`READ SECRET` and `WRITE SECRET` for both principals so either can recover from a failed rotation",
+        "es_correcta": false,
+        "explicacion": "Giving the rotation automation `READ SECRET` violates the requirement that it never reads values."
+      },
+      {
+        "texto_opcion": "`READ SECRET` on the schema for the ETL principal and `WRITE SECRET` on the secrets for the rotation principal",
+        "es_correcta": true,
+        "explicacion": "`READ SECRET` (granted on the secret, schema or catalog) returns a secret's value. `WRITE SECRET` updates the value and, granted alone, does not give read access."
+      },
+      {
+        "texto_opcion": "`READ METADATA` for the ETL principal and `WRITE SECRET` for the rotation principal",
+        "es_correcta": false,
+        "explicacion": "`READ METADATA` lets principals discover secrets but gives no read access to the value, so jobs could not use the password."
+      },
+      {
+        "texto_opcion": "`READ SECRET` for the ETL principal and `MANAGE` on the schema for the rotation principal so it can maintain secrets",
+        "es_correcta": false,
+        "explicacion": "`MANAGE` lets a principal grant privileges, including granting itself `READ SECRET`, and is not what updates a value; it exceeds the requirement."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "Unity Catalog secrets",
+      "READ SECRET",
+      "WRITE SECRET"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/security/secrets/unity-catalog-secrets",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference"
+    ]
+  },
+  {
+    "pregunta": "All workspaces share one metastore. `prod_catalog` must be usable only from the two production workspaces. A reporting workspace must be able to query it but never write to it. Some developers hold `SELECT` and `MODIFY` grants on `prod_catalog` for incident work, and their dev workspace must not reach it at all. Which configuration meets these requirements?",
+    "opciones": [
+      {
+        "texto_opcion": "Grant `BROWSE` on `prod_catalog` to the reporting workspace and deny `USE CATALOG` to developers in the dev workspace",
+        "es_correcta": false,
+        "explicacion": "Privileges are granted to principals, not workspaces, and Unity Catalog grants have no workspace-scoped deny for `USE CATALOG`."
+      },
+      {
+        "texto_opcion": "Revoke the developers' grants and re-grant them only through a group that exists in the production workspaces' local groups",
+        "es_correcta": false,
+        "explicacion": "Workspace-local groups cannot be used in Unity Catalog grants across workspaces, and grants alone cannot block access from a particular workspace."
+      },
+      {
+        "texto_opcion": "Move `prod_catalog` to a dedicated metastore that only the production and reporting workspaces are attached to",
+        "es_correcta": false,
+        "explicacion": "This re-architecture is unnecessary and does not give the reporting workspace read-only access; workspace-catalog binding is the documented mechanism for restricting a catalog to specific workspaces, optionally read-only."
+      },
+      {
+        "texto_opcion": "Bind `prod_catalog` to the two production workspaces and the reporting workspace, making the reporting binding read-only",
+        "es_correcta": true,
+        "explicacion": "Workspace-catalog binding restricts a catalog to assigned workspaces; access from an unbound workspace is denied even for users with explicit grants. A binding can also restrict a workspace to read-only access, blocking all writes from it."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "workspace-catalog binding",
+      "environment isolation"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/workspace-catalog-binding"
+    ]
+  },
+  {
+    "pregunta": "An external Spark cluster outside Databricks must read Unity Catalog tables in `lake.shared` through the Unity Catalog open APIs using temporary credentials. The schema owner has `ALL PRIVILEGES` on the schema, yet the external engine's principal is refused a credential even after the schema owner grants it `SELECT`. Which statement is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "The principal needs `READ FILES` on the external location that backs the schema, because external engines read the underlying files directly",
+        "es_correcta": false,
+        "explicacion": "`READ FILES` concerns direct file access on external locations, not credential vending for Unity Catalog tables through the open APIs."
+      },
+      {
+        "texto_opcion": "The principal also needs `EXTERNAL USE SCHEMA` on `lake.shared`, which is not included in `ALL PRIVILEGES` and can be granted only by the catalog owner",
+        "es_correcta": true,
+        "explicacion": "`EXTERNAL USE SCHEMA` allows obtaining temporary credentials for external engines. To avoid data exfiltration it is excluded from `ALL PRIVILEGES`, schema owners do not have it by default, and only the catalog owner can grant it."
+      },
+      {
+        "texto_opcion": "The schema owner must grant `EXTERNAL USE SCHEMA`, because `ALL PRIVILEGES` on a schema implies every schema-level privilege, including external access",
+        "es_correcta": false,
+        "explicacion": "`ALL PRIVILEGES` explicitly excludes `EXTERNAL USE SCHEMA`, and schema owners cannot grant it; only the catalog owner can."
+      },
+      {
+        "texto_opcion": "The principal needs `READ METADATA` on the metastore, because credential vending requires metastore-level metadata visibility",
+        "es_correcta": false,
+        "explicacion": "`READ METADATA` is a read-only visibility privilege for auditors; it is unrelated to issuing temporary table credentials."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "EXTERNAL USE SCHEMA",
+      "external engines"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts"
+    ]
+  },
+  {
+    "pregunta": "A company wants every employee to discover what tables exist in the `marketing` catalog, read their descriptions and tags, and request access from Catalog Explorer, without being able to read any data and without admins granting usage privileges in advance. What does Databricks recommend?",
+    "opciones": [
+      {
+        "texto_opcion": "Grant `USE CATALOG` and `USE SCHEMA` on the catalog to `All account users`, since usage privileges alone expose only metadata",
+        "es_correcta": false,
+        "explicacion": "Usage privileges are prerequisites for data access; combined with any data grant they open data, and Databricks recommends `BROWSE` for discovery instead."
+      },
+      {
+        "texto_opcion": "Grant `READ METADATA` on the `marketing` catalog to `All account users` so they can see descriptions and tags",
+        "es_correcta": false,
+        "explicacion": "`READ METADATA` exposes security-sensitive metadata such as grants, masks and policies; Databricks recommends granting it only to trusted principals and using `BROWSE` for discovery."
+      },
+      {
+        "texto_opcion": "Grant `BROWSE` on the `marketing` catalog to the `All account users` group",
+        "es_correcta": true,
+        "explicacion": "`BROWSE` lets users see that objects exist, view name, description and tags, and request access, without `USE CATALOG` or `USE SCHEMA` and without data access. Databricks recommends granting it on catalogs to `All account users`."
+      },
+      {
+        "texto_opcion": "Grant `SELECT` on the catalog to `All account users` and rely on column masks to hide sensitive values",
+        "es_correcta": false,
+        "explicacion": "This grants data access to everyone, which contradicts the requirement that employees cannot read any data."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "BROWSE",
+      "data discovery"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts"
+    ]
   }
 ]
