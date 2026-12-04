@@ -714,5 +714,39 @@
       "https://docs.databricks.com/aws/en/sql/user/queries/query-caching",
       "https://docs.databricks.com/aws/en/optimizations/disk-cache"
     ]
+  },
+  {
+    "pregunta": "A notebook on a classic all-purpose cluster (Databricks Runtime 16.4 LTS) computes an expensive join of the last 7 days of `orders` with `customers`. The result is then read many times: by later cells in the notebook, by a Lakeflow Jobs task running on a separate job cluster, and by an AI/BI dashboard on a serverless SQL warehouse. The team wants to compute the join once per day and follow Databricks recommendations for reusing the result. What should they do?",
+    "opciones": [
+      {
+        "texto_opcion": "Write the join result to a Delta table once per day and have the notebook, job and dashboard read it",
+        "es_correcta": true,
+        "explicacion": "The CACHE TABLE reference states that Databricks recommends against `CACHE TABLE` and that, to materialize results, you should write them to a Delta table instead. A Delta table is readable from any compute, and repeated reads of its Parquet files can additionally benefit from the disk cache."
+      },
+      {
+        "texto_opcion": "Run `CACHE SELECT` on the join query each morning so the disk cache on every compute holds the result",
+        "es_correcta": false,
+        "explicacion": "`CACHE SELECT` is ignored on Databricks Runtime 14.2 and above and on SQL warehouses, and the disk cache stores local copies of remote Parquet files on each node's SSDs, not query results shared between compute resources."
+      },
+      {
+        "texto_opcion": "Call `persist(StorageLevel.DISK_ONLY)` on the joined DataFrame so its blocks remain available to the other readers",
+        "es_correcta": false,
+        "explicacion": "`persist` uses the Spark cache, whose blocks live on this cluster's workers and are lost when workers are decommissioned; a separate job cluster or SQL warehouse cannot read them."
+      },
+      {
+        "texto_opcion": "Run `CACHE TABLE daily_join AS SELECT ...` in the notebook so the cached result is shared with the other compute",
+        "es_correcta": false,
+        "explicacion": "`CACHE TABLE` uses the Apache Spark cache, whose data is shared across Spark sessions on the same cluster only; the job cluster and SQL warehouse cannot use it, it is not compatible with serverless compute, and Databricks recommends against it."
+      }
+    ],
+    "tags": [
+      "5.3",
+      "Spark cache",
+      "CACHE TABLE vs Delta table"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-aux-cache-cache-table",
+      "https://docs.databricks.com/aws/en/optimizations/disk-cache"
+    ]
   }
 ]

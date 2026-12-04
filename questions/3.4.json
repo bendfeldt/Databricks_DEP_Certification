@@ -714,5 +714,39 @@
     "fuente": [
       "https://docs.databricks.com/aws/en/ldp/expectations"
     ]
+  },
+  {
+    "pregunta": "A triggered Lakeflow Spark Declarative Pipeline reads `bronze_orders` into `silver_orders` with a transformation that must keep exactly one output row per input row: it renames and casts columns but never filters. After a faulty join silently lost orders last month, the data quality lead requires the pipeline update to fail whenever `silver_orders` ends up with a different number of rows than `bronze_orders`. Which approach follows the documented expectation patterns for this requirement?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `expect_all_or_fail` to `silver_orders` with a NOT NULL rule for every column, because rows lost by the join surface as nulls in the output",
+        "es_correcta": false,
+        "explicacion": "Expectations check each record that reaches the dataset; rows that were lost are never produced, so no record violates the rules and the missing orders go undetected."
+      },
+      {
+        "texto_opcion": "Add the same two-count materialized view but with `expect_or_drop` on `a_count == b_count`, and review its dropped-record count after each update",
+        "es_correcta": false,
+        "explicacion": "A drop action removes the invalid row before writing and logs the count, but the update still succeeds; the requirement is that the update fails, which needs the fail action."
+      },
+      {
+        "texto_opcion": "Add a materialized view that returns `COUNT(*)` of each table as `a_count` and `b_count` in one row, with `expect_or_fail` on `a_count == b_count`",
+        "es_correcta": true,
+        "explicacion": "The expectation patterns page documents row count validation exactly this way: a validation materialized view (`count_verification`) selects the two counts side by side and applies a fail expectation (`no_rows_dropped`, `a_count == b_count`), so the update fails when data was lost in the transformation."
+      },
+      {
+        "texto_opcion": "Add `expect_or_fail` to `silver_orders` whose constraint compares `(SELECT COUNT(*) FROM bronze_orders)` with the current count of `silver_orders`",
+        "es_correcta": false,
+        "explicacion": "An expectation constraint is evaluated per record and cannot include subqueries that reference other tables, so this definition is not valid; the counts must be computed in a dataset query and checked there."
+      }
+    ],
+    "tags": [
+      "3.4",
+      "expectations",
+      "row count validation"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/expectation-patterns",
+      "https://docs.databricks.com/aws/en/ldp/expectations"
+    ]
   }
 ]
