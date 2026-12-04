@@ -613,5 +613,143 @@
     "fuente": [
       "https://docs.databricks.com/aws/en/jobs/dynamic-value-references"
     ]
+  },
+  {
+    "pregunta": "A For each task `load_tables` iterates over 60 table names with concurrency 8. Its nested notebook task occasionally fails on one table because of a transient throttling error from the source system; a single retry after a few minutes almost always succeeds. Today one failed iteration makes the whole job run fail, and operators repair the run manually every morning.\n\nWhere should the engineer configure the automatic retry?",
+    "opciones": [
+      {
+        "texto_opcion": "In the For each task's Inputs, by listing every table name twice so a failed table is processed again by a later iteration",
+        "es_correcta": false,
+        "explicacion": "Each array element is passed to one iteration; duplicates would process every table twice regardless of success and would not prevent the failed iteration from failing the task."
+      },
+      {
+        "texto_opcion": "In the Advanced task settings of the nested task, so a failed iteration is retried by the For each task",
+        "es_correcta": true,
+        "explicacion": "The For each page says the nested task is a standard task type with the same configuration options, and points to Advanced task settings for retries. A retry policy on the nested task retries the failed iteration, so a transient error no longer fails the For each task."
+      },
+      {
+        "texto_opcion": "On a new downstream task with Run if `AT_LEAST_ONE_FAILED` that calls the repair API for the current run from inside the same job",
+        "es_correcta": false,
+        "explicacion": "Run if conditions decide whether a task runs based on upstream states; building self-repair into the job is not the documented way to retry a transient failure of a nested task."
+      },
+      {
+        "texto_opcion": "In the job's settings, by setting the maximum concurrent runs to 2 so that a second run of the job can retry the failed tables",
+        "es_correcta": false,
+        "explicacion": "Maximum concurrent runs controls how many runs of the job may execute at once; it does not retry failed tasks or iterations."
+      }
+    ],
+    "tags": [
+      "1.9",
+      "For each",
+      "retries",
+      "nested task"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/for-each",
+      "https://docs.databricks.com/aws/en/jobs/repair-job-failures"
+    ]
+  },
+  {
+    "pregunta": "An external scheduler triggers the same job several times a day through the Jobs API, each time for a different set of regions decided by the caller (for example `[\"emea\", \"apac\"]` or `[\"us_east\", \"us_west\", \"latam\"]`). Inside the job, a For each task must run the ingestion notebook once per region with concurrency 4. No upstream task in the job knows which regions to process.\n\nHow should the For each Inputs be configured?",
+    "opciones": [
+      {
+        "texto_opcion": "Hard-code all regions in the Inputs box and let each iteration exit early when its region is not in the caller's list",
+        "es_correcta": false,
+        "explicacion": "This processes every region on each run and needs a separate way to pass the caller's list; the documented approach references a job parameter in Inputs."
+      },
+      {
+        "texto_opcion": "Set Inputs to `{{input.regions}}`, which the For each task resolves from the parameters supplied in the API request",
+        "es_correcta": false,
+        "explicacion": "`{{input}}` and `{{input.<key>}}` are used inside the nested task to refer to the current iteration's element; they do not read job parameters."
+      },
+      {
+        "texto_opcion": "Define a job parameter `regions`, pass the array when triggering, and set Inputs to `{{job.parameters.regions}}`",
+        "es_correcta": true,
+        "explicacion": "The For each documentation lists job parameters (`{{job.parameters.<name>}}`) as a valid source for the input array, with job parameter values of up to 10,000 characters, and each element is passed to one iteration."
+      },
+      {
+        "texto_opcion": "Add a notebook task that calls `dbutils.jobs.taskValues.get(taskKey=\"api\", key=\"regions\")` to read the API request payload",
+        "es_correcta": false,
+        "explicacion": "`taskValues.get` reads values set by an upstream task in the same job; there is no task called `api` that exposes the trigger request, whereas job parameters carry caller-supplied values directly."
+      }
+    ],
+    "tags": [
+      "1.9",
+      "For each",
+      "job parameters",
+      "inputs"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/for-each",
+      "https://docs.databricks.com/aws/en/jobs/task-values"
+    ]
+  },
+  {
+    "pregunta": "A notebook `publish` is the second task of a job. It starts with:\n\n```python\nbatch_id = dbutils.jobs.taskValues.get(taskKey=\"ingest\", key=\"batch_id\")\n```\n\nWhen the job runs, this works. When a developer opens the notebook and runs it interactively to test a change, the call does not give them a usable value, so they temporarily replace it with a hard-coded ID and sometimes forget to revert it before merging. Which change follows the documented pattern?",
+    "opciones": [
+      {
+        "texto_opcion": "Pass `default=\"test_batch_001\"`, which Databricks recommends so that both interactive and job runs always receive a value",
+        "es_correcta": false,
+        "explicacion": "`default` is used whenever the key cannot be found, including in job runs, and Databricks does not recommend setting defaults because they can make troubleshooting harder."
+      },
+      {
+        "texto_opcion": "Replace the call with `{{tasks.ingest.values.batch_id}}` directly in the Python code, which resolves in interactive runs as well",
+        "es_correcta": false,
+        "explicacion": "Dynamic value references are resolved in task parameters configured on the job, not inside Python source code run interactively; the documented helper for interactive testing is `debugValue`."
+      },
+      {
+        "texto_opcion": "Pass `debugValue=\"test_batch_001\"`, which is returned only when the notebook runs interactively, outside a job",
+        "es_correcta": true,
+        "explicacion": "The task values documentation describes `debugValue` as a static value for manual development and testing in notebooks before scheduling them as tasks; it is returned only when running interactively."
+      },
+      {
+        "texto_opcion": "Omit `taskKey`, so that the call reads the most recent `batch_id` set by any task in the workspace when run interactively",
+        "es_correcta": false,
+        "explicacion": "The documentation states that `taskValues.get()` requires specifying the upstream task name; there is no workspace-wide lookup of task values."
+      }
+    ],
+    "tags": [
+      "1.9",
+      "task values",
+      "debugValue",
+      "interactive development"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/task-values"
+    ]
+  },
+  {
+    "pregunta": "A platform team splits a large pipeline into reusable jobs. A parent job calls the child job `load_region` with a **Run Job** task. The child job has a job parameter `region` with default value `emea`, and other parent jobs also call it. In this parent, the child must process `apac`. An architect also proposes that the child job itself call a grandchild job, which calls a great-grandchild job, which calls a fourth level of jobs.\n\nWhich statement is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "Change the child job's default value to `apac`; Run Job tasks cannot pass parameters, but any nesting depth is supported if there are no cycles",
+        "es_correcta": false,
+        "explicacion": "Run Job tasks can pass job parameters, and changing the default would affect other callers; nesting more than three Run Job tasks is not supported even without cycles."
+      },
+      {
+        "texto_opcion": "Set a task value `region` in the parent and read it in the child with `{{tasks.parent.values.region}}`; nesting is limited only by the job timeout",
+        "es_correcta": false,
+        "explicacion": "Task value references name an upstream task in the same job; the documented way to pass values to the child job is the Run Job task's job parameters, and nesting is limited to three levels."
+      },
+      {
+        "texto_opcion": "Set `region=apac` in the Run Job task's job parameters, which override the child's default; nesting four Run Job levels is not supported",
+        "es_correcta": true,
+        "explicacion": "The Run Job task documentation says parameters are pushed down and, like Run now with different parameters, can override the child job's defaults, and that Databricks does not support jobs that nest more than three Run Job tasks."
+      },
+      {
+        "texto_opcion": "Set `region=apac` in the Run Job task's job parameters; the override then also becomes the child's new default for later runs triggered by other parents",
+        "es_correcta": false,
+        "explicacion": "The pushed-down value overrides the default for that triggered run only, like Run now with different parameters; it does not change the child job's configuration."
+      }
+    ],
+    "tags": [
+      "1.9",
+      "Run Job task",
+      "parameters",
+      "modular orchestration"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/run-job"
+    ]
   }
 ]

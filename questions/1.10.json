@@ -708,5 +708,39 @@
       "https://docs.databricks.com/aws/en/structured-streaming/production",
       "https://docs.databricks.com/aws/en/structured-streaming/checkpoints"
     ]
+  },
+  {
+    "pregunta": "A stateful deduplication query runs on a dedicated access cluster with Databricks Runtime 16.4 LTS and writes to a Delta table. Its state grew unexpectedly between micro-batches 120 and 130. An engineer wants to see which state records changed in those micro-batches, reading directly from the query's checkpoint at `/Volumes/ops/chk/dedup` without stopping the query.\n\nWhich approach should they use?",
+    "opciones": [
+      {
+        "texto_opcion": "`spark.read.format(\"state-metadata\").option(\"changeStartBatchId\", 120).option(\"changeEndBatchId\", 130).load(chk)`",
+        "es_correcta": false,
+        "explicacion": "The `state-metadata` format returns metadata about the stateful operators, such as batch ID ranges, not the state records themselves."
+      },
+      {
+        "texto_opcion": "`spark.readStream.format(\"statestore\").option(\"readChangeFeed\", True).load(chk)`, so that the inspection follows the running query",
+        "es_correcta": false,
+        "explicacion": "The state reader formats are batch read-only, so they are used with `spark.read`, not `spark.readStream`."
+      },
+      {
+        "texto_opcion": "`spark.read.format(\"statestore\").option(\"readChangeFeed\", True).option(\"changeStartBatchId\", 120).option(\"changeEndBatchId\", 130).load(chk)`",
+        "es_correcta": true,
+        "explicacion": "The state reader page describes the batch-only `statestore` format with `readChangeFeed` (Databricks Runtime 16.4 LTS and above) to read state changes across micro-batches, bounded by `changeStartBatchId` and optional `changeEndBatchId`; it needs read access to the checkpoint."
+      },
+      {
+        "texto_opcion": "`spark.read.format(\"delta\").option(\"readChangeFeed\", True).option(\"startingVersion\", 120).table(\"silver.events\")`",
+        "es_correcta": false,
+        "explicacion": "This reads the change data feed of the output Delta table, whose versions are not micro-batch IDs; it shows emitted rows, not the deduplication state."
+      }
+    ],
+    "tags": [
+      "1.10",
+      "state store reader",
+      "readChangeFeed",
+      "debugging state"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/read-state"
+    ]
   }
 ]

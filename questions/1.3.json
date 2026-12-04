@@ -679,5 +679,74 @@
     "fuente": [
       "https://docs.databricks.com/aws/en/udf/unity-catalog"
     ]
+  },
+  {
+    "pregunta": "On a classic cluster, an engineer scores 800 million rows with a model that takes 20 seconds to load. Scoring needs two columns, `amount` and `merchant_risk`. A Series-to-Series pandas UDF reloads the model for every Arrow batch and the job is too slow. Complete the UDF so the model is loaded once and reused across batches:\n\n```python\n@pandas_udf(\"double\")\ndef score(__________) -> Iterator[pd.Series]:\n    model = load_model(\"/Volumes/ml/models/fraud_v3\")\n    for amount, risk in batches:\n        yield pd.Series(model.predict(amount, risk))\n\ndf.withColumn(\"score\", score(\"amount\", \"merchant_risk\"))\n```",
+    "opciones": [
+      {
+        "texto_opcion": "`batches: Iterator[Tuple[pd.Series, pd.Series]]`",
+        "es_correcta": true,
+        "explicacion": "The pandas UDF documentation describes the Iterator of multiple Series to Iterator of Series form, typed `Iterator[Tuple[pandas.Series, ...]] -> Iterator[pandas.Series]`, which takes multiple Spark columns and suits state initialized once, such as loading a model."
+      },
+      {
+        "texto_opcion": "`batches: pd.DataFrame`",
+        "es_correcta": false,
+        "explicacion": "A pandas DataFrame parameter is not the iterator form; the iterator UDF must take an iterator of batches and yield outputs whose total length matches the input."
+      },
+      {
+        "texto_opcion": "`amount: pd.Series, risk: pd.Series`",
+        "es_correcta": false,
+        "explicacion": "Plain Series parameters define a Series-to-Series UDF that is called once per batch, so the model would still be loaded for each batch, and the return type would not be an iterator."
+      },
+      {
+        "texto_opcion": "`batches: Iterator[pd.Series]`",
+        "es_correcta": false,
+        "explicacion": "The Iterator of Series form wraps a UDF that takes a single Spark column; with two input columns the function receives tuples of Series, so the type hint must be `Iterator[Tuple[pd.Series, pd.Series]]`."
+      }
+    ],
+    "tags": [
+      "1.3",
+      "pandas UDF",
+      "Iterator of multiple Series",
+      "expensive initialization"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/udf/pandas"
+    ]
+  },
+  {
+    "pregunta": "A session-scoped PySpark UDF loads a 2.5 GB lookup structure into each Python worker and works on a classic dedicated cluster with large workers. After the notebook moves to serverless compute, the query fails with `UDF_PYSPARK_USER_CODE_ERROR.MEMORY_LIMIT_SERVERLESS`. An engineer proposes switching the notebook's Environment **Memory** setting to high memory.\n\nWhat should the team know?",
+    "opciones": [
+      {
+        "texto_opcion": "High memory raises REPL memory only; each serverless UDF sandbox is capped at 1 GiB, so reduce the UDF's memory footprint",
+        "es_correcta": true,
+        "explicacion": "The Python UDF page states the serverless limit is 1 GiB per sandbox, managed by Databricks, raising `MEMORY_LIMIT_SERVERLESS`. The serverless dependencies page says the high memory setting increases REPL memory, not Spark session memory."
+      },
+      {
+        "texto_opcion": "Lower `spark.sql.execution.arrow.maxRecordsPerBatch` so that each Python worker holds fewer rows and stays below the serverless limit",
+        "es_correcta": false,
+        "explicacion": "Smaller Arrow batches reduce the rows per batch, but each worker still loads the 2.5 GB lookup structure, which alone exceeds the 1 GiB per-sandbox limit on serverless compute."
+      },
+      {
+        "texto_opcion": "High memory raises the limit for every Python process in the session, including UDF workers, from 1 GiB to 32 GB, which fixes the error",
+        "es_correcta": false,
+        "explicacion": "High memory increases REPL memory to 32 GB total; it does not change the 1 GiB per-sandbox UDF limit that Databricks manages on serverless compute."
+      },
+      {
+        "texto_opcion": "Convert the lookup to a broadcast variable with `sc.broadcast()`, which serverless stores outside the UDF sandbox",
+        "es_correcta": false,
+        "explicacion": "PySpark UDFs on serverless compute and standard access mode do not support broadcast variables."
+      }
+    ],
+    "tags": [
+      "1.3",
+      "Python UDF",
+      "serverless",
+      "memory limit"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/udf/python",
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
   }
 ]

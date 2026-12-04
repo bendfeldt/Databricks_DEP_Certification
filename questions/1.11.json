@@ -498,5 +498,249 @@
     "fuente": [
       "https://docs.databricks.com/aws/en/notebooks/testing"
     ]
+  },
+  {
+    "pregunta": "A developer keeps `pricing.py` and `test_pricing.py`, `test_discounts.py` and `test_tax.py` in a plain folder under `/Workspace/Users/dev/pricing/`. When `test_pricing.py` is open in the workspace editor, the **Tests** pane lists only the tests in that file, so the developer has to open each test file in turn to run the whole suite. A teammate working on the same code sees tests from all three files in the pane at once.\n\nWhat explains the difference?",
+    "opciones": [
+      {
+        "texto_opcion": "The teammate added a `conftest.py` at the folder root, which tells the testing pane to collect every test file in that directory",
+        "es_correcta": false,
+        "explicacion": "The testing pane's discovery scope depends on the kind of space (pipeline, bundle or Git folder with an attached cluster), not on a `conftest.py` file; the page does not describe `conftest.py` changing discovery."
+      },
+      {
+        "texto_opcion": "The teammate works in a Git folder with an attached cluster, where discovery spans the folder; elsewhere only the open file",
+        "es_correcta": true,
+        "explicacion": "The workspace unit-testing page states that in a pipeline, a bundle, or a Git folder space with an attached cluster, discovery covers all files in the space's folder, while in other spaces discovery is limited to the current file."
+      },
+      {
+        "texto_opcion": "The developer's other files are not discovered because only one file per folder may match the `test_*.py` naming pattern",
+        "es_correcta": false,
+        "explicacion": "Any number of files may match `test_*.py` or `*_test.py`; all three names are valid test files. The limitation comes from the space type, which restricts discovery to the active file."
+      },
+      {
+        "texto_opcion": "The teammate set `-p no:cacheprovider` in a `pytest.ini`, which forces the pane to rescan the whole folder at each refresh",
+        "es_correcta": false,
+        "explicacion": "`-p no:cacheprovider` only disables pytest's cache plugin when running pytest from a notebook; it has nothing to do with which files the testing pane discovers."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "workspace testing pane",
+      "test discovery",
+      "Git folders"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/files/python-unit-tests"
+    ]
+  },
+  {
+    "pregunta": "A developer uses the Databricks extension for Visual Studio Code. They added a `debugpy` launch configuration with `\"databricks\": true` so that `main_test.py` runs its Spark code through Databricks Connect. When they click the debug icon next to `main_test.py` in **View > Testing**, the tests pass against workspace data. When they click the regular run icon in the same panel, the same tests fail because no Databricks compute is used.\n\nWhat is the reason?",
+    "opciones": [
+      {
+        "texto_opcion": "The run icon executes tests on the remote cluster through `pytest_databricks.py`, which lacks permission to read the workspace data",
+        "es_correcta": false,
+        "explicacion": "The remote-cluster approach uses a separate `databricks` launch configuration and runner file started from View > Run; the Testing panel run icon does not use it."
+      },
+      {
+        "texto_opcion": "The run icon uses only the `DEFAULT` profile, and that profile points to a workspace without a cluster or serverless setting",
+        "es_correcta": false,
+        "explicacion": "The profile is not the cause: the debug icon, using the same project configuration, reaches the workspace. The run icon simply does not apply the modified debug configuration, so Databricks Connect is not enabled."
+      },
+      {
+        "texto_opcion": "The run icon ignores the modified debug configuration, so Databricks Connect is not enabled; only the debug icon applies it",
+        "es_correcta": true,
+        "explicacion": "The VS Code extension pytest page warns that running a test from the Testing panel without the debug icon does not trigger the modified debug configuration, so Databricks Connect is not enabled for that run."
+      },
+      {
+        "texto_opcion": "The run icon requires `pytest` to be installed as a cluster library, while the debug icon installs it automatically on each run",
+        "es_correcta": false,
+        "explicacion": "Installing pytest on the cluster is a requirement of the remote-cluster approach, not the reason here; the failure is that the run icon does not apply the Databricks Connect configuration at all."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "VS Code extension",
+      "Databricks Connect",
+      "pytest"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/vscode-ext/pytest"
+    ]
+  },
+  {
+    "pregunta": "A team runs its pytest suite on a Databricks cluster from VS Code with a runner file and a `databricks` launch configuration, as documented. `pytest` is installed on the cluster. A test written by a new team member fails:\n\n```python\ndef test_diamonds():\n    data = spark.sql(\"SELECT * FROM default.diamonds\")\n    assert data.count() > 0\n```\n\nThe error is `NameError: name 'spark' is not defined`. Which change follows the documented pattern?",
+    "opciones": [
+      {
+        "texto_opcion": "Define a `@pytest.fixture` returning `SparkSession.builder.getOrCreate()` and give the test a `spark` parameter",
+        "es_correcta": true,
+        "explicacion": "The VS Code pytest page explains that unit tests do not have access to the cluster's SparkSession by default, and shows a `spark` fixture returning `SparkSession.builder.getOrCreate()` that tests receive as an argument."
+      },
+      {
+        "texto_opcion": "Install `databricks-connect` on the cluster next to `pytest` so that tests get a global `spark` object automatically",
+        "es_correcta": false,
+        "explicacion": "Databricks Connect is a client library for running code from an IDE, and it conflicts with PySpark; installing it on the cluster does not inject a global `spark` into pytest modules."
+      },
+      {
+        "texto_opcion": "Rename the function to `test_diamonds_spark` so that the runner injects the active session into tests whose names mention Spark",
+        "es_correcta": false,
+        "explicacion": "pytest injects objects by matching fixture names to function parameters, not by test function names; without a fixture or explicit session creation, `spark` remains undefined."
+      },
+      {
+        "texto_opcion": "Add `%run ./setup_spark` at the top of the test file so it inherits the notebook's global `spark` variable",
+        "es_correcta": false,
+        "explicacion": "`%run` is a notebook magic; a `.py` test file collected by pytest is not a notebook and cannot run magics, so the variable would still not exist."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "pytest",
+      "SparkSession fixture",
+      "remote cluster"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/vscode-ext/pytest",
+      "https://docs.databricks.com/aws/en/notebooks/testing"
+    ]
+  },
+  {
+    "pregunta": "A team's pull request pipeline runs unit tests with pytest and then `databricks bundle validate -t prod`. Twice this quarter, merges passed CI but the production deployment failed: once because a job referenced a pipeline resource key that did not exist in the target, and once because a resource mapping was rejected by the workspace. The team wants CI to catch these problems before anything reaches production, following Databricks developer best practices.\n\nWhat should they add?",
+    "opciones": [
+      {
+        "texto_opcion": "Add Pylint with the Databricks Labs plugin to the pull request stage, since it validates bundle resource references in YAML",
+        "es_correcta": false,
+        "explicacion": "The Databricks Labs pylint plugin enforces coding standards and finds bugs in notebooks and Python code; it does not check bundle resource mappings against a workspace."
+      },
+      {
+        "texto_opcion": "In CI, run `databricks bundle deploy` to a non-production workspace, because validation alone does not catch every resource-mapping issue",
+        "es_correcta": true,
+        "explicacion": "The developer best practices page recommends running `bundle validate` locally and, in CI, preferring `bundle deploy` to a non-production workspace to catch YAML and resource-mapping issues before production deploys."
+      },
+      {
+        "texto_opcion": "Run `databricks bundle validate` twice, once per target, since each target is validated only when it is the default target",
+        "es_correcta": false,
+        "explicacion": "`bundle validate -t prod` already validates the selected target; validate checks syntax and schema and cannot reproduce errors that only appear when resources are actually deployed."
+      },
+      {
+        "texto_opcion": "Run `databricks bundle deploy -t prod --force` in CI so that validation warnings no longer block the production deployment",
+        "es_correcta": false,
+        "explicacion": "`--force` overrides blocking validations such as a Git branch mismatch; it does not detect errors earlier and would push unverified changes directly to production."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "CI",
+      "bundle validate",
+      "bundle deploy"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/developers/best-practices",
+      "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands",
+      "https://docs.databricks.com/aws/en/dev-tools/ci-cd/"
+    ]
+  },
+  {
+    "pregunta": "A trunk-based team deploys `main` to a staging workspace with `databricks bundle deploy -t staging`. They want automated integration tests that prove the deployed ETL actually works end to end, and they want production deployment to proceed only if those tests pass. The CI step that triggers the tests currently uses `databricks bundle run -t staging e2e_job --no-wait` and immediately moves on to the production deploy.\n\nWhich change best implements the documented approach?",
+    "opciones": [
+      {
+        "texto_opcion": "Replace the staging run with `databricks bundle validate -t prod`, because validation executes jobs in dry-run mode against prod data",
+        "es_correcta": false,
+        "explicacion": "`bundle validate` checks configuration syntax and schema and prints warnings; it does not execute jobs or test data in any workspace."
+      },
+      {
+        "texto_opcion": "Move the integration tests into the pull request stage and run them with local PySpark, so production deploys need no staging run",
+        "es_correcta": false,
+        "explicacion": "Local PySpark unit tests on every pull request are recommended, but they do not exercise deployed resources against real data; best practices place end-to-end integration tests in staging after deployment."
+      },
+      {
+        "texto_opcion": "Drop `--no-wait` so CI waits for the run, have the job assert completion, row counts and schema, and deploy to prod only if it passes",
+        "es_correcta": true,
+        "explicacion": "Best practices recommend running end-to-end jobs in staging with completion checks and data-quality assertions such as row-count or schema expectations, and gating production on tests passing in staging. `bundle run` waits for completion unless `--no-wait` is set."
+      },
+      {
+        "texto_opcion": "Keep `--no-wait` and add `--restart`, so a hung staging run is restarted automatically before the production deployment begins",
+        "es_correcta": false,
+        "explicacion": "`--restart` only restarts a run that is already running; with `--no-wait`, CI still proceeds without knowing whether the integration tests passed."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "integration tests",
+      "staging",
+      "promotion gate"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/developers/best-practices",
+      "https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands"
+    ]
+  },
+  {
+    "pregunta": "A team develops a Lakeflow pipeline that cleans IoT readings with several expectations. Today, developers test changes by running the pipeline against a copy of last month's full production data (about 4 TB) in a shared `dev` schema. Tests take hours, developers overwrite each other's tables, and rows that should violate expectations rarely appear, so the drop and fail logic is almost never exercised.\n\nWhich approach follows Databricks developer best practices?",
+    "opciones": [
+      {
+        "texto_opcion": "Test against small, representative datasets that include records with errors, in personal schemas such as `dev_${user_name}`",
+        "es_correcta": true,
+        "explicacion": "The best practices page recommends testing pipeline logic against small, representative datasets that include records with errors, and using personal schemas like `dev_${user_name}` so developers do not overwrite each other's tables."
+      },
+      {
+        "texto_opcion": "Commit sample CSV files from production, including rows with customer identifiers, to the repository so every developer tests against identical data",
+        "es_correcta": false,
+        "explicacion": "Best practices say not to commit local data examples or files containing PII and to exclude them with `.gitignore`."
+      },
+      {
+        "texto_opcion": "Run each test by starting the production pipeline from a job, since jobs restart clusters and retry failures to surface errors faster",
+        "es_correcta": false,
+        "explicacion": "Job-triggered updates use automatic retry and restart, which hides errors rather than surfacing them; and testing in production data or tables is what the team needs to move away from."
+      },
+      {
+        "texto_opcion": "Keep the full production copy but add `pipelines.reset.allowed = false` to each table so concurrent developer runs do not overwrite one another",
+        "es_correcta": false,
+        "explicacion": "`pipelines.reset.allowed = false` only blocks full refreshes of a table; it does not isolate developers sharing a schema, and the test data would still lack bad records."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "Lakeflow pipelines",
+      "test data",
+      "development"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/developers/best-practices",
+      "https://docs.databricks.com/aws/en/ldp/updates"
+    ]
+  },
+  {
+    "pregunta": "Following Databricks guidance for SQL notebooks, a team stores reusable checks as Unity Catalog SQL functions such as `table_exists(catalog, schema, table)` and `column_exists(catalog, schema, table, column)`, and tests them against a view:\n\n```sql\nCREATE VIEW view_diamonds AS SELECT * FROM main.default.diamonds;\n\nSELECT if(column_exists('main', 'default', 'view_diamonds', 'clarity'),\n          printf('PASS: column %s exists', 'clarity'),\n          printf('FAIL: column %s missing', 'clarity'));\n\nDROP VIEW view_diamonds;\n```\n\nThe notebook now runs as a CI job task. After a schema change removed `clarity`, the cell returned the FAIL message, yet the task and the job run succeeded. Which change makes a failed check fail the task while keeping the UDF-based checks?",
+    "opciones": [
+      {
+        "texto_opcion": "Return NULL instead of the FAIL message, because a SQL cell whose result is NULL marks the notebook job task as failed",
+        "es_correcta": false,
+        "explicacion": "A NULL result is an ordinary value; returning it does not raise an error, so the task would still succeed."
+      },
+      {
+        "texto_opcion": "Add a downstream task with Run if `AT_LEAST_ONE_FAILED` that reads the FAIL rows produced by the test notebook task",
+        "es_correcta": false,
+        "explicacion": "Run if conditions depend on the state of upstream tasks. The test task succeeded, so a task gated on a failure would be skipped."
+      },
+      {
+        "texto_opcion": "Wrap each check as `assert_true(column_exists(...), 'clarity missing')`, which raises an error when the condition is false",
+        "es_correcta": true,
+        "explicacion": "The documented SQL notebook tests use `if()` and `printf()`, which only return a PASS or FAIL string. `assert_true(condition [, message])` returns NULL when the condition is true and raises `USER_RAISED_EXCEPTION` otherwise, so the cell, and therefore the notebook task, fails."
+      },
+      {
+        "texto_opcion": "Set the notebook task's retry policy to zero retries, so that a FAIL string returned by a cell is reported as a task failure",
+        "es_correcta": false,
+        "explicacion": "Retry policies only decide whether a failed task is retried; they do not inspect result values, and a cell that returns a FAIL string has not failed."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "SQL unit tests",
+      "assert_true",
+      "notebook job task"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/notebooks/testing",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/assert_true"
+    ]
   }
 ]

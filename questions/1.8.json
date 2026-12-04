@@ -680,5 +680,73 @@
       "https://docs.databricks.com/aws/en/ldp/concepts/pipeline-mode",
       "https://docs.databricks.com/aws/en/sql/mv-st/schedule-refreshes"
     ]
+  },
+  {
+    "pregunta": "A team is replacing a hand-written Structured Streaming job, which they never restart from a new checkpoint, with a Lakeflow pipeline. A Bronze streaming table ingests a Kafka topic with 7-day retention and holds 3 years of history. An auditor points out that anyone with pipeline permissions could start a full refresh of the Bronze table from the UI. Downstream Silver tables must still support full refreshes after logic changes.\n\nWhat is the best safeguard?",
+    "opciones": [
+      {
+        "texto_opcion": "Use **Reset streaming flow checkpoints** instead of full refresh, since it keeps the 3 years of data and only reads new offsets",
+        "es_correcta": false,
+        "explicacion": "Resetting checkpoints keeps existing data but then reprocesses all available source records; it is an alternative operation, not a safeguard that prevents someone from running a full refresh."
+      },
+      {
+        "texto_opcion": "Set the table property `pipelines.reset.allowed` to `false` on the Bronze streaming table only",
+        "es_correcta": true,
+        "explicacion": "A full refresh clears a streaming table's data and checkpoints and reprocesses the source, which drops records no longer in the source, such as Kafka records past retention. Setting `pipelines.reset.allowed` to `false` blocks full refreshes on that table."
+      },
+      {
+        "texto_opcion": "Convert the Bronze table to a materialized view, because materialized views keep their history when a full refresh recomputes them",
+        "es_correcta": false,
+        "explicacion": "A full refresh recomputes a materialized view from the current source, so records already expired from Kafka would still be lost; Kafka ingestion is a streaming-table use case."
+      },
+      {
+        "texto_opcion": "Run the pipeline only from a job, because job-triggered updates use incremental refresh and cannot perform a full refresh",
+        "es_correcta": false,
+        "explicacion": "Jobs can start pipeline updates with full refresh; job-triggered updates differ in retry and cluster behavior, not in refresh semantics."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "full refresh",
+      "Kafka retention",
+      "pipelines.reset.allowed"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/updates"
+    ]
+  },
+  {
+    "pregunta": "After migrating from Structured Streaming jobs with retry policies, a team runs its triggered Lakeflow pipeline every night by having an operator click **Run now** in the pipeline editor. Two problems appear: a cluster-start failure is not retried and the update simply fails, and the pipeline cluster stays up for two hours after each update finishes, increasing costs.\n\nWhat is the best change?",
+    "opciones": [
+      {
+        "texto_opcion": "Use **Refresh failed tables** after each failure, which also enables automatic retries for later updates started with Run now",
+        "es_correcta": false,
+        "explicacion": "Refresh failed tables reruns only failed tables and their downstream dependencies for one update; it does not change the run behavior of later updates."
+      },
+      {
+        "texto_opcion": "Switch the pipeline to continuous mode, which runs the update once per night and retries failures before shutting down",
+        "es_correcta": false,
+        "explicacion": "Continuous pipelines do use automatic retry and restart, but they run continuously instead of once per night, which does not fit a nightly batch."
+      },
+      {
+        "texto_opcion": "Trigger the pipeline from a scheduled job, which uses automatic retry and restart and shuts the cluster down right after the update",
+        "es_correcta": true,
+        "explicacion": "Run now and ad hoc updates of non-continuous pipelines reuse the cluster (kept for two hours by default) and disable retries; job-triggered and API-triggered updates retry specific errors such as a cluster failing to start and shut the cluster down immediately."
+      },
+      {
+        "texto_opcion": "Keep using Run now and set `pipelines.clusterShutdown.delay` to `0`, since retries are already enabled for every triggered update",
+        "es_correcta": false,
+        "explicacion": "Lowering the shutdown delay addresses only the idle cluster; Run now updates of triggered pipelines disable pipeline retries, so the cluster-start failure would still not be retried."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "run behavior",
+      "retries",
+      "cluster reuse"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/updates"
+    ]
   }
 ]

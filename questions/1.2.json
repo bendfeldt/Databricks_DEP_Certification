@@ -677,5 +677,73 @@
       "https://docs.databricks.com/aws/en/libraries/notebooks-python-libraries",
       "https://docs.databricks.com/aws/en/libraries"
     ]
+  },
+  {
+    "pregunta": "A team moves a job from a dedicated access cluster to a Unity Catalog cluster in standard access mode on Databricks Runtime 15.4 LTS so that several users can share it. The cluster installs the Maven library `com.acme.geo:geo-utils:3.1.0`. On the new cluster the library is not allowed to install, although the same coordinates worked on the dedicated cluster. The team will upgrade to `3.2.0` next month and does not want another allowlist change for it, while security wants the narrowest entry that meets this need.\n\nWhat is the best fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Grant the job owner `READ VOLUME` on the volume that holds the cluster's libraries so the Maven artifact can be resolved",
+        "es_correcta": false,
+        "explicacion": "READ VOLUME is needed for JARs or init scripts stored in volumes, but this library comes from Maven coordinates; it must be allowlisted to run on standard access compute."
+      },
+      {
+        "texto_opcion": "Install the library from a cluster-scoped init script with a Maven download command, since init scripts are exempt from the allowlist",
+        "es_correcta": false,
+        "explicacion": "The allowlist controls both libraries and init scripts on standard access mode compute, so an init script would also need to be allowlisted."
+      },
+      {
+        "texto_opcion": "A user with `MANAGE ALLOWLIST` on the metastore adds only the group ID `com.acme.geo` to the allowlist so that any version works",
+        "es_correcta": false,
+        "explicacion": "Allowlisting the group ID covers every artifact in the group, which is broader than needed; Databricks recommends specific coordinates, and `groupId:artifactId` already covers all versions of this library."
+      },
+      {
+        "texto_opcion": "A user with `MANAGE ALLOWLIST` on the metastore adds the coordinates `com.acme.geo:geo-utils` without a version to the allowlist",
+        "es_correcta": true,
+        "explicacion": "The Unity Catalog allowlist controls which libraries and init scripts run on standard access mode compute, starts empty and cannot be disabled. Maven entries use groupId:artifactId:version, and omitting the version covers all versions; modifying it requires the MANAGE ALLOWLIST privilege."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "standard access mode",
+      "allowlist",
+      "Maven"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/allowlist"
+    ]
+  },
+  {
+    "pregunta": "A team keeps 14 pinned packages in `requirements.txt` in its repository, synced to `/Workspace/Shared/etl/requirements.txt`. Their job runs a **Python script** task on serverless compute. An engineer configures the task like this, and the dependencies are never installed:\n\n```yaml\n- task_key: transform\n  spark_python_task:\n    python_file: /Workspace/Shared/etl/transform.py\n  libraries:\n    - requirements: requirements.txt\n```\n\nWhich configuration correctly installs the pinned packages?",
+    "opciones": [
+      {
+        "texto_opcion": "Reference the file in the task's serverless environment dependencies as `-r /Workspace/Shared/etl/requirements.txt`",
+        "es_correcta": true,
+        "explicacion": "The serverless dependencies page lists a requirements file reference, `-r /Workspace/path/to/requirements.txt`, as a valid job dependency, using an absolute workspace file or volume path; serverless tasks declare dependencies in their environment."
+      },
+      {
+        "texto_opcion": "Add a compute policy to the job that installs the libraries listed in the requirements file on every serverless run",
+        "es_correcta": false,
+        "explicacion": "Serverless compute does not support compute policies or init scripts, so the dependencies must be declared in the serverless environment."
+      },
+      {
+        "texto_opcion": "Keep the `libraries` block but change the value to the absolute path `/Workspace/Shared/etl/requirements.txt`",
+        "es_correcta": false,
+        "explicacion": "Serverless tasks get their dependencies from the environment specification rather than task `libraries`; the fix is to declare the requirements file in the environment's dependencies."
+      },
+      {
+        "texto_opcion": "Add `os.system(\"pip install -r requirements.txt\")` as the first line of `transform.py` so packages install before any import",
+        "es_correcta": false,
+        "explicacion": "On serverless, dependencies are declared in the environment and installed before code runs; shelling out to pip with a relative path from task code bypasses the environment and is not the documented approach."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "serverless",
+      "requirements file",
+      "Python script task"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
   }
 ]
