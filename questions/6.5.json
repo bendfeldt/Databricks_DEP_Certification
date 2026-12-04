@@ -647,5 +647,110 @@
     "fuente": [
       "https://docs.databricks.com/aws/en/delta/history"
     ]
+  },
+  {
+    "pregunta": "A legal review finds that `crm.silver.contacts`, a Unity Catalog managed Delta table with column mapping enabled, should never have stored the column `national_id`. An engineer runs:\n\n```sql\nALTER TABLE crm.silver.contacts DROP COLUMN national_id;\n```\n\nThe statement finishes in seconds on a 30 TB table, and `national_id` no longer appears in queries. The data protection officer asks for the values to be physically removed from storage. What should the engineer do next?",
+    "opciones": [
+      {
+        "texto_opcion": "Nothing more is required, because dropping a column with column mapping rewrites all data files to remove the column's values",
+        "es_correcta": false,
+        "explicacion": "Column mapping exists precisely to make drops metadata-only 'without rewriting data files'; the dropped values stay in the existing Parquet files until they are rewritten."
+      },
+      {
+        "texto_opcion": "Set `delta.deletedFileRetentionDuration` to `interval 0 days` and run `VACUUM`, so the dropped values expire at once",
+        "es_correcta": false,
+        "explicacion": "VACUUM only deletes files that are no longer referenced by the table; the files that still hold `national_id` are the table's current data files, so no retention setting removes them. They must first be rewritten with REORG TABLE ... APPLY (PURGE)."
+      },
+      {
+        "texto_opcion": "Run `REORG TABLE crm.silver.contacts APPLY (PURGE)` to rewrite the files, then `VACUUM` after the retention period",
+        "es_correcta": true,
+        "explicacion": "With column mapping, dropping a column is a metadata-only change that does not rewrite data files, which is why it was fast. The REORG TABLE reference says APPLY (PURGE) rewrites files to purge soft-deleted data 'such as the column data dropped by ALTER TABLE DROP COLUMN', and that the soft-deleted data may still exist in the old files afterwards; VACUUM physically removes those old files."
+      },
+      {
+        "texto_opcion": "Run `VACUUM crm.silver.contacts` now, since VACUUM removes columns no longer in the table schema",
+        "es_correcta": false,
+        "explicacion": "VACUUM deletes files that are no longer referenced by the table and are older than the retention threshold; the current files still referenced by the table contain the dropped column and are not touched."
+      }
+    ],
+    "tags": [
+      "6.5",
+      "DROP COLUMN",
+      "column mapping",
+      "REORG PURGE"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/delta-reorg-table",
+      "https://docs.databricks.com/aws/en/delta/column-mapping"
+    ]
+  },
+  {
+    "pregunta": "A developer created a shallow clone of the managed table `prod.crm.customers` as the managed table `dev.crm.customers_clone` for testing. A week later, the privacy team erases a customer from production: it runs `DELETE`, `REORG TABLE prod.crm.customers APPLY (PURGE)` and, after the retention period, `VACUUM prod.crm.customers`. The clone has not been modified since it was created. Is the customer's data now gone from storage?",
+    "opciones": [
+      {
+        "texto_opcion": "Yes; a shallow clone is a view over the source's latest version, so the DELETE is reflected immediately",
+        "es_correcta": false,
+        "explicacion": "A clone is a separate table with its own history; changes to the source after cloning are not applied to the clone, and the clone keeps referencing the files of the version it was cloned from."
+      },
+      {
+        "texto_opcion": "No; VACUUM on the source doesn't break a UC shallow clone, so its files remain until the clone is cleaned too",
+        "es_correcta": true,
+        "explicacion": "For Unity Catalog managed shallow clones, the docs state that running VACUUM on the source 'doesn't break the cloned table', and a file is kept if it is within the retention threshold for the source or any cloned table. Changes to the source do not flow into the clone, so the clone's current snapshot still references files containing the customer's rows."
+      },
+      {
+        "texto_opcion": "Yes; the clone reads the source table's files, so once VACUUM removes them the clone fails with `FileNotFoundException` and the data is gone",
+        "es_correcta": false,
+        "explicacion": "That is the behavior described for shallow clones outside Unity Catalog. For Unity Catalog managed shallow clones, VACUUM on the source does not break the clone; files the clone still needs are retained."
+      },
+      {
+        "texto_opcion": "Yes; `REORG TABLE ... APPLY (PURGE)` on the source also rewrites the files referenced by its shallow clones",
+        "es_correcta": false,
+        "explicacion": "REORG rewrites files for the table it runs on and commits them to that table's log; the clone keeps its own metadata pointing to the files of the version it was cloned from, and Unity Catalog VACUUM keeps any file still valid for a shallow clone."
+      }
+    ],
+    "tags": [
+      "6.5",
+      "GDPR",
+      "shallow clone",
+      "VACUUM"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/delta/clone-unity-catalog",
+      "https://docs.databricks.com/aws/en/delta/clone"
+    ]
+  },
+  {
+    "pregunta": "A Lakeflow Spark Declarative Pipeline maintains the Unity Catalog streaming table `crm.silver.customers_history` with AUTO CDC, `stored_as_scd_type = 2`, and `apply_as_deletes = expr(\"operation = 'DELETE'\")`. When a customer invokes the right to erasure, the source CRM emits a `DELETE` event for that customer, and the next update processes it. An auditor asks whether the customer's personal data has been removed from the target. Which answer is accurate?",
+    "opciones": [
+      {
+        "texto_opcion": "Not yet; SCD type 2 keeps the earlier versions, closed with `__END_AT`, so they must be deleted with DML",
+        "es_correcta": true,
+        "explicacion": "In the AUTO CDC SCD type 2 example, a deleted user still 'has two versions (ended at sequence 6 when deleted)'; only rows with `__END_AT = null` are active. DML statements (insert, update, delete, merge) can be run on the target streaming tables created by AUTO CDC, so a DELETE on the history rows (followed by purging and VACUUM of old files) is needed."
+      },
+      {
+        "texto_opcion": "Yes; deleted keys are written only to the change data feed of the target, and the target's history rows are cleared on the next update",
+        "es_correcta": false,
+        "explicacion": "Nothing in the AUTO CDC documentation clears SCD type 2 history on a later update; the change data feed records changes, while the history rows stay in the table until removed with DML."
+      },
+      {
+        "texto_opcion": "Yes; with `apply_as_deletes`, AUTO CDC removes every row with that key from the target, including history, just as it does for SCD type 1",
+        "es_correcta": false,
+        "explicacion": "Removing the record entirely is the SCD type 1 behavior ('was deleted and does not appear'). SCD type 2 retains history and marks the last version as ended."
+      },
+      {
+        "texto_opcion": "Not yet; DML is not supported on AUTO CDC target streaming tables, so the pipeline must be fully refreshed after deleting the source records",
+        "es_correcta": false,
+        "explicacion": "The advanced AUTO CDC documentation states that DML, including delete, can modify AUTO CDC target streaming tables; only DML that modifies the table schema is not supported. A full refresh is unnecessary for removing rows."
+      }
+    ],
+    "tags": [
+      "6.5",
+      "AUTO CDC",
+      "SCD type 2",
+      "GDPR"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/cdc",
+      "https://docs.databricks.com/aws/en/ldp/cdc-advanced"
+    ]
   }
 ]

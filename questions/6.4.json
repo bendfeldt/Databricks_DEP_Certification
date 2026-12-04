@@ -519,5 +519,246 @@
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/requirements",
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policy-evaluation"
     ]
+  },
+  {
+    "pregunta": "A continuous Lakeflow pipeline maintains the streaming table `ops.silver.calls` and, downstream in the same pipeline, `ops.gold.call_summary`, which reads from it. Compliance adds a mask to the Silver table:\n\n```sql\nALTER STREAMING TABLE ops.silver.calls\n  ALTER COLUMN caller_phone SET MASK ops.sec.mask_phone;\n```\n\nQueries on `ops.silver.calls` return masked phone numbers right away, but hours later new rows in `ops.gold.call_summary` still contain clear phone numbers. What explains this and fixes it?",
+    "opciones": [
+      {
+        "texto_opcion": "The pipeline must run a full refresh of every table before the mask applies to any newly processed rows",
+        "es_correcta": false,
+        "explicacion": "Nothing in the documentation requires reprocessing all history; restarting the continuous pipeline starts the next update that picks up the mask."
+      },
+      {
+        "texto_opcion": "A mask added after creation reaches downstream tables after the next update; continuous pipelines need a restart",
+        "es_correcta": true,
+        "explicacion": "The ALTER STREAMING TABLE reference states that column masks added after creation propagate to downstream tables only after the next update, and that for continuous pipelines this requires a pipeline restart."
+      },
+      {
+        "texto_opcion": "Masks set on a streaming table do not propagate downstream, so the Gold table needs its own mask on that column",
+        "es_correcta": false,
+        "explicacion": "The reference documents that masks do propagate to downstream tables after the next update; a second mask is not what is missing here."
+      },
+      {
+        "texto_opcion": "Masks on streaming tables need Databricks Runtime 16.2, so the pipeline must switch to the preview channel",
+        "es_correcta": false,
+        "explicacion": "The 16.2 requirement applies to running the `ALTER` statement, which already succeeded; the delay is caused by the continuous update still running."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "streaming tables",
+      "column masks",
+      "continuous pipelines"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-streaming-table",
+      "https://docs.databricks.com/aws/en/ldp/unity-catalog"
+    ]
+  },
+  {
+    "pregunta": "Data Classification with automatic tagging has run on the `raw` catalog for months and has tagged hundreds of columns with `class.email_address`. A catalog-level ABAC policy masks every column with that tag for `account users` except `privacy_admins`. Support analysts complain that a shared-mailbox column in a ticketing table is masked, so an admin sets automatic tagging for the email classification on `raw` to **Inactive**, expecting the masking to stop.\n\nWhat happens next?",
+    "opciones": [
+      {
+        "texto_opcion": "Classification stops scanning `raw` entirely and immediately deletes the tags it created on that catalog",
+        "es_correcta": false,
+        "explicacion": "The setting controls whether detections are tagged, not whether scanning runs, and existing tags are not removed."
+      },
+      {
+        "texto_opcion": "The next scan, within about 24 hours, removes the `class.email_address` tags, so masking stops on all detected columns",
+        "es_correcta": false,
+        "explicacion": "Disabling tagging does not remove tags already applied; only future tagging stops, so masking continues."
+      },
+      {
+        "texto_opcion": "The tags remain, but ABAC policies ignore `class.*` tags once automatic tagging for that class is set to Inactive",
+        "es_correcta": false,
+        "explicacion": "Policies match the tags present on columns; nothing documents ABAC ignoring system classification tags when tagging is inactive."
+      },
+      {
+        "texto_opcion": "No new tags are applied, but existing `class.email_address` tags stay, so the policy keeps masking every column already tagged",
+        "es_correcta": true,
+        "explicacion": "The documentation states that when tagging is disabled, no future tags are applied but existing tags are not removed. The ABAC policy still matches those tags, so the mailbox column stays masked until its tag is removed."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "Data Classification",
+      "automatic tagging",
+      "ABAC"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification"
+    ]
+  },
+  {
+    "pregunta": "A Silver table is defined as:\n\n```sql\nCREATE TABLE crm.silver.customers (\n  id BIGINT,\n  email STRING,\n  email_domain STRING GENERATED ALWAYS AS (substring_index(email, '@', -1))\n);\n```\n\nCompliance requires masking `email` for non-privileged users, but this statement fails:\n\n```sql\nALTER TABLE crm.silver.customers ALTER COLUMN email SET MASK crm.sec.mask_email;\n```\n\nAnalysts still need `email_domain`. Which approach resolves this?",
+    "opciones": [
+      {
+        "texto_opcion": "Set the mask on `email_domain` instead, since masking a generated column also masks its source column",
+        "es_correcta": false,
+        "explicacion": "Each mask applies to its own column; masking `email_domain` would leave `email` in clear text."
+      },
+      {
+        "texto_opcion": "Replace the table-level mask with an ABAC policy, because `ALTER TABLE ... SET MASK` is not supported on Delta tables",
+        "es_correcta": false,
+        "explicacion": "Table-level masks with `ALTER TABLE ... SET MASK` are supported; the failure comes from the generated column that references `email`."
+      },
+      {
+        "texto_opcion": "Derive `email_domain` as a regular column in the transformation instead of a generated column, then set the mask",
+        "es_correcta": true,
+        "explicacion": "Column masks cannot be applied to columns referenced by generated columns. Deriving the domain in the transformation removes the generated-column dependency on `email`, so the mask can be set."
+      },
+      {
+        "texto_opcion": "Pass `email_domain` to the function with `USING COLUMNS` so the generated value is masked consistently",
+        "es_correcta": false,
+        "explicacion": "`USING COLUMNS` only passes extra arguments to the mask function; it does not lift the restriction on columns referenced by generated columns."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "column masks",
+      "generated columns",
+      "limitations"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/row-and-column-filters",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/manually-apply"
+    ]
+  },
+  {
+    "pregunta": "A legacy nightly batch job on serverless compute reads Bronze data by storage path:\n\n```python\ndf = spark.read.format(\"delta\").load(\"s3://lake/bronze/customers\")\n```\n\nThe path is the location of the Unity Catalog external table `lake.bronze.customers`. After the governance team added a column mask to its `ssn` column, the job fails. The job must keep running and must only ever see masked SSNs. Which change is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "Use the SQL form ``delta.`s3://lake/bronze/customers` `` because it resolves the path through Unity Catalog",
+        "es_correcta": false,
+        "explicacion": "This is still path-based access to the table's files, which is not supported for tables with row filters or column masks."
+      },
+      {
+        "texto_opcion": "Drop the mask, expose a dynamic view over the table, and keep the existing path-based read",
+        "es_correcta": false,
+        "explicacion": "The job would still read the raw files by path and see clear SSNs, violating the requirement."
+      },
+      {
+        "texto_opcion": "Read the table by name, for example `spark.read.table(\"lake.bronze.customers\")`",
+        "es_correcta": true,
+        "explicacion": "Path-based access is not supported for files in tables that have row filters or column masks. Reading through the Unity Catalog table name lets the mask be evaluated for the job's identity."
+      },
+      {
+        "texto_opcion": "Grant `READ FILES` on the external location to the job's principal so path reads evaluate the mask",
+        "es_correcta": false,
+        "explicacion": "Path-based access to files in tables with row filters or column masks is not supported; granting a file-level privilege on the location does not make path reads evaluate the mask."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "path-based access",
+      "column masks",
+      "batch jobs"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/row-and-column-filters"
+    ]
+  },
+  {
+    "pregunta": "After an incident, the privacy team must list every column, in any catalog, that jobs, notebooks or Lakeflow pipelines populated from `crm.bronze.customers.email` during the last 90 days, so that each derived column can be checked for tags and masks. An engineer drafts:\n\n```sql\nSELECT DISTINCT target_table_full_name, target_column_name\nFROM ____\nWHERE source_table_full_name = 'crm.bronze.customers'\n  AND source_column_name = 'email'\n  AND event_date >= current_date() - INTERVAL 90 DAYS;\n```\n\nWhich table completes the query?",
+    "opciones": [
+      {
+        "texto_opcion": "`system.access.table_lineage`",
+        "es_correcta": false,
+        "explicacion": "Table lineage records only table-level events; the source and target column names exist in the column lineage table."
+      },
+      {
+        "texto_opcion": "`system.access.audit`",
+        "es_correcta": false,
+        "explicacion": "The audit log records actions and request parameters, not a lineage graph with source and target column names."
+      },
+      {
+        "texto_opcion": "`system.access.column_lineage`",
+        "es_correcta": true,
+        "explicacion": "The column lineage system table records column-level read and write events with `source_column_name` and `target_column_name`, for entities such as notebooks, jobs and pipelines, and keeps 395 days of data by default."
+      },
+      {
+        "texto_opcion": "`system.data_classification.results`",
+        "es_correcta": false,
+        "explicacion": "Classification results report detected classes in columns, not which columns were derived from a given source column."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "lineage",
+      "system tables",
+      "PII propagation"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/lineage"
+    ]
+  },
+  {
+    "pregunta": "A Lakeflow Connect pipeline ingests the Salesforce `Contact` object into Bronze. Compliance allows only five approved, non-personal fields to land in the lakehouse. Salesforce admins frequently add custom fields to `Contact`, some holding personal data, without notifying the data team.\n\nWhich `table_configuration` meets the requirement?",
+    "opciones": [
+      {
+        "texto_opcion": "`include_columns` listing the five approved fields",
+        "es_correcta": true,
+        "explicacion": "With `include_columns`, the pipeline automatically excludes columns added to the source later, so new custom fields never land unless someone adds them to the list."
+      },
+      {
+        "texto_opcion": "No column selection, plus an ABAC mask policy on the Bronze table",
+        "es_correcta": false,
+        "explicacion": "By default managed connectors ingest all current and future columns, so personal data would land; masking hides it at query time but does not stop it being stored."
+      },
+      {
+        "texto_opcion": "`exclude_columns` listing the personal fields that exist today",
+        "es_correcta": false,
+        "explicacion": "With `exclude_columns`, the pipeline automatically includes columns added later, so new personal fields would land in Bronze."
+      },
+      {
+        "texto_opcion": "`exclude_columns`, updated after Data Classification detects new personal fields",
+        "es_correcta": false,
+        "explicacion": "New fields would be ingested by default and only detected in a later scan, so personal data would already be stored."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "Lakeflow Connect",
+      "column selection",
+      "data minimization"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/column-selection",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification"
+    ]
+  },
+  {
+    "pregunta": "A data science team uses a dedicated access mode cluster on Databricks Runtime 16.4 LTS in a workspace enabled for serverless compute. The table `prod.silver.events` has a column mask on `user_email`. On this cluster, batch queries against the table succeed and return masked emails, but a Structured Streaming query that reads the same table fails.\n\nWhich statement explains the behavior?",
+    "opciones": [
+      {
+        "texto_opcion": "The workspace firewall must open ports 8443 and 8444 so that the streaming query can reach serverless compute",
+        "es_correcta": false,
+        "explicacion": "Blocked ports would also break the batch queries, which run through the same serverless filtering and already succeed."
+      },
+      {
+        "texto_opcion": "The cluster user needs `EXECUTE` on the mask function before a streaming query can evaluate it",
+        "es_correcta": false,
+        "explicacion": "The batch queries on the same cluster already apply the mask for the same user, so a missing function privilege is not what blocks the stream."
+      },
+      {
+        "texto_opcion": "Streaming reads from masked tables on dedicated compute require Databricks Runtime 17.2, so the cluster must be upgraded",
+        "es_correcta": false,
+        "explicacion": "No runtime version is documented that enables streaming of these tables on dedicated compute; the limitation is stated without a version exception."
+      },
+      {
+        "texto_opcion": "On dedicated compute, filtering is delegated to serverless compute, and tables with row filters or column masks do not support streaming workloads there",
+        "es_correcta": true,
+        "explicacion": "The fine-grained access control documentation for dedicated compute states that filtering runs on serverless compute and that tables with row filters or column masks don't support streaming workloads on dedicated compute."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "dedicated compute",
+      "fine-grained access control",
+      "streaming"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/single-user-fgac"
+    ]
   }
 ]

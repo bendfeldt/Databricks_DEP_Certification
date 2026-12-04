@@ -675,5 +675,74 @@
       "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/spark-job-gaps",
       "https://docs.databricks.com/aws/en/compute/clusters-manage"
     ]
+  },
+  {
+    "pregunta": "Every weekday between 9:00 and 9:30, dashboards on a pro SQL warehouse (min 1, max 1 cluster) are slow. An engineer runs:\n\n```sql\nSELECT percentile(total_duration_ms, 0.5)             AS p50_total,\n       percentile(waiting_at_capacity_duration_ms, 0.5) AS p50_queue,\n       percentile(execution_duration_ms, 0.5)           AS p50_exec,\n       percentile(spilled_local_bytes, 0.5)             AS p50_spill\nFROM system.query.history\nWHERE compute.warehouse_id = 'a1b2c3' AND hour(start_time) = 9;\n```\n\nResults: p50_total = 95 s, p50_queue = 82 s, p50_exec = 9 s, p50_spill = 0. What is the BEST action?",
+    "opciones": [
+      {
+        "texto_opcion": "Increase the warehouse's cluster size (T-shirt size), because larger clusters speed up the execution phase",
+        "es_correcta": false,
+        "explicacion": "Larger clusters help with slow execution or spill, but execution is only 9 s and nothing spills; the delay is time queued for capacity, which more clusters address."
+      },
+      {
+        "texto_opcion": "Raise the warehouse's maximum number of clusters so peak concurrency no longer waits in the queue",
+        "es_correcta": true,
+        "explicacion": "`waiting_at_capacity_duration_ms` is time spent waiting in queue for available compute capacity, and it makes up most of the duration. Databricks advises setting a sufficient maximum number of clusters to handle peak loads when queries queue; execution itself is short and there is no spill."
+      },
+      {
+        "texto_opcion": "Lower the auto stop setting so the warehouse is already provisioned before 9:00",
+        "es_correcta": false,
+        "explicacion": "Time spent waiting for compute to be provisioned is reported in `waiting_for_compute_duration_ms`; the measured delay is `waiting_at_capacity_duration_ms`, which is queueing on a running warehouse."
+      },
+      {
+        "texto_opcion": "Optimize the dashboard queries' table layout with liquid clustering to reduce files read during execution",
+        "es_correcta": false,
+        "explicacion": "Better data skipping shortens execution time, which is already small here; it does not reduce the 82 s spent waiting in the queue."
+      }
+    ],
+    "tags": [
+      "8.1",
+      "system.query.history",
+      "queueing",
+      "SQL warehouse"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/query-history",
+      "https://docs.databricks.com/aws/en/compute/sql-warehouse/warehouse-behavior"
+    ]
+  },
+  {
+    "pregunta": "An Auto Loader stream on a classic job cluster feeds a Bronze table. Users report the table is hours behind. The engineer inspects consecutive `lastProgress` outputs, which look like this:\n\n```json\n\"numInputRows\" : 2000000,\n\"inputRowsPerSecond\" : 41000.0,\n\"processedRowsPerSecond\" : 17500.0,\n\"durationMs\" : { \"addBatch\" : 108000, \"triggerExecution\" : 114000 },\n\"sources\" : [ { \"metrics\" : { \"numFilesOutstanding\" : \"18450\",\n                              \"numBytesOutstanding\" : \"96210000000\" } } ]\n```\n\n`numFilesOutstanding` grows with every batch. What does this show?",
+    "opciones": [
+      {
+        "texto_opcion": "Planning dominates each micro-batch, because `triggerExecution` is longer than `addBatch`",
+        "es_correcta": false,
+        "explicacion": "`addBatch` is the time to execute the micro-batch and `triggerExecution` includes planning plus execution; here planning is only about 6 s of 114 s, so execution dominates."
+      },
+      {
+        "texto_opcion": "The stream is keeping up, because backlog metrics on Auto Loader may show small, persistent non-zero values",
+        "es_correcta": false,
+        "explicacion": "The note about small persistent non-zero backlog values applies to Kafka on Runtime 17.1 and above; here the Auto Loader backlog is tens of thousands of files and growing."
+      },
+      {
+        "texto_opcion": "Data arrives faster than the stream processes it, so the backlog of unprocessed files keeps growing",
+        "es_correcta": true,
+        "explicacion": "`inputRowsPerSecond` is the rate of arriving data and `processedRowsPerSecond` the rate at which Spark processes it; the processing rate is well below the arrival rate. `numFilesOutstanding` and `numBytesOutstanding` are the Auto Loader backlog metrics, and their growth confirms the stream is falling further behind."
+      },
+      {
+        "texto_opcion": "A `StreamingQueryListener` is slowing the query, because listener latency is included in `addBatch`",
+        "es_correcta": false,
+        "explicacion": "The docs warn that heavy listener logic can affect processing speed, but nothing here indicates a listener, and the metrics directly show arrival outpacing processing."
+      }
+    ],
+    "tags": [
+      "8.1",
+      "Structured Streaming",
+      "query progress",
+      "backlog"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/stream-monitoring"
+    ]
   }
 ]

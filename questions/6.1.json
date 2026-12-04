@@ -648,5 +648,108 @@
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference",
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts"
     ]
+  },
+  {
+    "pregunta": "The `fin_reporting` group owns no objects. Its members must be able to trigger refreshes of every materialized view in the schema `fin.reporting` from a SQL warehouse, including materialized views that other teams will create there next quarter. They must not be able to change table data, alter or drop the materialized views, or grant access to anyone. They already have `USE CATALOG` on `fin`.\n\nWhich additional grant meets the requirement with least privilege?",
+    "opciones": [
+      {
+        "texto_opcion": "`USE SCHEMA` and `MODIFY` on the schema `fin.reporting`",
+        "es_correcta": false,
+        "explicacion": "`MODIFY` is the privilege for adding, updating and deleting data in tables, which the group must not do, and it is not the documented privilege for refreshing materialized views."
+      },
+      {
+        "texto_opcion": "`USE SCHEMA` on the schema plus `MANAGE` on each materialized view",
+        "es_correcta": false,
+        "explicacion": "`MANAGE` lets a user manage privileges, transfer ownership and delete the object, which violates the requirement, and per-object grants do not cover materialized views created later."
+      },
+      {
+        "texto_opcion": "Ownership of every materialized view in `fin.reporting`",
+        "es_correcta": false,
+        "explicacion": "An owner can alter, drop and grant access to the object, far more than needed, and ownership of today's views does not extend to views other teams create later."
+      },
+      {
+        "texto_opcion": "`USE SCHEMA` and `REFRESH` on the schema `fin.reporting`",
+        "es_correcta": true,
+        "explicacion": "`REFRESH` allows a user to refresh a materialized view and requires `USE SCHEMA` and `USE CATALOG`. Granted on a schema, it is inherited by all current and future materialized views in that schema, so no per-object grants are needed."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "REFRESH privilege",
+      "materialized views",
+      "least privilege"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference"
+    ]
+  },
+  {
+    "pregunta": "Platform admins own the Lakehouse Federation connection `pg_orders` to a PostgreSQL database. Members of `analytics_eng` must be able to create foreign catalogs from this connection, but they must not be able to create new connections or alter or drop `pg_orders`. A member who already has `USE CONNECTION` on `pg_orders` runs:\n\n```sql\nCREATE FOREIGN CATALOG orders_pg USING CONNECTION pg_orders\nOPTIONS (database 'orders');\n```\n\nThe statement fails with a permission error. Which grants fix it with least privilege?",
+    "opciones": [
+      {
+        "texto_opcion": "`CREATE CONNECTION` on the metastore and `USE CONNECTION` on `pg_orders`",
+        "es_correcta": false,
+        "explicacion": "`CREATE CONNECTION` lets users create new connections, which is forbidden, and neither privilege authorizes creating a foreign catalog from an existing connection."
+      },
+      {
+        "texto_opcion": "`CREATE FOREIGN CATALOG` on `pg_orders` alone, as it includes creating the catalog",
+        "es_correcta": false,
+        "explicacion": "The documentation states that the user must also have `CREATE CATALOG` on the metastore; the connection privilege does not imply it."
+      },
+      {
+        "texto_opcion": "`CREATE CATALOG` on the metastore and `CREATE FOREIGN CATALOG` on `pg_orders`",
+        "es_correcta": true,
+        "explicacion": "To create a foreign catalog, the user must have `CREATE CATALOG` on the metastore and either own the connection or hold `CREATE FOREIGN CATALOG` on it. This avoids both connection ownership and the right to create connections."
+      },
+      {
+        "texto_opcion": "Transfer ownership of `pg_orders` to `analytics_eng` and keep `USE CONNECTION`",
+        "es_correcta": false,
+        "explicacion": "Owning the connection satisfies only the connection-side requirement (`CREATE CATALOG` on the metastore is still needed), and owners can alter or drop the connection, which is not allowed."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "Lakehouse Federation",
+      "CREATE FOREIGN CATALOG",
+      "connections"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference",
+      "https://docs.databricks.com/aws/en/query-federation/postgresql"
+    ]
+  },
+  {
+    "pregunta": "A shared Git folder in `/Workspace/Prod/etl_repo` holds the notebooks that production jobs run. Release engineers must pull the latest commits from `main` into this folder and switch it to release branches during deployments. Analysts must be able to run the notebooks in the folder for ad hoc checks, but must not edit them. No one else needs access.\n\nWhich Git folder permissions meet these requirements with least privilege?",
+    "opciones": [
+      {
+        "texto_opcion": "CAN RUN for the release engineers and CAN READ for analysts",
+        "es_correcta": false,
+        "explicacion": "CAN RUN does not include branch operations, and CAN READ only lets analysts view, clone or export assets, not run them."
+      },
+      {
+        "texto_opcion": "CAN EDIT for both the release engineers and the analysts",
+        "es_correcta": false,
+        "explicacion": "CAN EDIT does not allow pulling or switching branches, and it lets analysts modify notebooks, violating least privilege."
+      },
+      {
+        "texto_opcion": "CAN MANAGE for release engineers and CAN RUN for analysts",
+        "es_correcta": true,
+        "explicacion": "For Git folders, creating, switching, pulling and pushing branches is part of CAN MANAGE. CAN RUN adds running executable assets on top of CAN READ, without the editing that CAN EDIT allows."
+      },
+      {
+        "texto_opcion": "CAN EDIT for release engineers and CAN RUN for analysts",
+        "es_correcta": false,
+        "explicacion": "CAN EDIT on a Git folder adds editing and renaming assets, but branch operations such as pull and switch require CAN MANAGE, so deployments would fail."
+      }
+    ],
+    "tags": [
+      "6.1",
+      "Git folders",
+      "workspace ACLs",
+      "least privilege"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/security/auth/access-control/"
+    ]
   }
 ]

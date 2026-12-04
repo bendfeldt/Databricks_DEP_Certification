@@ -674,5 +674,74 @@
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification",
       "https://docs.databricks.com/aws/en/admin/governed-tags/"
     ]
+  },
+  {
+    "pregunta": "A data platform team wants analysts to recognize trusted Gold tables at a glance: certified tables should show a check mark in the workspace, superseded tables should show a deprecation icon, and analysts should be able to search for `type:table certificationStatus:certified`. A data steward already owns the tables and has `USE CATALOG` and `USE SCHEMA`. Which approach meets the requirement?",
+    "opciones": [
+      {
+        "texto_opcion": "Create an account-level governed tag `certified` with allowed values `true` and `false`, and assign it to each Gold table",
+        "es_correcta": false,
+        "explicacion": "A custom governed tag adds searchable metadata but does not drive the certified check mark, the deprecated icon or the `certificationStatus` search keyword, which come from the system tag."
+      },
+      {
+        "texto_opcion": "Set a table property such as `'certification' = 'certified'` with `ALTER TABLE ... SET TBLPROPERTIES` on each Gold table",
+        "es_correcta": false,
+        "explicacion": "Table properties are not tags; they do not appear as certification badges and are not what the Certification status filter reads."
+      },
+      {
+        "texto_opcion": "Set the system governed tag `system.certification_status` to `certified` or `deprecated`, holding ASSIGN on that system tag",
+        "es_correcta": true,
+        "explicacion": "Certification uses the system governed tag `system.certification_status` with the values `certified` and `deprecated`. Certified assets display a check mark and deprecated assets a restricted icon, search supports the `certificationStatus` keyword, and assigning the tag requires ASSIGN on it plus ownership or APPLY TAG on the object."
+      },
+      {
+        "texto_opcion": "Add `[CERTIFIED]` or `[DEPRECATED]` at the start of each table comment with `COMMENT ON TABLE`, so workspace search ranks them",
+        "es_correcta": false,
+        "explicacion": "Comments are indexed by search as free text, but they do not produce certification badges or the `certificationStatus` filter."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "certification",
+      "system tags",
+      "governed tags"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/certify-deprecate-data",
+      "https://docs.databricks.com/aws/en/admin/governed-tags/"
+    ]
+  },
+  {
+    "pregunta": "A steward runs a script that tags every column of the wide feature table `ml.features.customer_wide` (1,400 columns) with the key `source_system` so analysts can see where each column came from:\n\n```python\nfor c in columns:\n    spark.sql(f\"ALTER TABLE ml.features.customer_wide ALTER COLUMN {c} SET TAGS ('source_system' = '{src[c]}')\")\n```\n\nRoughly 1,000 columns are tagged successfully, after which every remaining statement fails. Which documented constraint explains the failure?",
+    "opciones": [
+      {
+        "texto_opcion": "Tag values longer than 256 characters are rejected once the table metadata grows too large",
+        "es_correcta": false,
+        "explicacion": "The 256-character limit applies to each individual key and value; it does not depend on how many tags the table already has, and short source names would not hit it."
+      },
+      {
+        "texto_opcion": "A table can hold at most 1,000 column tags in total across all of its columns",
+        "es_correcta": true,
+        "explicacion": "The tags documentation states that 'a table can have at most 1,000 column tags in total across all its columns', which matches the failure after about 1,000 columns each received one tag."
+      },
+      {
+        "texto_opcion": "A single securable object can carry at most 50 tags, and the table's columns count toward it",
+        "es_correcta": false,
+        "explicacion": "The 50-tag limit applies to a single securable object (a table or a column); each column here has only one tag, so that limit is not reached."
+      },
+      {
+        "texto_opcion": "`ALTER COLUMN ... SET TAGS` stops working after 1,000 calls per session and `SET TAG ON COLUMN` must be used",
+        "es_correcta": false,
+        "explicacion": "Both syntaxes are supported (`ALTER ... SET TAGS` on Runtime 13.3 and above, `SET TAG` on 16.1 and above); there is no per-session call limit, and switching syntax would not avoid the per-table column tag limit."
+      }
+    ],
+    "tags": [
+      "7.1",
+      "tags",
+      "limits",
+      "column tags"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/database-objects/tags"
+    ]
   }
 ]

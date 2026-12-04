@@ -638,5 +638,107 @@
     "fuente": [
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/"
     ]
+  },
+  {
+    "pregunta": "The group `ml_team` was granted:\n\n```sql\nGRANT USE CATALOG, USE SCHEMA, SELECT ON CATALOG ml TO `ml_team`;\n```\n\nMembers can query every table in `ml`, but listing `/Volumes/ml/raw/images/` returns a permission error. The team needs read access to the files in all current and future volumes of the schema `ml.raw`, without write access. Which grant is the BEST fix?",
+    "opciones": [
+      {
+        "texto_opcion": "`GRANT READ FILES ON SCHEMA ml.raw TO ml_team`",
+        "es_correcta": false,
+        "explicacion": "READ FILES is a privilege on external locations for reading files directly from cloud storage; it is not the privilege for files inside Unity Catalog volumes."
+      },
+      {
+        "texto_opcion": "`GRANT SELECT ON SCHEMA ml.raw TO ml_team`",
+        "es_correcta": false,
+        "explicacion": "SELECT already reaches the schema through the catalog grant and applies to tables and views, so granting it again on the schema does not give access to volume files."
+      },
+      {
+        "texto_opcion": "`GRANT READ VOLUME ON SCHEMA ml.raw TO ml_team`",
+        "es_correcta": true,
+        "explicacion": "Volume files are governed by READ VOLUME, not SELECT. Granting READ VOLUME on a schema applies to all current and future volumes in that schema, and it allows reading files without granting add, remove or modify rights."
+      },
+      {
+        "texto_opcion": "`GRANT WRITE VOLUME ON SCHEMA ml.raw TO ml_team`",
+        "es_correcta": false,
+        "explicacion": "WRITE VOLUME allows adding, removing and modifying files, which exceeds the read-only requirement; READ VOLUME is the privilege for reading."
+      }
+    ],
+    "tags": [
+      "7.2",
+      "volumes",
+      "READ VOLUME",
+      "inheritance"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/privileges"
+    ]
+  },
+  {
+    "pregunta": "The governance team publishes the SQL UDF `main.utils.mask_email` in a schema that also holds dozens of other utility functions, some of which call external services. Analysts in the group `bi_users` already have `USE CATALOG` on `main`, `USE SCHEMA` on `main.utils`, and `SELECT` on catalog `main`. Their queries that call `mask_email` fail with a permission error. Following Databricks' least-privilege recommendation, which grant should be made?",
+    "opciones": [
+      {
+        "texto_opcion": "`GRANT EXECUTE ON SCHEMA main.utils TO bi_users`",
+        "es_correcta": false,
+        "explicacion": "This works because EXECUTE on a schema covers its current and future functions, but it also opens every other function in the schema, which goes against the recommendation to grant it on individual functions."
+      },
+      {
+        "texto_opcion": "`GRANT EXECUTE ON FUNCTION main.utils.mask_email TO bi_users`",
+        "es_correcta": true,
+        "explicacion": "Calling a function requires EXECUTE. Databricks recommends granting EXECUTE on individual functions, following the principle of least privilege, rather than on a container."
+      },
+      {
+        "texto_opcion": "`GRANT ALL PRIVILEGES ON FUNCTION main.utils.mask_email TO bi_users`",
+        "es_correcta": false,
+        "explicacion": "ALL PRIVILEGES includes EXECUTE but also every other applicable privilege on the function, which is more than least privilege requires."
+      },
+      {
+        "texto_opcion": "`GRANT SELECT ON FUNCTION main.utils.mask_email TO bi_users`",
+        "es_correcta": false,
+        "explicacion": "SELECT applies to tables, views and similar objects; the privilege for invoking a function is EXECUTE."
+      }
+    ],
+    "tags": [
+      "7.2",
+      "functions",
+      "EXECUTE",
+      "least privilege"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/privileges"
+    ]
+  },
+  {
+    "pregunta": "An orchestration service principal, `sp_refresher`, must trigger refreshes of every materialized view in the schema `bi.kpi`, including views that analysts will create there next quarter. It must not be able to change table data or manage grants in the schema, and it does not own any of the views. It already has `USE CATALOG` on `bi` and `USE SCHEMA` on `bi.kpi`. Which grant meets the requirement?",
+    "opciones": [
+      {
+        "texto_opcion": "Transfer ownership of each materialized view in `bi.kpi` to `sp_refresher`",
+        "es_correcta": false,
+        "explicacion": "Ownership gives full control of each view, which exceeds the requirement, and it does not cover views created later; REFRESH on the schema covers current and future materialized views."
+      },
+      {
+        "texto_opcion": "`GRANT MANAGE ON SCHEMA bi.kpi TO sp_refresher`",
+        "es_correcta": false,
+        "explicacion": "MANAGE delegates privilege management on the schema's objects, which the requirement forbids, and it is not the privilege that allows refreshing materialized views."
+      },
+      {
+        "texto_opcion": "`GRANT MODIFY ON SCHEMA bi.kpi TO sp_refresher`",
+        "es_correcta": false,
+        "explicacion": "MODIFY allows inserting, updating and deleting data in tables, which the principal must not have, and it is not the privilege defined for refreshing materialized views."
+      },
+      {
+        "texto_opcion": "`GRANT REFRESH ON SCHEMA bi.kpi TO sp_refresher`",
+        "es_correcta": true,
+        "explicacion": "The REFRESH privilege allows a user to refresh a materialized view, and granting it on a schema extends it to the schema's current and future materialized views, without granting data modification or grant management."
+      }
+    ],
+    "tags": [
+      "7.2",
+      "REFRESH",
+      "materialized views",
+      "inheritance"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/privileges"
+    ]
   }
 ]
