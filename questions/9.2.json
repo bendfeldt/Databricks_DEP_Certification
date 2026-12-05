@@ -96,7 +96,7 @@
       "Pre-aggregation"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/views/materialized"
+      "https://docs.databricks.com/aws/en/sql/mv-st/materialized"
     ]
   },
   {
@@ -719,37 +719,38 @@
     ]
   },
   {
-    "pregunta": "An analytics engineer must create the metric view `fin.semantic.revenue_metrics` with `source: fin.gold.fact_revenue`. They have `CAN USE` on a SQL warehouse running a supported runtime. Which set of Unity Catalog privileges is documented as required for the engineer to create it?",
+    "pregunta": "The metric view `sales.semantic.orders_metrics` has `source: raw_events` with `filter: event_type = 'purchase'` and many-to-one joins to `dim_customers` and `dim_products`. Analysts and Genie users run constant ad hoc queries that group by many different combinations of customer and product fields, so the team cannot predict the `GROUP BY` clauses, and every query re-joins the large source tables. Which materialization design follows Databricks guidance?",
     "opciones": [
       {
-        "texto_opcion": "`MODIFY` on `fact_revenue`, `USE SCHEMA` and `CREATE TABLE` on `fin.semantic`, and `USE CATALOG` on `fin`",
+        "texto_opcion": "Add one aggregated materialization per field, each grouped by that single field, so that every query rolls up from one of them",
         "es_correcta": false,
-        "explicacion": "A metric view only reads its source, so SELECT is required, not MODIFY."
+        "explicacion": "Aggregated materializations only serve queries whose dimensions they contain; a query grouping by several fields cannot use a single-field materialization, and the guidance says aggregated materializations suit known, repeated patterns."
       },
       {
-        "texto_opcion": "`SELECT` on `fact_revenue` and `MANAGE` on the `fin` catalog, which implies the schema-level privileges",
-        "es_correcta": false,
-        "explicacion": "MANAGE is not the documented requirement; the engineer needs USE CATALOG plus USE SCHEMA and CREATE TABLE on the target schema."
-      },
-      {
-        "texto_opcion": "`SELECT` on `fact_revenue`, `USE SCHEMA` and `CREATE MATERIALIZED VIEW` on `fin.semantic`, and `USE CATALOG` on `fin`",
-        "es_correcta": false,
-        "explicacion": "CREATE MATERIALIZED VIEW is for materialized views; the documented privilege for creating a metric view is CREATE TABLE."
-      },
-      {
-        "texto_opcion": "`SELECT` on `fact_revenue`, `USE SCHEMA` and `CREATE TABLE` on `fin.semantic`, and `USE CATALOG` on `fin`",
+        "texto_opcion": "Add an unaggregated materialization, so the joined and filtered dataset is computed once and any query shape can use it",
         "es_correcta": true,
-        "explicacion": "The create page lists SELECT on the source, CREATE TABLE and USE SCHEMA in the target schema, and USE CATALOG on the parent catalog."
+        "explicacion": "For ad hoc queries over joined or filtered data with unpredictable GROUP BY, the guidance is an unaggregated materialization: it materializes the joined, filtered data once, and any query can use it, although aggregation still happens at query time."
+      },
+      {
+        "texto_opcion": "Skip materialization, because metric views with joins can only be materialized when every join is declared with `rely`",
+        "es_correcta": false,
+        "explicacion": "No such requirement is documented; skipping materialization is advised only for a metric view over a single table with no joins or filters, which is not this case."
+      },
+      {
+        "texto_opcion": "Add an aggregated materialization at the finest grain of all fields, so each ad hoc query re-aggregates from it at lower cost",
+        "es_correcta": false,
+        "explicacion": "The documented choice for unpredictable query shapes is an unaggregated materialization; an aggregated one at every field's grain approaches the full data and still cannot roll up non-additive measures such as COUNT(DISTINCT)."
       }
     ],
     "tags": [
       "9.2",
       "Metric views",
-      "Privileges",
-      "Creation"
+      "Materialization",
+      "Ad hoc queries"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/create"
+      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/choose-materialization-type",
+      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/materialization"
     ]
   }
 ]

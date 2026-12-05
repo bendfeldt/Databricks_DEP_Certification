@@ -446,37 +446,37 @@
     ]
   },
   {
-    "pregunta": "An engineer writes:\n\n```sql\nSELECT /*+ BROADCAST(customers), SHUFFLE_HASH(o) */ *\nFROM main.sales.orders AS o\nJOIN main.sales.customers AS c\n  ON o.customer_id = c.customer_id;\n```\n\nThe plan shows neither the broadcast of `customers` that was intended nor an error. What is the most likely reason?",
+    "pregunta": "A SQL warehouse query aggregates `payments` by `merchant_id`. Its query profile shows the aggregation operator dominating time spent, and the Performance insights tab lists `DATA_SKEW`. A handful of marketplace merchants account for most rows. What is the documented recommendation?",
     "opciones": [
       {
-        "texto_opcion": "`SHUFFLE_HASH` takes priority over `BROADCAST` when both appear, so the broadcast hint was overridden",
+        "texto_opcion": "Increase the warehouse's maximum number of clusters so the skewed keys run on more clusters",
         "es_correcta": false,
-        "explicacion": "The documented priority is `BROADCAST` over `MERGE` over `SHUFFLE_HASH` over `SHUFFLE_REPLICATE_NL`, so a valid broadcast hint would win."
+        "explicacion": "Adding clusters addresses queueing (`EXCESSIVE_QUEUE_TIME`); a single skewed key is still processed unevenly within the query."
       },
       {
-        "texto_opcion": "Join hints are ignored on SQL warehouses and apply only to Databricks Runtime clusters",
+        "texto_opcion": "Collect Delta statistics on `merchant_id` so that data skipping prunes the skewed files",
         "es_correcta": false,
-        "explicacion": "The hints reference applies to both Databricks SQL and Databricks Runtime."
+        "explicacion": "Collecting statistics is the remedy for `COVERAGE_STATS_DELTA`; it reduces bytes read, not uneven work across tasks."
       },
       {
-        "texto_opcion": "Multiple hints in one comment are not allowed; only the first hint in the list is parsed",
-        "es_correcta": false,
-        "explicacion": "The syntax allows several comma-separated hints in one comment."
-      },
-      {
-        "texto_opcion": "The hint must name the alias `c`; `BROADCAST(customers)` refers to an occluded table name",
+        "texto_opcion": "Review the data distribution, then use key salting or pre-aggregation to balance the work",
         "es_correcta": true,
-        "explicacion": "When a table name is occluded by an alias, you must use the alias name in the hint. The hint therefore refers to nothing in this query."
+        "explicacion": "`DATA_SKEW` means data is distributed unevenly across computing resources; the recommendation is to review the distribution and use key salting or pre-aggregation."
+      },
+      {
+        "texto_opcion": "Run `OPTIMIZE` to compact small files so the aggregation reads fewer files per task",
+        "es_correcta": false,
+        "explicacion": "Compaction is the remedy for `DATA_FILE_SIZE`; it does not rebalance rows that share a hot key."
       }
     ],
     "tags": [
       "5.5",
-      "Join hints",
-      "aliases",
-      "precedence"
+      "Query profile",
+      "performance insights",
+      "skew"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-hints"
+      "https://docs.databricks.com/aws/en/sql/user/queries/performance-insights"
     ]
   },
   {
@@ -617,107 +617,103 @@
     ]
   },
   {
-    "pregunta": "A stage in a classic-compute job has 400 tasks. In the stage's **Summary Metrics**, task duration is 25th percentile 9 s, median 11 s, 75th percentile 12 s, and Max 4.2 min. No spill statistics are shown. The stage performs an aggregation by `merchant_id`, where a few merchants hold most rows. What do the docs suggest?",
+    "pregunta": "An engineer opens the query profile of a slow SQL warehouse query that joins seven tables. The DAG has more than 60 operators, and they want to find which operators consumed the most time before deciding on a fix. What is the quickest way to do this in the query profile?",
     "opciones": [
       {
-        "texto_opcion": "The stage lacks parallelism; remove `coalesce(1)` because only one task does the work",
+        "texto_opcion": "Enable verbose mode, because time-spent metrics are hidden for all operators by default",
         "es_correcta": false,
-        "explicacion": "The stage has 400 tasks; the single-task pattern does not apply."
+        "explicacion": "Time spent, memory peak and rows are shown in the DAG by default; verbose mode only reveals some hidden operations and extra metrics."
       },
       {
-        "texto_opcion": "The stage is I/O bound; enable the disk cache so that repeated input reads are faster",
+        "texto_opcion": "Compare the Query wall-clock duration with the Aggregated task time in the query summary",
         "es_correcta": false,
-        "explicacion": "The I/O check comes after ruling out skew and spill, and a single 4-minute outlier among 12-second tasks points to skew."
+        "explicacion": "Those are query-level totals; they do not identify which operator is the bottleneck."
       },
       {
-        "texto_opcion": "It is skewed; salt the hot `merchant_id` keys and aggregate in two stages",
+        "texto_opcion": "Open the Query text panel, which annotates each clause of the SQL statement with its execution time",
+        "es_correcta": false,
+        "explicacion": "The Query text panel shows the full statement text; it does not annotate clauses with timing."
+      },
+      {
+        "texto_opcion": "Open the Top operators panel, which lists the most expensive operators of the query",
         "es_correcta": true,
-        "explicacion": "The Spark UI guide flags possible skew when Max exceeds the 75th percentile by 50% or more. For a few key values holding most of the data in an aggregation, it recommends salting the keys and aggregating in two stages."
-      },
-      {
-        "texto_opcion": "It is spilling; add executor memory for the long task",
-        "es_correcta": false,
-        "explicacion": "The stage shows no spill statistics, which means it has no spill; the symptom is an outlier task duration."
+        "explicacion": "The Top operators panel (also reachable with See longest operators for this query) shows the longest running, most expensive operators, which helps identify optimization opportunities."
       }
     ],
     "tags": [
       "5.5",
-      "Spark UI",
-      "skew",
-      "summary metrics"
+      "Query profile",
+      "Top operators"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-page"
+      "https://docs.databricks.com/aws/en/sql/user/queries/query-profile"
     ]
   },
   {
-    "pregunta": "A job's longest stage has exactly one task that runs for 25 minutes while the other 63 cores sit idle. The SQL is:\n\n```sql\nSELECT *, ROW_NUMBER() OVER (ORDER BY event_ts) AS seq\nFROM main.web.events_today;\n```\n\nAdding workers made no difference. What is the documented cause and fix?",
+    "pregunta": "A reporting view joins `orders o LEFT JOIN customers c ON o.customer_id = c.customer_id`, but the dashboard query on the view selects only columns of `orders`. The query profile shows the join operator and a shuffle of `customers` taking significant time, and the details panel lists `REDUNDANT_JOIN`. What is the documented remedy?",
     "opciones": [
       {
-        "texto_opcion": "Without `PARTITION BY`, one task handles every row; add a `PARTITION BY` if logic allows",
+        "texto_opcion": "Remove the join, or declare a primary key or unique constraint on `customers.customer_id`",
         "es_correcta": true,
-        "explicacion": "A window function without `PARTITION BY` spans the whole dataset, so one task processes every row. Adding workers doesn't help because Spark can't spread the work."
+        "explicacion": "`REDUNDANT_JOIN` means an outer join did not change the outer side's row count and no joined columns were used; the recommendation is to remove the join or apply primary key or unique constraints."
       },
       {
-        "texto_opcion": "The source files are gzip-compressed and unsplittable; convert them to uncompressed CSV",
+        "texto_opcion": "Add a `BROADCAST(c)` hint so that the join no longer needs to shuffle the `customers` table",
         "es_correcta": false,
-        "explicacion": "Unsplittable files are a different single-task cause, and the source here is a table queried with a global window."
+        "explicacion": "A broadcast hint changes how the join runs but still executes a join whose result is not needed."
       },
       {
-        "texto_opcion": "The query spills; set `spark.sql.shuffle.partitions` to `auto` so that more partitions are created",
+        "texto_opcion": "Convert the outer join to an inner join, which Photon can skip when no joined columns are used",
         "es_correcta": false,
-        "explicacion": "More shuffle partitions don't help a window with no `PARTITION BY`, which still collects all rows into one partition."
+        "explicacion": "An inner join can drop orders without a matching customer, changing results; the insight recommends removing the join or adding constraints."
       },
       {
-        "texto_opcion": "The stage is skewed; enable AQE skew join handling so the single task is split into smaller tasks",
+        "texto_opcion": "Run `ANALYZE TABLE customers COMPUTE STATISTICS` so the optimizer picks a cheaper join strategy",
         "es_correcta": false,
-        "explicacion": "AQE skew handling applies to sort merge and shuffle hash joins; the cause here is a global window with no partitioning."
+        "explicacion": "Optimizer statistics address `COVERAGE_STATS_OPTIMIZER`; the join here is unnecessary, not badly planned."
       }
     ],
     "tags": [
       "5.5",
-      "Spark UI",
-      "single task",
-      "window functions"
+      "Query profile",
+      "performance insights",
+      "join strategy"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/one-spark-task"
+      "https://docs.databricks.com/aws/en/sql/user/queries/performance-insights"
     ]
   },
   {
-    "pregunta": "A daily batch job's longest stage shows **Shuffle Read** of 1.8 TB and **Shuffle Write** of 1.7 TB, no spill, and an even task duration distribution. Input and output are modest. The job uses the default `spark.sql.shuffle.partitions` value of 200. What does the Spark UI diagnostic guide recommend first?",
+    "pregunta": "While examining the query profile of a slow query, an engineer notices that some operations they expect from the plan do not appear in the DAG, and some additional metrics they need are missing from operator details. They are the owner of the query. What should they do to see them?",
     "opciones": [
       {
-        "texto_opcion": "Set `spark.sql.shuffle.partitions` to `auto` to size shuffle partitions from the plan",
+        "texto_opcion": "Request CAN MANAGE on the SQL warehouse, because owners without it see only part of the DAG",
+        "es_correcta": false,
+        "explicacion": "Viewing a profile requires being the query owner or having at least CAN MONITOR on the warehouse; permissions do not hide operators."
+      },
+      {
+        "texto_opcion": "Enable verbose mode in the query profile, because metrics for some operations are hidden by default",
         "es_correcta": true,
-        "explicacion": "For high shuffle, the guide recommends setting `spark.sql.shuffle.partitions` to `auto`, which enables auto-optimized shuffle sized from the query plan and input data."
+        "explicacion": "By default metrics for some operations are hidden because they are unlikely to be bottlenecks; enabling verbose mode shows all operations and additional metrics."
       },
       {
-        "texto_opcion": "Add a `SKEW` hint on the join keys so that shuffle partitions are balanced across tasks",
+        "texto_opcion": "Rerun with `SET use_cached_result = false`, because hidden operators were served from the result cache",
         "es_correcta": false,
-        "explicacion": "Task durations are even, so there is no skew, and Databricks recommends AQE skew join handling over the skew hint."
+        "explicacion": "A query served from the cache has no profile at all; hiding of low-impact operations is a display default."
       },
       {
-        "texto_opcion": "Enable the disk cache so that shuffle files are written to local SSD instead of cloud storage",
+        "texto_opcion": "Download the profile as JSON, because hidden operations appear only in the exported file",
         "es_correcta": false,
-        "explicacion": "The disk cache stores copies of Parquet data files read from storage; it is not a shuffle mechanism and is the remedy for repeated input reads."
-      },
-      {
-        "texto_opcion": "Turn on optimized writes so that fewer, larger files are produced during the shuffle",
-        "es_correcta": false,
-        "explicacion": "Optimized writes target the size of files written to tables, a documented remedy for writing many small files, not for high shuffle."
+        "explicacion": "Downloading is for sharing a profile with users who cannot open it; it is not how hidden operations are shown."
       }
     ],
     "tags": [
       "5.5",
-      "Spark UI",
-      "shuffle",
-      "auto-optimized shuffle"
+      "Query profile",
+      "verbose mode"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/long-spark-stage-io",
-      "https://docs.databricks.com/aws/en/optimizations/aqe",
-      "https://docs.databricks.com/aws/en/optimizations/spark-ui-guide/slow-spark-stage-low-io"
+      "https://docs.databricks.com/aws/en/sql/user/queries/query-profile"
     ]
   },
   {

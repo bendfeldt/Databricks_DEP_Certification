@@ -103,37 +103,38 @@
     ]
   },
   {
-    "pregunta": "Customer PII is tokenized, with the token-to-value mapping in a separate secured vault table. How can a right-to-be-forgotten request be fulfilled efficiently across many downstream tables?",
+    "pregunta": "A retention policy requires that rows in the Unity Catalog managed Delta table `web.bronze.sessions` be deleted, including from storage, 365 days after their `event_ts` value. A Structured Streaming job reads `web.bronze.sessions` as a source and appends to a Silver table. The team wants Databricks to handle the deletions automatically instead of maintaining a custom purge job. Which setup meets the requirement?",
     "opciones": [
       {
-        "texto_opcion": "Delete the customer's vault mapping row (and VACUUM it); downstream tokens can no longer be re-identified",
+        "texto_opcion": "Run `ALTER TABLE web.bronze.sessions DELETE ROWS 365 DAYS AFTER event_ts` with predictive optimization on, and set `skipChangeCommits` on the streaming read",
         "es_correcta": true,
-        "explicacion": "Removing the key/mapping renders pseudonymized data effectively anonymous, avoiding rewrites of every table."
+        "explicacion": "Auto time-to-live runs DELETE, PURGE and VACUUM in the background through predictive optimization. Its deletions appear as data changes, so streaming readers need `skipChangeCommits`; rows already copied downstream must be deleted separately."
       },
       {
-        "texto_opcion": "Set a `deleted = true` flag on the customer's vault row, keeping the token mapping in place for audit purposes",
+        "texto_opcion": "Run `ALTER TABLE web.bronze.sessions DELETE ROWS 365 DAYS AFTER event_ts` and leave the streaming read unchanged, because expiry deletes are not commits",
         "es_correcta": false,
-        "explicacion": "The data stays re-identifiable."
+        "explicacion": "Auto time-to-live deletions are DELETE commits that appear as data changes; without `skipChangeCommits` the streaming read fails when rows are deleted."
       },
       {
-        "texto_opcion": "Use `RESTORE TABLE ... TO VERSION AS OF` a version from before the customer first appeared",
+        "texto_opcion": "Set `delta.deletedFileRetentionDuration = 'interval 365 days'` on the table so that VACUUM removes rows whose `event_ts` is older than a year",
         "es_correcta": false,
-        "explicacion": "Loses all other customers' later data."
+        "explicacion": "This property controls how long files that are no longer referenced are kept for time travel; it never deletes current rows, so year-old rows would stay in the table."
       },
       {
-        "texto_opcion": "Re-tokenize every downstream table with a new salt so that all existing tokens change",
+        "texto_opcion": "Enable auto time-to-live on the table but turn predictive optimization off to avoid background costs, and run a nightly `VACUUM` job instead",
         "es_correcta": false,
-        "explicacion": "Expensive and unnecessary."
+        "explicacion": "Auto time-to-live requires predictive optimization; turning it off on the table prevents auto time-to-live from running, so expired rows would not be deleted."
       }
     ],
     "tags": [
       "6.5",
-      "GDPR",
-      "Crypto-shredding"
+      "auto time-to-live",
+      "retention",
+      "skipChangeCommits"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/gdpr",
-      "https://docs.databricks.com/aws/en/tables/operations/vacuum"
+      "https://docs.databricks.com/aws/en/tables/operations/auto-ttl",
+      "https://docs.databricks.com/aws/en/ldp/gdpr"
     ]
   },
   {

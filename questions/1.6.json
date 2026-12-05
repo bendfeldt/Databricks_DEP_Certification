@@ -96,7 +96,7 @@
       "Incremental refresh"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/optimizations/incremental-refresh"
+      "https://docs.databricks.com/aws/en/ldp/incremental-refresh"
     ]
   },
   {
@@ -483,7 +483,7 @@
       {
         "texto_opcion": "Add a `HAVING SUM(revenue) > 0` filter, which lets the planner prune unchanged groups early",
         "es_correcta": false,
-        "explicacion": "HAVING is supported but slower, and it does not change the non-deterministic floating-point aggregation."
+        "explicacion": "HAVING is supported for incremental refresh, but it does not change the floating-point aggregation that forces the full refresh."
       },
       {
         "texto_opcion": "Replace `GROUP BY region` with a window `SUM(revenue) OVER (PARTITION BY region)`",
@@ -710,37 +710,39 @@
     ]
   },
   {
-    "pregunta": "A materialized view joins `orders` with `customers`. Every night an upstream job rewrites `orders` with `CREATE OR REPLACE TABLE orders AS SELECT ...`, even though only a few thousand rows change. Every refresh is a full recompute with reason `QUERY_FINGERPRINT_CHANGED`.\n\nWhich upstream change MOST directly allows incremental refresh?",
+    "pregunta": "A Gold dataset reports daily revenue per store from a Silver `sales` table. Point-of-sale devices that go offline upload their sales up to five days late, and finance requires every daily total to be correct after each hourly refresh, including totals for days that have already been reported. Refreshes every hour are fast enough.\n\nWhich dataset type BEST fits these requirements?",
     "opciones": [
       {
-        "texto_opcion": "Add `REFRESH POLICY INCREMENTAL STRICT` to the materialized view to prevent the fingerprint check from forcing a recompute",
+        "texto_opcion": "A streaming table with a windowed daily aggregation and a 1-hour watermark, which emits each day's total once the window closes",
         "es_correcta": false,
-        "explicacion": "STRICT makes the update fail instead of fully recomputing; it does not remove the cause."
+        "explicacion": "Records that arrive after the watermark threshold might be dropped, so sales uploaded days late would be missing from totals that were already emitted."
       },
       {
-        "texto_opcion": "Enable deletion vectors on `customers`, which lets the planner treat the replaced `orders` table as unchanged",
-        "es_correcta": false,
-        "explicacion": "Deletion vectors help row-level changes but do not prevent the full recompute caused by replacing the `orders` table."
-      },
-      {
-        "texto_opcion": "Write `orders` with a `MERGE` keyed on the order ID that updates only rows whose values changed",
+        "texto_opcion": "A materialized view that aggregates `sales` by store and day, refreshed hourly and incrementally where possible",
         "es_correcta": true,
-        "explicacion": "`CREATE OR REPLACE TABLE` gives the source a new identity, forcing a full recompute of downstream MVs; `MERGE` keeps row IDs and limits the changeset to rows that actually change."
+        "explicacion": "Materialized views are always correct at the time of their update: all required data is processed, even if it arrives late or out of order, and Databricks refreshes them incrementally when that is cheaper."
       },
       {
-        "texto_opcion": "Write `orders` with `INSERT OVERWRITE` instead, which keeps the same table identity and therefore a small changeset",
+        "texto_opcion": "A streaming table with the same daily aggregation and no watermark, so that late sales are never dropped from state",
         "es_correcta": false,
-        "explicacion": "Overwrites rewrite all rows with new row IDs, so every row appears in the changeset even when values are identical."
+        "explicacion": "Streaming tables expect streams bounded naturally or by a watermark; an unbounded stateful aggregation without a watermark can fail from memory pressure and is not processed incrementally."
+      },
+      {
+        "texto_opcion": "A temporary view in the pipeline that aggregates `sales` on every read, so that the totals always include late uploads",
+        "es_correcta": false,
+        "explicacion": "Views are not materialized and can only be used inside the same pipeline, so finance tools outside the pipeline cannot query the totals."
       }
     ],
     "tags": [
       "1.6",
       "Materialized view",
-      "Upstream writes",
-      "Changeset"
+      "Late data",
+      "Correctness"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/incremental-refresh"
+      "https://docs.databricks.com/aws/en/ldp/concepts/materialized-views",
+      "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables",
+      "https://docs.databricks.com/aws/en/ldp/stateful-processing"
     ]
   }
 ]

@@ -101,69 +101,71 @@
     ]
   },
   {
-    "pregunta": "A notebook task should write to a path partitioned by the logical run date of the job. Which parameter value uses a supported dynamic value reference?",
+    "pregunta": "A For each task `load_all` iterates over 40 table names supplied by an upstream task. Each iteration of the nested notebook task takes about 3 minutes and none fail, yet the whole loop takes about 2 hours. The run's iteration table shows that every iteration started only after the previous one finished. What should the engineer change?",
     "opciones": [
       {
-        "texto_opcion": "`${job.start_time.iso_date}`",
+        "texto_opcion": "Pass the table list as a job parameter instead of a task value, since task value inputs always run iterations serially",
         "es_correcta": false,
-        "explicacion": "`${...}` is bundle variable substitution syntax, resolved at deploy time, not at run time."
+        "explicacion": "Inputs can come from a JSON array, task values or job parameters; the input source does not decide parallelism. Concurrency does."
       },
       {
-        "texto_opcion": "`{{job.start_time.iso_date}}`",
+        "texto_opcion": "Set the For each task's Concurrency value, which defaults to 1, so that several iterations run in parallel",
         "es_correcta": true,
-        "explicacion": "Double-curly dynamic value references are resolved at run time; `job.start_time.iso_date` yields the run's start date."
+        "explicacion": "Iterations of the nested task can run concurrently, but the optional Concurrency setting defaults to 1, so iterations run one at a time until it is raised."
       },
       {
-        "texto_opcion": "`dbutils.jobs.taskValues.get('start_date')`",
+        "texto_opcion": "Replace the nested notebook task with a second For each task so that the 40 tables are split across two loops",
         "es_correcta": false,
-        "explicacion": "Task parameters are strings, not Python expressions; task values come from upstream tasks and there is no `start_date` value set here."
+        "explicacion": "A For each task cannot be the nested task of another For each task, and parallelism is controlled by Concurrency."
       },
       {
-        "texto_opcion": "`$(date -u +%Y-%m-%d)`",
+        "texto_opcion": "Set `run_if: ALL_DONE` on the nested task so that each iteration stops waiting for the previous iteration's outcome",
         "es_correcta": false,
-        "explicacion": "Shell substitution is not evaluated in task parameters."
+        "explicacion": "Run if conditions govern dependencies on upstream tasks; they do not control how many iterations of a loop run at once."
       }
     ],
     "tags": [
       "1.9",
       "Lakeflow Jobs",
-      "Dynamic value references"
+      "For each",
+      "Concurrency"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/jobs/dynamic-value-references"
+      "https://docs.databricks.com/aws/en/jobs/for-each"
     ]
   },
   {
-    "pregunta": "In a job, task `extract` produces a list of about 500 partition paths (about 5 KB as JSON) and a 2 GB DataFrame of rejected rows. The downstream task `report` in the same run needs both. Which design is correct?",
+    "pregunta": "A job has a For each task `load_all` whose nested notebook task `load_one` processes one table per iteration. A task `summarize` must start only after every iteration has finished. In the task editor, the engineer cannot select `load_one` in the **Depends on** field of `summarize`. How should the dependency be configured?",
     "opciones": [
       {
-        "texto_opcion": "Set the path list as a task value, write the rejected rows to a Delta table, and pass that table's name as a second task value",
+        "texto_opcion": "Add `summarize` as a second nested task inside `load_all` so that it runs once after the last iteration completes",
+        "es_correcta": false,
+        "explicacion": "A For each task wraps a single nested task that runs once per iteration; a task added inside it would run for each iteration, not once at the end."
+      },
+      {
+        "texto_opcion": "Give `load_one` an explicit task key in the job JSON, after which it can be referenced in `depends_on` like any other task",
+        "es_correcta": false,
+        "explicacion": "The limitation is structural: a downstream task cannot depend on the nested task directly, whatever its key."
+      },
+      {
+        "texto_opcion": "Add an If/else task after `load_one` that tests `{{input}}` against the last table name and route `summarize` to its true branch",
+        "es_correcta": false,
+        "explicacion": "`{{input}}` is only available to the nested task's iterations, and depending on the nested task is not allowed; the For each task is the dependency to use."
+      },
+      {
+        "texto_opcion": "Make `summarize` depend on `load_all`, because the For each task is the top-level task that downstream tasks depend on",
         "es_correcta": true,
-        "explicacion": "Task values are small JSON-serializable values (up to 48 KiB) scoped to a run; large data belongs in a table."
-      },
-      {
-        "texto_opcion": "Set the path list and `rejected_df.toJSON().collect()` as two task values, so `report` receives everything without extra tables",
-        "es_correcta": false,
-        "explicacion": "Collecting 2 GB to the driver is unsafe, and it far exceeds the 48 KiB task value size limit."
-      },
-      {
-        "texto_opcion": "Set the path list as a task value, and cache `rejected_df` in `extract` so `report` reads it with `spark.table('rejected')`",
-        "es_correcta": false,
-        "explicacion": "Each task has its own Spark session, so a DataFrame cached in one task is not visible to another task."
-      },
-      {
-        "texto_opcion": "Pass the DataFrame with `dbutils.jobs.taskValues.set(key='rejected', value=rejected_df)`; Spark serializes the plan lazily",
-        "es_correcta": false,
-        "explicacion": "Task values must be JSON-serializable; a DataFrame object cannot be stored as a task value."
+        "explicacion": "The For each task is the top-level task and downstream tasks can specify it as a dependency; a downstream task cannot set the nested task as a dependency directly."
       }
     ],
     "tags": [
       "1.9",
       "Lakeflow Jobs",
-      "Task values"
+      "For each",
+      "Dependencies"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/jobs/task-values"
+      "https://docs.databricks.com/aws/en/jobs/for-each"
     ]
   },
   {
@@ -685,71 +687,72 @@
     ]
   },
   {
-    "pregunta": "A notebook `publish` is the second task of a job. It starts with:\n\n```python\nbatch_id = dbutils.jobs.taskValues.get(taskKey=\"ingest\", key=\"batch_id\")\n```\n\nWhen the job runs, this works. When a developer opens the notebook and runs it interactively to test a change, the call does not give them a usable value, so they temporarily replace it with a hard-coded ID and sometimes forget to revert it before merging. Which change follows the documented pattern?",
+    "pregunta": "Task `audit` calls `dbutils.jobs.taskValues.set(key=\"failed_tables\", value=failed)`, where `failed` is a Python list such as `[\"orders\", \"refunds\"]` or `[]`. An If/else condition task uses `{{tasks.audit.values.failed_tables}}` `!=` `[]` to route to `alert_team`. The If/else task fails on every run instead of evaluating to true or false. What is the documented cause and fix?",
     "opciones": [
       {
-        "texto_opcion": "Pass `default=\"test_batch_001\"`, which Databricks recommends so that both interactive and job runs always receive a value",
+        "texto_opcion": "The `!=` operator compares operands numerically, so a list cannot be compared; switch the operator to `==` and compare against `null`",
         "es_correcta": false,
-        "explicacion": "`default` is used whenever the key cannot be found, including in job runs, and Databricks does not recommend setting defaults because they can make troubleshooting harder."
+        "explicacion": "`==` and `!=` perform string comparison, and the problem is the list type of the task value, not the operator."
       },
       {
-        "texto_opcion": "Replace the call with `{{tasks.ingest.values.batch_id}}` directly in the Python code, which resolves in interactive runs as well",
+        "texto_opcion": "Task values cannot hold lists; store the list in a Delta table and have the If/else task query that table directly",
         "es_correcta": false,
-        "explicacion": "Dynamic value references are resolved in task parameters configured on the job, not inside Python source code run interactively; the documented helper for interactive testing is `debugValue`."
+        "explicacion": "Task values can hold lists (they are used as For each inputs); an If/else task cannot run a query, and the issue is only that lists are not valid operands."
       },
       {
-        "texto_opcion": "Pass `debugValue=\"test_batch_001\"`, which is returned only when the notebook runs interactively, outside a job",
+        "texto_opcion": "Only numeric, string and boolean task values are valid operands; set a count like `len(failed)` and compare it with `>` `0`",
         "es_correcta": true,
-        "explicacion": "The task values documentation describes `debugValue` as a static value for manual development and testing in notebooks before scheduling them as tasks; it is returned only when running interactively."
+        "explicacion": "When referencing task values in an operand, only numeric, string and boolean values are allowed; any other type causes the condition expression to fail. A numeric count compared with `>` performs a numeric comparison."
       },
       {
-        "texto_opcion": "Omit `taskKey`, so that the call reads the most recent `batch_id` set by any task in the workspace when run interactively",
+        "texto_opcion": "Wrap the reference in single braces, `{tasks.audit.values.failed_tables}`, so the list is serialized to a string before comparison",
         "es_correcta": false,
-        "explicacion": "The documentation states that `taskValues.get()` requires specifying the upstream task name; there is no workspace-wide lookup of task values."
+        "explicacion": "Single braces are not a dynamic value reference; the operand would stay a literal string and the routing would be wrong."
       }
     ],
     "tags": [
       "1.9",
-      "task values",
-      "debugValue",
-      "interactive development"
+      "Lakeflow Jobs",
+      "If/else",
+      "Task values"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/if-else",
       "https://docs.databricks.com/aws/en/jobs/task-values"
     ]
   },
   {
-    "pregunta": "A platform team splits a large pipeline into reusable jobs. A parent job calls the child job `load_region` with a **Run Job** task. The child job has a job parameter `region` with default value `emea`, and other parent jobs also call it. In this parent, the child must process `apac`. An architect also proposes that the child job itself call a grandchild job, which calls a great-grandchild job, which calls a fourth level of jobs.\n\nWhich statement is correct?",
+    "pregunta": "The same job definition is deployed to dev and prod workspaces and has a job parameter `env` (`dev` or `prod`). Task `publish_to_partners` must run only in prod, and the rest of the task graph must run in both environments without editing the job per environment. Which design uses Lakeflow Jobs control flow to meet this?",
     "opciones": [
       {
-        "texto_opcion": "Change the child job's default value to `apac`; Run Job tasks cannot pass parameters, but any nesting depth is supported if there are no cycles",
-        "es_correcta": false,
-        "explicacion": "Run Job tasks can pass job parameters, and changing the default would affect other callers; nesting more than three Run Job tasks is not supported even without cycles."
-      },
-      {
-        "texto_opcion": "Set a task value `region` in the parent and read it in the child with `{{tasks.parent.values.region}}`; nesting is limited only by the job timeout",
-        "es_correcta": false,
-        "explicacion": "Task value references name an upstream task in the same job; the documented way to pass values to the child job is the Run Job task's job parameters, and nesting is limited to three levels."
-      },
-      {
-        "texto_opcion": "Set `region=apac` in the Run Job task's job parameters, which override the child's default; nesting four Run Job levels is not supported",
+        "texto_opcion": "An If/else condition task with `{{job.parameters.env}}` `==` `prod`, and `publish_to_partners` depending on its `(true)` outcome",
         "es_correcta": true,
-        "explicacion": "The Run Job task documentation says parameters are pushed down and, like Run now with different parameters, can override the child job's defaults, and that Databricks does not support jobs that nest more than three Run Job tasks."
+        "explicacion": "An If/else operand can reference a job parameter such as `{{job.parameters.<name>}}`; dependent tasks run on the true or false outcome of the condition."
       },
       {
-        "texto_opcion": "Set `region=apac` in the Run Job task's job parameters; the override then also becomes the child's new default for later runs triggered by other parents",
+        "texto_opcion": "A For each task with Inputs `{{job.parameters.env}}` that runs `publish_to_partners` only for the inputs whose value equals `prod`",
         "es_correcta": false,
-        "explicacion": "The pushed-down value overrides the default for that triggered run only, like Run now with different parameters; it does not change the child job's configuration."
+        "explicacion": "For each runs its nested task once per input value; it has no filter, so it would run the task in dev too."
+      },
+      {
+        "texto_opcion": "Set `run_if: AT_LEAST_ONE_FAILED` on `publish_to_partners` and make an upstream task raise an error when `env` is `dev`",
+        "es_correcta": false,
+        "explicacion": "Run if reacts to upstream task outcomes; forcing a failure to branch inverts the logic and marks runs as failed."
+      },
+      {
+        "texto_opcion": "Disable `publish_to_partners` in the dev workspace after each deployment so it is skipped there but still runs in prod",
+        "es_correcta": false,
+        "explicacion": "That requires a manual change per environment, which the requirement rules out; an If/else task branches on the parameter instead."
       }
     ],
     "tags": [
       "1.9",
-      "Run Job task",
-      "parameters",
-      "modular orchestration"
+      "Lakeflow Jobs",
+      "If/else",
+      "Job parameters"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/jobs/run-job"
+      "https://docs.databricks.com/aws/en/jobs/if-else"
     ]
   }
 ]

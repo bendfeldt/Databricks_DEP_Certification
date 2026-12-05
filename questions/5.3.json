@@ -236,176 +236,175 @@
     ]
   },
   {
-    "pregunta": "A platform team standardizes a cluster policy for analytics clusters. They want each node to reserve at most 50 GB of local disk for cached data and 1 GB for cached metadata, and to store cached data uncompressed. Where and how should these disk cache settings be defined?",
+    "pregunta": "An interactive cluster runs on general-purpose worker instances without local SSD volumes. Analysts query the same Delta tables in `main.sales` dozens of times a day, and the query metrics show every scan reading from cloud object storage. The platform team wants repeated reads to be served locally with no notebook code changes.\n\nWhat does Databricks recommend?",
     "opciones": [
       {
-        "texto_opcion": "At cluster creation, as the `spark.databricks.io.cache` Spark configs `maxDiskUsage`, `maxMetaDataCache` and `compression.enabled`",
+        "texto_opcion": "Add `df.persist(StorageLevel.DISK_ONLY)` to each notebook after reading the tables so that blocks are kept on local disk",
+        "es_correcta": false,
+        "explicacion": "This is the Apache Spark cache: it needs code changes in every notebook, must be released manually and is not the recommended way to speed up repeated reads of Parquet and Delta data."
+      },
+      {
+        "texto_opcion": "Recreate the cluster with a worker instance type that has SSD volumes, which is enabled and configured for disk caching",
         "es_correcta": true,
-        "explicacion": "The documentation lists exactly these three Spark configuration settings and says to specify them during cluster creation to configure how the disk cache uses the worker nodes' local storage."
+        "explicacion": "The disk cache page calls choosing a worker type with SSD volumes the recommended and easiest way to use disk caching; such cache-accelerated workers are configured for it automatically, and caching then happens on first read without code changes."
       },
       {
-        "texto_opcion": "With `CACHE TABLE ... OPTIONS ('storageLevel' 'DISK_ONLY')` for each table, which caps the cache per node at the table size",
+        "texto_opcion": "Run `CACHE SELECT * FROM` each table at cluster start so that the files are preloaded onto the existing workers",
         "es_correcta": false,
-        "explicacion": "`CACHE TABLE` uses the Apache Spark cache, and its storage level option does not size or configure the disk cache."
+        "explicacion": "In Databricks Runtime 14.2 and above and on SQL warehouses, CACHE SELECT is ignored; it would not give these workers a local SSD cache either."
       },
       {
-        "texto_opcion": "As table properties on each Delta table, so that cached data for that table is limited to 50 GB and stored uncompressed",
+        "texto_opcion": "Run `CACHE TABLE` for each table once per day so that every Spark session on the cluster reads the shared copy",
         "es_correcta": false,
-        "explicacion": "Disk cache sizing and compression are per-node Spark configurations, not Delta table properties."
-      },
-      {
-        "texto_opcion": "In each notebook with `spark.conf.set` for `maxDiskUsage` and `maxMetaDataCache`, after the cluster has started and the cache is warm",
-        "es_correcta": false,
-        "explicacion": "The disk usage settings are documented as cluster-creation settings; changing them from a running notebook is not the documented way to size the cache."
+        "explicacion": "CACHE TABLE stores data in the Apache Spark cache, and Databricks recommends against it because it is not compatible with serverless compute; it does not provide the disk cache."
       }
     ],
     "tags": [
       "5.3",
       "Disk cache",
-      "configuration",
-      "cluster creation"
+      "instance types"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/disk-cache",
+      "https://docs.databricks.com/aws/en/lakehouse-architecture/performance-efficiency/best-practices"
+    ]
+  },
+  {
+    "pregunta": "A team runs repeated analytical queries on Delta tables from a classic cluster with SSD-backed workers and wants the disk cache to use exactly 50 GB of local storage per worker for cached data. An engineer runs `spark.conf.set(\"spark.databricks.io.cache.maxDiskUsage\", \"50g\")` in a notebook, but the cache size does not change. What is the documented way to set this?",
+    "opciones": [
+      {
+        "texto_opcion": "Run `CACHE SELECT` with a `SIZE 50g` clause on each table so the cache reserves that much space for it",
+        "es_correcta": false,
+        "explicacion": "`CACHE SELECT` takes no size clause, and on SQL warehouses and Databricks Runtime 14.2 and above it is ignored."
+      },
+      {
+        "texto_opcion": "Set `spark.databricks.io.cache.enabled` to `50g`, because the enable flag also accepts a size limit per worker",
+        "es_correcta": false,
+        "explicacion": "`spark.databricks.io.cache.enabled` only takes `true` or `false`; space is set with `maxDiskUsage`."
+      },
+      {
+        "texto_opcion": "Specify `spark.databricks.io.cache.maxDiskUsage 50g` in the cluster's Spark config at cluster creation",
+        "es_correcta": true,
+        "explicacion": "The documented disk usage settings (`maxDiskUsage`, `maxMetaDataCache`, `compression.enabled`) are specified as Spark configuration during cluster creation."
+      },
+      {
+        "texto_opcion": "Call `df.persist(StorageLevel.DISK_ONLY)` on the tables, which moves the disk cache's limit to the persisted size",
+        "es_correcta": false,
+        "explicacion": "`persist` uses the Apache Spark cache, which is separate from the disk cache and does not configure it."
+      }
+    ],
+    "tags": [
+      "5.3",
+      "Disk cache",
+      "Configuration",
+      "maxDiskUsage"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/optimizations/disk-cache"
     ]
   },
   {
-    "pregunta": "A SQL notebook being migrated from a classic cluster to serverless compute contains:\n\n```sql\nCACHE TABLE recent_orders AS\n  SELECT o.*, c.segment FROM main.sales.orders o\n  JOIN main.sales.customers c USING (customer_id)\n  WHERE o.order_date >= current_date() - INTERVAL 7 DAYS;\n```\n\nLater cells query `recent_orders` several times. On serverless compute, what happens and what does Databricks recommend instead?",
+    "pregunta": "On a classic cluster with SSD-backed workers, a notebook reads raw JSON files from a volume, parses them with an expensive Python UDF and filters the result into a DataFrame `parsed`. Within the same notebook run, `parsed` feeds five different aggregations. No new tables may be created for this exploratory work.\n\nWhich approach avoids recomputing the parsing for each aggregation?",
     "opciones": [
       {
-        "texto_opcion": "It fails only because `LAZY` is missing; `CACHE LAZY TABLE` works on serverless",
+        "texto_opcion": "Rely on the disk cache, which stores the output of the UDF on the local SSDs after the first aggregation",
         "es_correcta": false,
-        "explicacion": "Neither form is supported; the restriction is on the `CACHE TABLE` command itself, not on eager versus lazy materialization."
+        "explicacion": "The disk cache keeps copies of remote Parquet data files; it cannot store the results of arbitrary subqueries, and JSON source files are not Parquet."
       },
       {
-        "texto_opcion": "The statement succeeds but is silently ignored, so each later cell recomputes the join from the source tables",
+        "texto_opcion": "Run `CACHE SELECT` on the JSON files before parsing so that later aggregations read the parsed rows locally",
         "es_correcta": false,
-        "explicacion": "Silently ignoring is the documented behavior of `CACHE SELECT` on newer runtimes; `CACHE TABLE` on serverless compute raises an exception instead."
+        "explicacion": "CACHE SELECT is ignored on Databricks Runtime 14.2 and above, and it targeted the disk cache, which does not hold computed results."
       },
       {
-        "texto_opcion": "The statement succeeds because serverless compute maps `CACHE TABLE` to its DataFrame snapshot cache automatically",
-        "es_correcta": false,
-        "explicacion": "Serverless DataFrame caching applies to `df.cache()` and `df.persist()` in Python and Scala; SQL cache statements such as `CACHE TABLE` are explicitly unsupported."
-      },
-      {
-        "texto_opcion": "The statement raises an exception; store the reused result in a session-local temporary table instead",
+        "texto_opcion": "Call `parsed.cache()` before the aggregations and `parsed.unpersist()` after the last one",
         "es_correcta": true,
-        "explicacion": "`CACHE TABLE` is in the list of SQL commands not supported on serverless compute, and using it raises an exception. The DataFrame caching documentation recommends a session-local temporary table to reuse a query result in SQL."
+        "explicacion": "The Apache Spark cache can store the result of any subquery and data in formats other than Parquet, such as JSON. It is triggered manually with code and released with unpersist, which fits a computed intermediate result reused within one run."
+      },
+      {
+        "texto_opcion": "Raise `spark.databricks.io.cache.maxDiskUsage` so that the parsed rows fit in the disk cache",
+        "es_correcta": false,
+        "explicacion": "This setting only sizes the disk cache per node; the disk cache still cannot store computed results such as the UDF output."
       }
     ],
     "tags": [
       "5.3",
-      "Serverless",
-      "CACHE TABLE",
-      "temporary tables"
+      "Spark cache",
+      "Disk cache",
+      "subquery results"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/compute/serverless/dataframe-cache",
-      "https://docs.databricks.com/aws/en/compute/serverless/limitations",
-      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-aux-cache-cache-table"
+      "https://docs.databricks.com/aws/en/lakehouse-architecture/performance-efficiency/best-practices",
+      "https://docs.databricks.com/aws/en/optimizations/disk-cache"
     ]
   },
   {
-    "pregunta": "On serverless compute (environment version 5, DataFrame caching preview enabled), an engineer runs:\n\n```python\nbase = (spark.table(\"main.sales.orders\")\n        .join(spark.table(\"main.sales.customers\"), \"customer_id\"))\nbase.cache()\n\na = base.groupBy(\"region\").count()\nb = (spark.table(\"main.sales.orders\")\n     .join(spark.table(\"main.sales.customers\"), \"customer_id\")\n     .groupBy(\"region\").count())\n```\n\nWhich statement describes how `a` and `b` are computed?",
+    "pregunta": "An engineer added `.cache()` after almost every transformation in a long notebook on a classic cluster, including right after `spark.read.table()` on several large Delta tables that are queried repeatedly. The notebook now runs slower than before, and the Spark UI shows heavy memory pressure and spilling.\n\nWhat does Databricks guidance recommend?",
     "opciones": [
       {
-        "texto_opcion": "Neither uses the cache, because `cache()` is lazy and nothing has triggered an action on `base` yet",
+        "texto_opcion": "Add `CACHE TABLE` for each Delta table as well, so that the cached copies are shared across all Spark sessions",
         "es_correcta": false,
-        "explicacion": "On serverless compute `df.cache()` is eager: it runs the query right away and materializes the snapshot before the call returns."
+        "explicacion": "That adds more Apache Spark caching, increasing memory use; Databricks recommends against CACHE TABLE because it is not compatible with serverless compute."
       },
       {
-        "texto_opcion": "`a` reads the cached snapshot, while `b` reads the source tables and runs the join again",
+        "texto_opcion": "Change every `.cache()` call to `.persist(StorageLevel.MEMORY_ONLY)` so cached blocks never spill to disk",
+        "es_correcta": false,
+        "explicacion": "This still uses the Spark cache and keeps the same amount of data in memory; blocks that don't fit are recomputed, so memory pressure stays."
+      },
+      {
+        "texto_opcion": "Keep the calls and add `spark.catalog.clearCache()` at the end of the notebook to release the memory",
+        "es_correcta": false,
+        "explicacion": "Releasing memory after the run does not help while the notebook runs; the problem is caching data that doesn't need to be in the Spark cache."
+      },
+      {
+        "texto_opcion": "Remove most `.cache()` calls and let the disk cache speed up repeated reads of the Delta tables",
         "es_correcta": true,
-        "explicacion": "On serverless compute, cache matching is based on DataFrame derivation: only the cached DataFrame and DataFrames derived from it read the snapshot. A new DataFrame that repeats the same query reads the source tables even when its logic is identical."
-      },
-      {
-        "texto_opcion": "Both read the snapshot, since their plans match the cached plan",
-        "es_correcta": false,
-        "explicacion": "Matching by plan shape is the classic compute behavior. The serverless documentation lists this as a key difference: independently built DataFrames do not use the cache."
-      },
-      {
-        "texto_opcion": "`b` reads the snapshot and `a` recomputes, because aggregations on a cached DataFrame bypass the snapshot",
-        "es_correcta": false,
-        "explicacion": "DataFrames derived from the cached DataFrame, including through `groupBy()`, read the snapshot automatically; `b` is not derived from `base`."
+        "explicacion": "The best-practices guide says to avoid Spark caching as a rule of thumb, because caching in the wrong places can consume all available memory and slow queries. The disk cache automatically caches the Parquet files of Delta tables on local storage on first read."
       }
     ],
     "tags": [
       "5.3",
-      "Serverless",
-      "DataFrame cache",
-      "cache matching"
+      "Spark cache",
+      "Disk cache",
+      "best practices"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/compute/serverless/dataframe-cache"
+      "https://docs.databricks.com/aws/en/lakehouse-architecture/performance-efficiency/best-practices",
+      "https://docs.databricks.com/aws/en/optimizations/disk-cache"
     ]
   },
   {
-    "pregunta": "In a serverless notebook, an analyst caches a filtered DataFrame `open_tickets` with `open_tickets.cache()`, then a separate job merges 5,000 new tickets into the source table. The analyst reruns `open_tickets.count()` and gets the old count. They want later steps to use the latest data. What should they do?",
+    "pregunta": "A team's classic clusters use memory-constrained executors. Their notebooks scan the same Delta tables many times, and they want those repeated reads to be faster without adding to executor memory pressure or changing notebook code.\n\nWhich statement correctly compares the two caching options?",
     "opciones": [
       {
-        "texto_opcion": "Call `open_tickets.cache()` a second time, which recomputes the query against the current table version",
-        "es_correcta": false,
-        "explicacion": "Calling `cache()` on an already cached DataFrame does nothing; the DataFrame is not computed again."
-      },
-      {
-        "texto_opcion": "Build a new DataFrame from the source table and cache that new DataFrame if it will be reused",
+        "texto_opcion": "The disk cache stores remote files as local files on worker storage, while the Spark cache stores blocks in memory depending on storage level",
         "es_correcta": true,
-        "explicacion": "The serverless snapshot is fixed when `df.cache()` is called; later writes do not affect it. The documentation says to rebuild the DataFrame from the source tables to recompute from the latest data, and not to use `unpersist()` to refresh."
+        "explicacion": "Per the comparison table, the disk cache is stored as local files on a worker node and triggers automatically on first read, whereas the Apache Spark cache stores in-memory blocks depending on storage level and requires code changes."
       },
       {
-        "texto_opcion": "Run `REFRESH TABLE` on the source table so that the cached snapshot is invalidated and repopulated lazily",
+        "texto_opcion": "Both store data in executor memory, but the disk cache spills to local SSD only when memory is full",
         "es_correcta": false,
-        "explicacion": "`REFRESH TABLE` targets the Apache Spark cache and is in the list of commands that raise an exception on serverless compute."
+        "explicacion": "The disk cache does not use executor memory blocks; it keeps copies of remote Parquet files on the worker's local storage in a fast intermediate format."
       },
       {
-        "texto_opcion": "Call `open_tickets.unpersist()`, then rerun `open_tickets.count()`",
+        "texto_opcion": "The Spark cache is applied automatically on first read, while the disk cache requires a `CACHE TABLE` statement per table",
         "es_correcta": false,
-        "explicacion": "On serverless compute, `unpersist()` destroys the DataFrame; later queries on it raise `CACHE_DATAFRAME_ACCESS_AFTER_UNCACHE`. The docs say not to use `unpersist()` to refresh data."
+        "explicacion": "It is the reverse: the disk cache is triggered automatically, and the Spark cache is manual. CACHE TABLE uses the Apache Spark cache."
+      },
+      {
+        "texto_opcion": "The disk cache is limited to Delta tables, while the Spark cache can only hold Parquet data read from cloud storage",
+        "es_correcta": false,
+        "explicacion": "The disk cache applies to any Parquet table, including Delta tables, and the Spark cache can hold any DataFrame or RDD."
       }
     ],
     "tags": [
       "5.3",
-      "Serverless",
-      "DataFrame cache",
-      "snapshot freshness"
+      "Disk cache",
+      "Spark cache",
+      "comparison"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/compute/serverless/dataframe-cache",
-      "https://docs.databricks.com/aws/en/compute/serverless/limitations"
-    ]
-  },
-  {
-    "pregunta": "On serverless compute, an engineer runs the following and then the three counts:\n\n```python\norders = spark.table(\"main.sales.orders\").filter(\"order_date = '2026-11-02'\")\norders.cache()\nbig = orders.filter(\"amount > 1000\")\nper_cust = orders.groupBy(\"customer_id\").count()\nper_cust.cache()\norders.unpersist()\n```\n\nWhat is the documented outcome of `orders.count()`, `big.count()` and `per_cust.count()`?",
-    "opciones": [
-      {
-        "texto_opcion": "Only `orders.count()` fails; `big` and `per_cust` were derived earlier and still work",
-        "es_correcta": false,
-        "explicacion": "Derived DataFrames without their own snapshot, such as `big`, are also destroyed; only separately cached derivatives survive."
-      },
-      {
-        "texto_opcion": "All three succeed; `orders` and `big` silently recompute from the source table while `per_cust` reads its snapshot",
-        "es_correcta": false,
-        "explicacion": "That resembles classic compute, where later use after unpersist may get fresh or stale data. On serverless compute, the uncached DataFrame and its derivatives are destroyed."
-      },
-      {
-        "texto_opcion": "The first two raise `CACHE_DATAFRAME_ACCESS_AFTER_UNCACHE`; `per_cust.count()` reads its own snapshot",
-        "es_correcta": true,
-        "explicacion": "`unpersist()` destroys the DataFrame and any DataFrames previously derived from it. A derived DataFrame that was cached before the call stays usable because it has its own snapshot."
-      },
-      {
-        "texto_opcion": "All three fail, because unpersisting a parent invalidates every snapshot built from it, including cached children",
-        "es_correcta": false,
-        "explicacion": "The documentation states the opposite: a derived DataFrame cached before `unpersist()` stays usable because it has its own snapshot."
-      }
-    ],
-    "tags": [
-      "5.3",
-      "Serverless",
-      "DataFrame cache",
-      "unpersist"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/compute/serverless/dataframe-cache"
+      "https://docs.databricks.com/aws/en/optimizations/disk-cache"
     ]
   },
   {
@@ -443,140 +442,141 @@
     ]
   },
   {
-    "pregunta": "A scheduled SQL query on a SQL warehouse runs this statement every few minutes to feed an operations report:\n\n```sql\nSELECT region, SUM(amount) AS revenue\nFROM main.sales.orders\nWHERE order_ts >= NOW() - INTERVAL 1 DAY\nGROUP BY region;\n```\n\nThe underlying table changes only once per hour, yet query history shows the query is recomputed on every run instead of being served from the query result cache. What is the most likely reason?",
+    "pregunta": "On a classic pro SQL warehouse that stays running, an engineer benchmarks a scan-heavy query. Run 1 takes 90 seconds. Before run 2 they execute `SET use_cached_result = false`, and run 2 takes 25 seconds; the query profile for run 2 is available, so the query actually executed. No data changed. What most likely made run 2 faster?",
     "opciones": [
       {
-        "texto_opcion": "`use_cached_result` is false by default on SQL warehouses and must be enabled per session",
+        "texto_opcion": "The remote result cache still served run 2, because `use_cached_result` disables only the local in-memory result cache layer",
         "es_correcta": false,
-        "explicacion": "Result caching is on by default; `SET use_cached_result = false` is the documented way to disable it, recommended only for testing or benchmarking."
+        "explicacion": "A result served from cache has no query profile; the profile shows the query executed, and the setting disables query result caching."
       },
       {
-        "texto_opcion": "Aggregations with `GROUP BY` are excluded from the result cache because results depend on shuffle partitioning",
-        "es_correcta": false,
-        "explicacion": "There is no documented exclusion of aggregate queries from the query result cache; determinism and unchanged data are the documented conditions."
-      },
-      {
-        "texto_opcion": "The query result cache applies only to queries sent from ODBC or JDBC clients, not to scheduled queries",
-        "es_correcta": false,
-        "explicacion": "That restriction applies to the remote result cache. The result cache in general covers all queries through SQL warehouses, and the docs note query result caching affects queries in the UI and external clients."
-      },
-      {
-        "texto_opcion": "The `NOW()` predicate makes the query non-deterministic, so the result cache cannot return a stored result",
+        "texto_opcion": "The disk cache kept local SSD copies of the data files that run 1 fetched, and `use_cached_result` does not turn it off",
         "es_correcta": true,
-        "explicacion": "Databricks recommends focusing on deterministic queries to benefit from the query result cache, noting predicates such as `= NOW()` as an example. Results are returned from the cache only when the query is deterministic and the Delta data is unchanged."
+        "explicacion": "The disk cache stores files fetched from storage on local SSDs for queries through SQL warehouses and lives until the warehouse stops or restarts; `SET use_cached_result = false` disables only query result caching."
+      },
+      {
+        "texto_opcion": "The Databricks SQL UI cache returned run 1's results, because it ignores `use_cached_result` for 7 days",
+        "es_correcta": false,
+        "explicacion": "The UI cache only displays the most recent result when a query is opened; it does not speed up an execution that produces a profile."
+      },
+      {
+        "texto_opcion": "`SET use_cached_result = false` also promotes the table to memory, so the second scan reads from the Spark cache",
+        "es_correcta": false,
+        "explicacion": "The setting only disables result caching; it does not cache tables in memory."
       }
     ],
     "tags": [
       "5.3",
+      "Disk cache",
       "Result cache",
-      "deterministic queries"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/lakehouse-architecture/performance-efficiency/best-practices",
-      "https://docs.databricks.com/aws/en/sql/user/queries/query-caching"
-    ]
-  },
-  {
-    "pregunta": "An engineer reruns a slow query in the SQL editor to analyze it. The second run completes in under a second, and when they click to open the query profile from query history the panel shows **Query profile is not available**. No one changed the query or its tables. What explains this, and how can they get a profile for a real execution?",
-    "opciones": [
-      {
-        "texto_opcion": "The engineer lacks CAN MANAGE on the warehouse; ask an admin to grant it so profiles become visible",
-        "es_correcta": false,
-        "explicacion": "Viewing a query profile requires being the query owner or having at least CAN MONITOR on the warehouse. The engineer owns the query, and the symptom matches a cached result."
-      },
-      {
-        "texto_opcion": "It came from the query cache; change the query trivially or run `SET use_cached_result = false` for the test",
-        "es_correcta": true,
-        "explicacion": "Query profiles are not available for queries that run from the query cache. The docs suggest a trivial change to the query to circumvent the cache, and `SET use_cached_result = false` disables result caching for testing or benchmarking."
-      },
-      {
-        "texto_opcion": "Query profiles are only produced for queries longer than one second; enable verbose mode to capture short ones",
-        "es_correcta": false,
-        "explicacion": "Verbose mode shows hidden operations and extra metrics in an existing profile; it does not create profiles for cached results, and no duration threshold is documented."
-      },
-      {
-        "texto_opcion": "The disk cache served the data, and profiles are skipped when all files come from local SSD; clear the disk cache first",
-        "es_correcta": false,
-        "explicacion": "Disk cache reads still execute the query and produce a profile; the documented unavailable case is a result served from the query cache."
-      }
-    ],
-    "tags": [
-      "5.3",
-      "Result cache",
-      "query profile",
+      "SQL warehouse",
       "benchmarking"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/user/queries/query-profile",
-      "https://docs.databricks.com/aws/en/sql/user/queries/query-caching"
+      "https://docs.databricks.com/aws/en/sql/user/queries/query-caching",
+      "https://docs.databricks.com/aws/en/optimizations/disk-cache"
     ]
   },
   {
-    "pregunta": "A pipeline refreshes `main.gold.revenue_daily` at 06:00. An AI/BI dashboard published with shared data permissions was last loaded by viewers at 05:30. At 06:15 viewers still see yesterday's numbers when they open the dashboard. The team wants viewers to reliably see fresh data shortly after each pipeline run. What should they do?",
+    "pregunta": "A performance engineer must measure cold-read performance of queries on Delta tables on a classic cluster with SSD-backed workers. Many queries already ran on the cluster, so most data files are in the disk cache. Which action ensures the benchmark starts with an empty disk cache?",
     "opciones": [
       {
-        "texto_opcion": "Restart the SQL warehouse after the pipeline finishes so that all cached dashboard results are cleared",
+        "texto_opcion": "Run `CLEAR CACHE`, which removes cached files from the workers' local SSDs",
         "es_correcta": false,
-        "explicacion": "Serving from the dashboard cache does not even require the warehouse to run; the dashboard cache is not tied to the warehouse life cycle."
+        "explicacion": "`CLEAR CACHE` removes entries from the Apache Spark cache; the docs list a cluster restart as the manual eviction for the disk cache."
       },
       {
-        "texto_opcion": "Run `SET use_cached_result = false` on the warehouse so dashboards stop using cached results",
+        "texto_opcion": "Set `spark.databricks.io.cache.enabled` to `false` and back to `true`, which drops the files already cached",
         "es_correcta": false,
-        "explicacion": "That session setting disables the query result cache for testing. The stale values here come from the dashboard cache, which has its own invalidation behavior."
+        "explicacion": "Disabling the disk cache does not drop data already in local storage; it only stops queries from reading from and adding to the cache."
       },
       {
-        "texto_opcion": "Add `current_timestamp()` to each dataset query so that the dashboard cache is invalidated on every load",
+        "texto_opcion": "Run `UNCACHE TABLE` on each table so its Parquet files are evicted from the local disk cache",
         "es_correcta": false,
-        "explicacion": "The docs state that `current_timestamp()` does not invalidate the dashboard-level cache; it only affects the query result cache."
+        "explicacion": "`UNCACHE TABLE` applies to the Apache Spark cache, which is evicted manually with unpersist; it does not empty the disk cache."
       },
       {
-        "texto_opcion": "Add a dashboard schedule that runs after the pipeline so dataset results are refreshed and cached",
+        "texto_opcion": "Restart the cluster, which is the documented manual way to evict the disk cache",
         "es_correcta": true,
-        "explicacion": "The dashboard cache can return results up to 24 hours old even when the underlying data changed, and refreshing data in a pipeline step does not refresh it. The documented way to reliably refresh the dashboard cache is a dashboard schedule."
+        "explicacion": "The disk cache is evicted automatically in LRU fashion or on any file change, and manually when restarting a cluster."
       }
     ],
     "tags": [
       "5.3",
-      "AI/BI dashboards",
-      "dashboard cache",
-      "freshness"
+      "Disk cache",
+      "Eviction",
+      "benchmarking"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/dashboards/caching"
+      "https://docs.databricks.com/aws/en/optimizations/disk-cache"
     ]
   },
   {
-    "pregunta": "A Structured Streaming job upserts each micro-batch into a Delta table with `MERGE` inside `foreachBatch`. The notebook's input rate graph shows about three times the rate at which the source actually produces records, and the team suspects the reported metric is wrong. What does Databricks recommend?",
+    "pregunta": "A classic cluster with SSD-backed workers serves repeated queries on the Delta table `sales.gold.orders`, and most reads normally come from the disk cache. After a nightly `OPTIMIZE` compacts the table, the first morning queries read most data from cloud storage again, and later queries are fast. Nobody ran any cache command.\n\nWhich explanation is consistent with how the disk cache works?",
     "opciones": [
       {
-        "texto_opcion": "Enable the disk cache on the workers so that repeated reads of the micro-batch hit local SSD storage",
+        "texto_opcion": "OPTIMIZE disables the disk cache for the table until someone runs `REFRESH TABLE` on it",
         "es_correcta": false,
-        "explicacion": "The micro-batch DataFrame is not a set of Parquet files in cloud storage, so the disk cache does not apply; the documented fix is to cache the batch DataFrame."
+        "explicacion": "No manual invalidation is needed; REFRESH TABLE relates to the Apache Spark cache, and the disk cache keeps working on its own."
       },
       {
-        "texto_opcion": "Cache the micro-batch DataFrame before the `MERGE` and uncache it afterward",
+        "texto_opcion": "The disk cache only stores files written by the cluster that reads them, and OPTIMIZE ran on job compute",
+        "es_correcta": false,
+        "explicacion": "The disk cache stores a copy of any Parquet file that a node fetches from remote storage, whichever compute wrote it."
+      },
+      {
+        "texto_opcion": "The disk cache stores query results, and OPTIMIZE changed the table version, so results had to be recomputed",
+        "es_correcta": false,
+        "explicacion": "Storing query results is the role of the SQL warehouse result cache; the disk cache stores copies of data files."
+      },
+      {
+        "texto_opcion": "OPTIMIZE wrote new data files; stale entries are evicted and the new files are cached when first read",
         "es_correcta": true,
-        "explicacion": "The documentation explains that `merge` in `foreachBatch` reads input data multiple times, which multiplies the input rate metric, and recommends caching the batch DataFrame before the merge and uncaching it afterward."
-      },
-      {
-        "texto_opcion": "Pass `txnAppId` and `txnVersion` so duplicate reads are ignored",
-        "es_correcta": false,
-        "explicacion": "Those options make writes to multiple tables in `foreachBatch` idempotent; they do not affect how often the source DataFrame is read."
-      },
-      {
-        "texto_opcion": "Set `spark.sql.shuffle.partitions` to `auto` so that the merge source is read once per micro-batch",
-        "es_correcta": false,
-        "explicacion": "Auto-optimized shuffle chooses the number of shuffle partitions; it does not change how many times `MERGE` reads its input."
+        "explicacion": "The disk cache detects created, deleted, modified or overwritten data files and evicts stale entries automatically. A file is copied to local storage when a node first fetches it, so the compacted files are cached by the first queries that read them."
       }
     ],
     "tags": [
       "5.3",
-      "Spark cache",
-      "foreachBatch",
-      "MERGE"
+      "Disk cache",
+      "consistency",
+      "OPTIMIZE"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/structured-streaming/delta-lake"
+      "https://docs.databricks.com/aws/en/optimizations/disk-cache"
+    ]
+  },
+  {
+    "pregunta": "A classic cluster uses worker instances that each have about 1.9 TB of local NVMe SSD. Analysts repeatedly read a set of Delta tables whose working set is much larger than that. Monitoring shows the disk cache on each worker never grows past roughly 950 GB, even though the other half of the SSD is unused. What explains this?",
+    "opciones": [
+      {
+        "texto_opcion": "By default the disk cache uses at most half of the local SSD space on each worker",
+        "es_correcta": true,
+        "explicacion": "The disk cache is configured to use at most half of the space available on the local SSDs of the worker nodes; `maxDiskUsage` can change this at cluster creation."
+      },
+      {
+        "texto_opcion": "The disk cache stores only Delta transaction log files, and data files are cached in executor memory instead",
+        "es_correcta": false,
+        "explicacion": "The disk cache stores copies of Parquet data files on local storage; it is not limited to log files."
+      },
+      {
+        "texto_opcion": "Half of each SSD is reserved for the result cache of the cluster, which stores the query results of notebooks",
+        "es_correcta": false,
+        "explicacion": "The result cache belongs to SQL warehouses and is in memory or remote storage; it does not reserve half of worker SSDs."
+      },
+      {
+        "texto_opcion": "The cache stops growing once it holds one copy of each table version, so additional reads are served remotely",
+        "es_correcta": false,
+        "explicacion": "Eviction is LRU-based or happens on file changes; there is no per-table-version cap."
+      }
+    ],
+    "tags": [
+      "5.3",
+      "Disk cache",
+      "instance types",
+      "capacity"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/disk-cache"
     ]
   },
   {
@@ -615,36 +615,39 @@
     ]
   },
   {
-    "pregunta": "A deterministic reporting query runs on serverless SQL warehouse `wh_bi` from a JDBC client at 08:00. The underlying tables are not modified for the rest of the day or the next. The same query text is then submitted through the SQL Statement Execution API to a different serverless warehouse, `wh_apps`, which is running, first at 11:00 and again at 10:00 the next day.\n\nWhich outcome matches the documented caching behavior?",
+    "pregunta": "Analysts use a classic pro SQL warehouse that stays running during working hours. All day they run ad hoc queries with different filters, columns and aggregations against the same few Delta fact tables, and almost no query text repeats. Which cache layer speeds up these varied queries, and why?",
     "opciones": [
       {
-        "texto_opcion": "Both runs execute again, because the result cache is kept per cluster and `wh_apps` never ran the query before",
+        "texto_opcion": "The local result cache, because it stores each table's scanned data in memory so that later queries with new filters reuse it",
         "es_correcta": false,
-        "explicacion": "The local cache is per cluster, but the lookup falls back to the remote result cache, which is shared across all warehouses in the workspace."
+        "explicacion": "The result cache stores query results, so it helps repeated queries; a query with different text and filters is computed again."
       },
       {
-        "texto_opcion": "Both runs are served from cache, because result cache entries stay valid until the underlying tables are updated",
-        "es_correcta": false,
-        "explicacion": "Result cache entries are invalidated when tables are updated, but they also have a 24-hour life cycle from cache entry, so the next-day run is not served."
-      },
-      {
-        "texto_opcion": "Only the SQL editor UI cache can help here, because it keeps results for up to 7 days for any user and client",
-        "es_correcta": false,
-        "explicacion": "The UI cache is per user, applies to the SQL UI, and is not used for Statement Execution API requests."
-      },
-      {
-        "texto_opcion": "11:00 can be served from the workspace-wide remote result cache; the next-day run executes again, as entries last 24 hours",
+        "texto_opcion": "The disk cache, because it keeps local copies of data files read from storage, so any query reading those files benefits",
         "es_correcta": true,
-        "explicacion": "The query caching page describes the remote result cache as a persistent shared cache across all warehouses in a workspace (serverless only), usable from ODBC/JDBC and the Statement API, with a 24-hour life cycle from cache entry; the next-day run is past that window."
+        "explicacion": "The disk cache stores copies of the files fetched from storage on local SSDs of the compute, so different queries that read the same data files read them locally."
+      },
+      {
+        "texto_opcion": "The Databricks SQL UI cache, because it keeps per-user results of every query for up to 7 days",
+        "es_correcta": false,
+        "explicacion": "The UI cache shows the most recent result when a user opens a saved query or legacy dashboard; it does not speed up new queries."
+      },
+      {
+        "texto_opcion": "The remote result cache, because it shares per-table data across all warehouses in the workspace",
+        "es_correcta": false,
+        "explicacion": "The remote result cache is serverless-only and stores query results, not table data, so it does not help this pro warehouse's varied queries."
       }
     ],
     "tags": [
       "5.3",
-      "Query result cache",
-      "serverless SQL warehouse"
+      "Disk cache",
+      "Result cache",
+      "SQL warehouse",
+      "comparison"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/user/queries/query-caching"
+      "https://docs.databricks.com/aws/en/sql/user/queries/query-caching",
+      "https://docs.databricks.com/aws/en/optimizations/disk-cache"
     ]
   },
   {

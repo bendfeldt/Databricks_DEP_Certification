@@ -102,36 +102,37 @@
     ]
   },
   {
-    "pregunta": "A hand-written Structured Streaming job reads Kafka with `startingOffsets = 'earliest'` and writes to a Delta table. Its code sets `checkpointLocation = f\"/Volumes/ops/chk/orders_{uuid4()}\"`. After every driver restart, the target contains duplicate records. What is the root cause and fix?",
+    "pregunta": "A team runs a hand-written Structured Streaming job that uses `transformWithState` in Python to raise an alert when a device misses its heartbeat. They want managed checkpoints, automatic orchestration with downstream tables and pipeline-level monitoring, but an architect argues the job must stay outside Lakeflow pipelines because of the custom state logic.\n\nWhich statement is correct?",
     "opciones": [
       {
-        "texto_opcion": "Kafka sources are only at-least-once; add `dropDuplicates` on the Kafka `offset` column to obtain exactly-once delivery into Delta",
+        "texto_opcion": "The job must stay in Structured Streaming, because pipelines only support built-in stateful operators such as windowed aggregations and joins",
         "es_correcta": false,
-        "explicacion": "Kafka is a replayable source; with a stable checkpoint and a Delta sink the query is exactly-once without extra deduplication."
+        "explicacion": "Databricks documents using the `transformWithState` operator within Lakeflow pipelines to implement arbitrary stateful logic in Python."
       },
       {
-        "texto_opcion": "`failOnDataLoss` defaults to `true`, which replays the last batch after a restart; set it to `false` to stop the duplicates",
+        "texto_opcion": "Rewrite the logic as a materialized view that compares each device's latest heartbeat with `current_timestamp()` on every refresh",
         "es_correcta": false,
-        "explicacion": "`failOnDataLoss` controls behavior when offsets are no longer available; it does not replay committed batches."
+        "explicacion": "A time function in the SELECT list forces a full recompute on each refresh, and a batch view does not provide per-key timers or low-latency alerts."
       },
       {
-        "texto_opcion": "The checkpoint path changes on each start, so committed offsets are lost and Kafka is re-read; use one fixed checkpoint path",
+        "texto_opcion": "Rewrite the logic with AUTO CDC using `SEQUENCE BY` on the heartbeat time so that missing heartbeats are detected per key",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC applies change events to SCD targets; it is not a general framework for custom per-key state or timers."
+      },
+      {
+        "texto_opcion": "Move it into a pipeline flow that calls `transformWithState` on the streaming DataFrame and writes to a table or sink",
         "es_correcta": true,
-        "explicacion": "Exactly-once needs a replayable source, a stable checkpoint and an idempotent sink like Delta; a new checkpoint restarts from `earliest`."
-      },
-      {
-        "texto_opcion": "Delta sinks are only exactly-once with `trigger(availableNow=True)`; replace the processing-time trigger with availableNow",
-        "es_correcta": false,
-        "explicacion": "The trigger type does not change Delta's exactly-once guarantee; the unstable checkpoint is the problem."
+        "explicacion": "`transformWithState` can be invoked in a Lakeflow pipeline flow, so the team keeps its stateful processor while the pipeline manages checkpoints, orchestration and monitoring."
       }
     ],
     "tags": [
       "1.8",
-      "Structured Streaming",
-      "Exactly-once"
+      "Structured Streaming vs pipelines",
+      "transformWithState"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/structured-streaming/checkpoints"
+      "https://docs.databricks.com/aws/en/stateful-applications/",
+      "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables"
     ]
   },
   {
@@ -166,7 +167,7 @@
       "Expectations"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/sinks"
+      "https://docs.databricks.com/aws/en/ldp/concepts/sinks"
     ]
   },
   {
@@ -337,37 +338,38 @@
     ]
   },
   {
-    "pregunta": "A hand-written Structured Streaming job on Databricks Runtime 18.2 reads `orders_us` and unions it with `orders_eu`. The team must add a third source, `orders_apac`, and later reorder the sources, without discarding the checkpoint (which would reprocess or lose data).\n\nWhat enables this?",
+    "pregunta": "A team replaces a Structured Streaming job that ingests a Kafka topic with a Lakeflow pipeline. They also hold a three-year Parquet archive of the same events that must be loaded into the same Bronze streaming table exactly one time; ongoing Kafka ingestion must continue in later updates without reloading the archive.\n\nWhich pipeline design is documented for this?",
     "opciones": [
       {
-        "texto_opcion": "Set `spark.sql.streaming.queryEvolution.enableSourceEvolution` to true and name every source with `.name()` on the reader",
+        "texto_opcion": "Union the Kafka stream with a batch read of the archive inside the default flow of the Bronze streaming table",
+        "es_correcta": false,
+        "explicacion": "A streaming table's flows read streaming sources; mixing a batch read into the streaming query would not give a load that runs one time while the stream continues."
+      },
+      {
+        "texto_opcion": "A streaming append flow from Kafka plus a second append flow marked `once` that reads the archive into the same table",
         "es_correcta": true,
-        "explicacion": "By default sources are identified by position, so adding or reordering breaks the checkpoint; source evolution (DBR 18.2+) with stable names lets you add, remove and reorder sources."
+        "explicacion": "Any number of append flows can write to one streaming table, and the ONCE flag makes a flow a batch query that inserts its data one time unless the target is fully refreshed; Databricks suggests modelling backfills as their own one-time flow."
       },
       {
-        "texto_opcion": "Give each source its own `checkpointLocation` option on `readStream` so that sources are tracked independently",
+        "texto_opcion": "A materialized view over the archive and a streaming table over Kafka, combined later by a view that unions both datasets",
         "es_correcta": false,
-        "explicacion": "The checkpoint belongs to the query (`writeStream`); each query needs one checkpoint location."
+        "explicacion": "This builds separate datasets instead of loading the archive into the Bronze streaming table, and recomputing the archive MV adds cost that a one-time load avoids."
       },
       {
-        "texto_opcion": "Add `orders_apac` as the last input of the union, because appending a source after the existing ones keeps all positions stable",
+        "texto_opcion": "Load the archive with an AUTO CDC FROM SNAPSHOT flow, because a historical archive must be treated as a snapshot of the topic",
         "es_correcta": false,
-        "explicacion": "Any change in the number of input sources is not allowed by default, even when appended last."
-      },
-      {
-        "texto_opcion": "Move the job into a pipeline and call `dp.create_auto_cdc_flow` for each region to merge them",
-        "es_correcta": false,
-        "explicacion": "AUTO CDC handles change feeds; a pipeline would use append flows for multiple sources, and the question asks for keeping the existing checkpoint."
+        "explicacion": "Snapshot CDC compares consecutive snapshots of a table to derive changes; an append-only event archive is loaded with a once append flow."
       }
     ],
     "tags": [
       "1.8",
-      "Structured Streaming",
-      "Checkpoints",
-      "Source evolution"
+      "Structured Streaming vs pipelines",
+      "Append flows",
+      "Backfill"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/structured-streaming/checkpoints"
+      "https://docs.databricks.com/aws/en/ldp/concepts/flows",
+      "https://docs.databricks.com/aws/en/ldp/concepts/how-to-use-pipelines"
     ]
   },
   {

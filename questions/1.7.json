@@ -578,37 +578,36 @@
     ]
   },
   {
-    "pregunta": "An insurer must answer both \"what was the policy's coverage effective on 1 March?\" and \"what did our system believe on 15 March about coverage effective on 1 March?\". Change records carry `effective_date` (business time) and `recorded_at` (when the system learned of the change). Which AUTO CDC configuration meets this?",
+    "pregunta": "An AUTO CDC flow maintains `users_history` with `KEYS (userId)`, `SEQUENCE BY sequenceNum` and `STORED AS SCD TYPE 2`. For user 125 the source delivers, in this arrival order: an INSERT with city `Tijuana` (sequenceNum 2), an UPDATE to `Guadalajara` (sequenceNum 6), and a late UPDATE to `Mexicali` (sequenceNum 5).\n\nWhich rows does the target hold for user 125 afterwards?",
     "opciones": [
       {
-        "texto_opcion": "`SEQUENCE BY STRUCT(effective_date, recorded_at) STORED AS SCD TYPE 2`",
+        "texto_opcion": "`Tijuana` [2, 6) and `Guadalajara` [6, null); the late `Mexicali` change is dropped because a newer sequence was already applied",
         "es_correcta": false,
-        "explicacion": "A STRUCT only breaks ties in one ordering; SCD Type 2 keeps a single timeline and cannot answer as-of-system-time questions."
+        "explicacion": "Dropping the older change is what SCD Type 1 does. SCD Type 2 keeps every version and places the late change in its sequence position."
       },
       {
-        "texto_opcion": "`SEQUENCE BY recorded_at STORED AS SCD TYPE 2 TRACK HISTORY ON (effective_date)`",
+        "texto_opcion": "`Tijuana` [2, 6), `Guadalajara` [6, 5) and `Mexicali` [5, null), because versions are opened in the order the events arrive",
         "es_correcta": false,
-        "explicacion": "This versions rows by system time only; TRACK HISTORY ON chooses which column changes create versions, not a second timeline."
+        "explicacion": "Arrival order is not used; versions are ordered by the SEQUENCE BY column, so the change with sequenceNum 6 stays current."
       },
       {
-        "texto_opcion": "`SEQUENCE BY effective_date SYSTEM SEQUENCE BY recorded_at STORED AS BITEMPORAL`",
+        "texto_opcion": "`Tijuana` [2, 5), `Mexicali` [5, 6) and `Guadalajara` [6, null), ordered by `sequenceNum` regardless of arrival order",
         "es_correcta": true,
-        "explicacion": "Bitemporal targets track history across business time (SEQUENCE BY) and system time (SYSTEM SEQUENCE BY), and require both clauses."
+        "explicacion": "SCD Type 2 creates a version per change with `__START_AT`/`__END_AT` taken from the sequencing column; the documented example shows exactly this history for user 125, with `__END_AT = null` marking the active row."
       },
       {
-        "texto_opcion": "`SEQUENCE BY effective_date STORED AS BITEMPORAL TRACK HISTORY ON * EXCEPT (recorded_at)`",
+        "texto_opcion": "Only `Guadalajara` [6, null), because SCD Type 2 history starts from the newest version present when the flow first processes the key",
         "es_correcta": false,
-        "explicacion": "Bitemporal requires SYSTEM SEQUENCE BY, and TRACK HISTORY ON is not supported for bitemporal targets."
+        "explicacion": "SCD Type 2 preserves the complete history of changes; earlier versions are kept with their start and end values."
       }
     ],
     "tags": [
       "1.7",
       "AUTO CDC",
-      "Bitemporal",
-      "SYSTEM SEQUENCE BY"
+      "SCD Type 2",
+      "Out-of-order data"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/cdc-bitemporal",
       "https://docs.databricks.com/aws/en/ldp/cdc"
     ]
   },
