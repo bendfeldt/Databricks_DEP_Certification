@@ -1,36 +1,38 @@
 [
   {
-    "pregunta": "A 400 GB Delta table is partitioned by `event_date` (about 1,100 partitions) and queries also filter on `customer_id`. The team, on Databricks Runtime 18.1, wants to move to liquid clustering while keeping table history and permissions and minimizing reader and writer downtime.\n\nWhat should they do?",
+    "pregunta": "A team is designing a new Delta table for card payment events that will reach about 250 TB. Queries filter on the event time range and frequently on `card_id`, which has hundreds of millions of distinct values. An engineer argues that at this size partitioning is mandatory and proposes a layout. Which plan is consistent with Databricks guidance on partitioning versus clustering?",
     "opciones": [
       {
-        "texto_opcion": "`ALTER TABLE events CLUSTER BY (event_date, customer_id)` followed by `OPTIMIZE events FULL`",
+        "texto_opcion": "Partition by `card_id`, so that a lookup for one card reads only that card's partition directory",
         "es_correcta": false,
-        "explicacion": "Liquid clustering is not compatible with partitioning; ALTER ... CLUSTER BY only enables clustering on unpartitioned tables."
+        "explicacion": "Partitioning works well only for low or known cardinality fields; a column with hundreds of millions of values would create a huge number of tiny partitions and files."
       },
       {
-        "texto_opcion": "`CREATE TABLE events_v2 CLUSTER BY (event_date, customer_id) AS SELECT * FROM events`, then swap names",
+        "texto_opcion": "Partition by the `event_ts` timestamp column, because the most granular time column gives the best partition pruning",
         "es_correcta": false,
-        "explicacion": "This rewrites the whole table into a new object, losing history and grants, and requires a cut-over window."
+        "explicacion": "The guidance lists timestamps as an example of a high-cardinality field that is not suited to partitioning; partitions should each contain at least 1 GB."
       },
       {
-        "texto_opcion": "`ALTER TABLE events REPLACE PARTITIONED BY WITH CLUSTER BY (event_date, customer_id)`",
+        "texto_opcion": "Partition by event date and Z-order by event date and `card_id`, to combine pruning with skipping",
+        "es_correcta": false,
+        "explicacion": "You cannot Z-order on fields used for partitioning, and Databricks recommends liquid clustering over Z-ordering for new tables."
+      },
+      {
+        "texto_opcion": "Start with liquid clustering on `event_ts` and `card_id`; partition only if benchmarks prove it helps",
         "es_correcta": true,
-        "explicacion": "Correct. This converts a partitioned table to liquid clustering in place (managed or external) with minimal downtime; kept partition columns become hierarchical clustering keys."
-      },
-      {
-        "texto_opcion": "Keep the date partitions and add a nightly `OPTIMIZE events ZORDER BY (customer_id)` job",
-        "es_correcta": false,
-        "explicacion": "Guidance is not to partition tables under 1 TB; small partitions remain, and Z-ordering needs ongoing manual jobs."
+        "explicacion": "For tables of 100 TB or more, partitioning might help, but Databricks recommends liquid clustering first and verifying any improvement. Liquid clustering works for low and high cardinality columns, so `card_id` and the timestamp can both be keys."
       }
     ],
     "tags": [
       "5.6",
       "Partitioning",
-      "Liquid Clustering",
-      "Conversion"
+      "Liquid clustering",
+      "table size",
+      "cardinality"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/delta/clustering"
+      "https://docs.databricks.com/aws/en/tables/partitions",
+      "https://docs.databricks.com/aws/en/tables/clustering"
     ]
   },
   {
@@ -131,7 +133,8 @@
       "Migration"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/delta/clustering"
+      "https://docs.databricks.com/aws/en/tables/convert-to-liquid-clustering",
+      "https://docs.databricks.com/aws/en/tables/clustering"
     ]
   },
   {

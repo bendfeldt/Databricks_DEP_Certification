@@ -64,40 +64,43 @@
       "Hashing"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/udf/unity-catalog",
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/common-patterns"
     ]
   },
   {
-    "pregunta": "Which pair correctly describes generalization and suppression?",
+    "pregunta": "The `hr.core.employees.salary` column is `DOUBLE`. Members of `hr` must see exact salaries, members of `managers` must see salaries generalized to the nearest thousand, and everyone else must have the value suppressed. The engineer will attach the function as a column mask. Which function meets the requirement and runs without errors?",
     "opciones": [
       {
-        "texto_opcion": "Generalization lowers precision (age to 30–39, ZIP to 3 digits); suppression removes or nulls too-identifying values",
+        "texto_opcion": "`RETURNS DOUBLE RETURN CASE WHEN is_account_group_member('hr') THEN salary WHEN is_account_group_member('managers') THEN ROUND(salary / 1000) * 1000 ELSE NULL END`",
         "es_correcta": true,
-        "explicacion": "Both reduce re-identification risk while keeping data useful; suppression can also drop whole records."
+        "explicacion": "Rounding to the nearest thousand lowers precision (generalization) and `NULL` removes the value (suppression). Every branch returns a value castable to the `DOUBLE` column, which the docs require for mask functions."
       },
       {
-        "texto_opcion": "Generalization adds calibrated random noise to each value; suppression sorts the records to break the link to their source",
+        "texto_opcion": "`RETURNS STRING RETURN CASE WHEN is_account_group_member('hr') THEN CAST(salary AS STRING) WHEN is_account_group_member('managers') THEN '~' || CAST(ROUND(salary / 1000) AS STRING) || 'k' ELSE 'CONFIDENTIAL' END`",
         "es_correcta": false,
-        "explicacion": "Adding noise is perturbation; sorting doesn't hide anything."
+        "explicacion": "The mask output is cast to the column's `DOUBLE` type; strings such as `'CONFIDENTIAL'` cannot be cast to `DOUBLE`, so queries fail at runtime, as the documented `mask_salary_as_text` example shows."
       },
       {
-        "texto_opcion": "Generalization deletes outlier rows; suppression replaces values with their group average",
+        "texto_opcion": "`RETURNS DOUBLE RETURN CASE WHEN is_account_group_member('hr') THEN salary WHEN is_account_group_member('managers') THEN salary + rand() * 1000 ELSE NULL END`",
         "es_correcta": false,
-        "explicacion": "Incorrect definitions."
+        "explicacion": "Adding random noise is perturbation, not generalization; it is also non-deterministic, which the guidance for masking functions advises against because it limits optimization."
       },
       {
-        "texto_opcion": "Both encrypt values with a key, differing only in whether the key is stored in the catalog",
+        "texto_opcion": "`RETURNS DOUBLE RETURN CASE WHEN is_account_group_member('hr') THEN salary WHEN is_account_group_member('managers') THEN salary ELSE ROUND(salary / 1000) * 1000 END`",
         "es_correcta": false,
-        "explicacion": "Neither is encryption."
+        "explicacion": "This shows exact salaries to managers and generalized salaries to everyone else, so nothing is suppressed and managers see more than allowed."
       }
     ],
     "tags": [
       "6.3",
       "Generalization",
-      "Suppression"
+      "Suppression",
+      "column mask"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/gdpr"
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/common-patterns",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/"
     ]
   },
   {

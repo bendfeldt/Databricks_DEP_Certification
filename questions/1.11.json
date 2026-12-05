@@ -201,36 +201,37 @@
     ]
   },
   {
-    "pregunta": "A legacy project uses the pandas API on Spark (`pyspark.pandas`). Its tests call `assertPandasOnSparkEqual`, and the team is upgrading to a Databricks Runtime based on Apache Spark 4.0. Some expected frames are built with `int64` columns while actual results are `int32`, and the team considers that difference acceptable. What should they use?",
+    "pregunta": "A module contains `drop_test_accounts(df)`, which removes rows whose `email` ends in `@example.test`, and `purge_accounts(table_name)`, which deletes those rows from a table in place. A new pytest suite calls both functions against `prod.crm.accounts` because \"that is where the real edge cases are\". A reviewer blocks the merge. Following the Databricks unit testing guidance, how should the tests be written?",
     "opciones": [
       {
-        "texto_opcion": "Keep `assertPandasOnSparkEqual`, which remains the recommended function for pandas API on Spark in Spark 4.0",
-        "es_correcta": false,
-        "explicacion": "assertPandasOnSparkEqual is deprecated since Spark 3.5.1 and scheduled to be removed in Spark 4.0."
-      },
-      {
-        "texto_opcion": "`assertDataFrameEqual` directly on the pandas-on-Spark frames with `check_dtype=False`",
-        "es_correcta": false,
-        "explicacion": "`check_dtype` is an argument of the pandas-style assert_frame_equal, which is the documented function for pandas API on Spark objects."
-      },
-      {
-        "texto_opcion": "`assert_frame_equal` from the pandas API on Spark testing utilities with `check_dtype=False`",
+        "texto_opcion": "Build fake DataFrames with `spark.createDataFrame(data, schema)` that mirror production columns and edge cases, and test on them",
         "es_correcta": true,
-        "explicacion": "The Databricks blog notes that assertPandasOnSparkEqual is deprecated from Spark 3.5.1 and scheduled for removal in 4.0, and that pandas API on Spark offers assert_frame_equal (same API as pandas), whose `check_dtype` argument ignores column data types."
+        "explicacion": "The Databricks unit testing page says it is a best practice not to run unit tests against functions that work with production data, especially functions that add, remove or change data, and to run them on non-production data, for example fake data created as close as possible to production."
       },
       {
-        "texto_opcion": "`assertSchemaEqual` on both frames, which ignores integer width differences by default",
+        "texto_opcion": "Keep testing against `prod.crm.accounts`, but run `RESTORE TABLE` to the version before the tests once the suite has finished",
         "es_correcta": false,
-        "explicacion": "assertSchemaEqual compares data types, so int64 vs int32 would be reported as a difference, and it does not compare values."
+        "explicacion": "The data-changing function still runs against production, and restoring the table would also discard writes made by other workloads during the tests. The guidance is to test on non-production data."
+      },
+      {
+        "texto_opcion": "Run the suite as the first task of the production job, so the tests always see current data and stop the run if a check fails",
+        "es_correcta": false,
+        "explicacion": "This still runs data-changing tests against production data and finds defects only after deployment; unit tests belong on fake or non-production data before merge."
+      },
+      {
+        "texto_opcion": "Replace `spark` with a `MagicMock` in every test and assert that `purge_accounts` issued a DELETE statement with the expected table name",
+        "es_correcta": false,
+        "explicacion": "Mocking the session only checks the wiring; no DataFrame is evaluated, so the filtering logic and its edge cases are never actually tested."
       }
     ],
     "tags": [
       "1.11",
-      "pandas API on Spark",
-      "assert_frame_equal"
+      "pytest",
+      "test data",
+      "best practices"
     ],
     "fuente": [
-      "https://www.databricks.com/blog/simplify-pyspark-testing-dataframe-equality-functions"
+      "https://docs.databricks.com/aws/en/notebooks/testing"
     ]
   },
   {

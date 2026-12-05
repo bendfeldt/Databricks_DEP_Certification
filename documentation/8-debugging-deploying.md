@@ -1,5 +1,7 @@
 # Domain 8 — Debugging and Deploying (10%)
 
+> Official training named in the exam guide: instructor-led *Advanced Data Engineering with Databricks*; self-paced *Databricks Performance Optimization* (8.1) and *Automated Deployment with Declarative Automation Bundles* (8.3, 8.4). Courses are in [Databricks Academy](https://academy.databricks.com). See also the [AI Prep Guide](https://www.databricks.com/sites/default/files/2026-06/ai-prep-guide-any-databricks-certification.pdf) and practise hands-on in [Databricks Free Edition](https://www.databricks.com/learn/free-edition).
+
 ## 8.1 Choosing a diagnostic source
 
 | Question | Source |

@@ -1,6 +1,8 @@
 # Domain 2 — Data Ingestion & Acquisition (12%)
 
 > Since the Oct 2026 guide, *Data Sharing and Federation* is folded into this domain: OpenSharing (formerly Delta Sharing), Clean Rooms and Lakehouse Federation all live here.
+>
+> Official training named in the exam guide: instructor-led *Advanced Data Engineering with Databricks*; self-paced *Advanced Techniques with Apache Spark™ Declarative Pipeline* (2.2). Courses are in [Databricks Academy](https://academy.databricks.com). See also the [AI Prep Guide](https://www.databricks.com/sites/default/files/2026-06/ai-prep-guide-any-databricks-certification.pdf) and practise hands-on in [Databricks Free Edition](https://www.databricks.com/learn/free-edition).
 
 ## 2.1 Formats and sources
 

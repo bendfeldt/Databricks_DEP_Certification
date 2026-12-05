@@ -1,5 +1,7 @@
 # Domain 5 — Cost & Performance Optimization (15%)
 
+> Official training named in the exam guide: instructor-led *Advanced Data Engineering with Databricks*; self-paced *Databricks Performance Optimization*. Courses are in [Databricks Academy](https://academy.databricks.com). See also the [AI Prep Guide](https://www.databricks.com/sites/default/files/2026-06/ai-prep-guide-any-databricks-certification.pdf) and practise hands-on in [Databricks Free Edition](https://www.databricks.com/learn/free-edition).
+
 ## 5.1 Managed tables + Predictive Optimization + Liquid Clustering
 
 - **UC managed tables**: Databricks manages files and lifecycle → enables Predictive Optimization, automatic cleanup after `DROP` (after retention), and future optimizations.
@@ -20,6 +22,8 @@
 - Liquid Clustering is **incompatible** with partitioning and Z-ORDER on the same table.
 
 ## 5.3 Caching
+
+The exam guide says **Delta cache**; current docs call the same feature the **disk cache**. The objective is about repeated reads of the same data.
 
 | | Disk (Delta) cache | Spark cache (`df.cache()`, `CACHE TABLE`) |
 |---|---|---|

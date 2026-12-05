@@ -1,5 +1,7 @@
 # Domain 6 — Ensuring Data Security and Compliance (8%)
 
+> Official training named in the exam guide: instructor-led *Advanced Data Engineering with Databricks*; self-paced *Databricks Data Privacy*. Courses are in [Databricks Academy](https://academy.databricks.com). See also the [AI Prep Guide](https://www.databricks.com/sites/default/files/2026-06/ai-prep-guide-any-databricks-certification.pdf) and practise hands-on in [Databricks Free Edition](https://www.databricks.com/learn/free-edition).
+
 ## 6.1 Least-privilege access control
 
 | Need | Grant |

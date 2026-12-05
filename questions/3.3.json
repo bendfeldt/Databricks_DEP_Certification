@@ -408,71 +408,72 @@
     ]
   },
   {
-    "pregunta": "A team redacts support transcripts with:\n\n```sql\nSELECT ai_mask(transcript, array('NAME', 'EMAIL_ADDRESS')) FROM tickets\n```\n\nThey expected placeholders such as `[NAME]` and a VARIANT result, but they get a STRING in which values are replaced with `[MASKED]`. The workspace has no compliance security profile and the version 2.0 Beta is enabled.\n\nWhat is the cause?",
+    "pregunta": "A fraud team serves a scikit-learn model on the custom Model Serving endpoint `spam-classification-endpoint`. Its signature expects the input features `timestamp`, `sender` and `text`, and it returns a boolean. A SQL step in the nightly pipeline must score every row of `messages` (columns `timestamp`, `from_number`, `text`) and store the result as a BOOLEAN column `is_spam`.\n\nWhich call should the step use?",
     "opciones": [
       {
-        "texto_opcion": "The classifier names must be lowercase, so version 2.0 did not recognise them and fell back to generic masking",
+        "texto_opcion": "`CAST(ai_query('spam-classification-endpoint', concat('timestamp=', timestamp, ' sender=', from_number, ' text=', text)) AS BOOLEAN)`",
         "es_correcta": false,
-        "explicacion": "Classifier names are case-insensitive, so NAME and EMAIL_ADDRESS are valid as written; the problem is that the version option was not passed."
+        "explicacion": "A single concatenated STRING request is the pattern for foundation and external model endpoints; a custom model expects its input features, not a prompt."
       },
       {
-        "texto_opcion": "Without the version 2.0 option the call runs version 1.0, which reads the names as labels and returns `[MASKED]`",
+        "texto_opcion": "`ai_query('spam-classification-endpoint', named_struct('timestamp', timestamp, 'sender', from_number, 'text', text), returnType => 'BOOLEAN')`",
         "es_correcta": true,
-        "explicacion": "Version 1.0 is the default; classifier names passed without the version option are read as labels, and version 1.0 returns a STRING with [MASKED]."
+        "explicacion": "For a custom model endpoint, the request can be a STRUCT whose field names match the input features the endpoint expects, and returnType sets the result type, as in the documented spam-classification example."
       },
       {
-        "texto_opcion": "Version 2.0 returns `[MASKED]` for any classifier outside its 18-classifier default set",
+        "texto_opcion": "`ai_classify(text, '[\"spam\", \"not_spam\"]')`, then compare the returned label with `'spam'` to derive the BOOLEAN value stored in the `is_spam` column",
         "es_correcta": false,
-        "explicacion": "NAME and EMAIL_ADDRESS are in the default set, and version 2.0 uses classifier placeholders such as [NAME]."
+        "explicacion": "ai_classify uses a Databricks-managed model and only reads the text; it does not call the team's trained endpoint or use the other features."
       },
       {
-        "texto_opcion": "Version 2.0 only masks text extracted by `ai_parse_document`, so plain STRING columns use version 1.0 automatically",
+        "texto_opcion": "`ai_query('spam-classification-endpoint', array(CAST(timestamp AS STRING), from_number, text), returnType => 'BOOLEAN')`",
         "es_correcta": false,
-        "explicacion": "Version 2.0 accepts a STRING content argument; the version is chosen by the options map."
+        "explicacion": "An array has no field names, so the values cannot be matched to the timestamp, sender and text features; the request should be a STRUCT with matching names."
       }
     ],
     "tags": [
       "3.3",
       "AI functions",
-      "ai_mask",
-      "Troubleshooting"
+      "ai_query",
+      "Custom model endpoint"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_mask"
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_query",
+      "https://docs.databricks.com/aws/en/large-language-models/ai-functions"
     ]
   },
   {
-    "pregunta": "A healthcare company's workspace runs with the compliance security profile for HIPAA. The data team wants to redact patient names and phone numbers from free-text clinical notes using an AI function inside a scheduled job, and has read that a newer version of the function uses a Databricks-built detection model.\n\nWhich statement is correct?",
+    "pregunta": "An enrichment step must add a one-sentence English summary to each row of `support_tickets` using the Databricks-hosted chat model `databricks-meta-llama-3-3-70b-instruct`. The engineer reuses a call that works for the team's custom feature-based endpoint:\n\n```sql\nSELECT ticket_id,\n       ai_query('databricks-meta-llama-3-3-70b-instruct',\n                named_struct('body', body)) AS summary\nFROM support_tickets\n```\n\nThe query is rejected. Which rewrite follows the documented request format?",
     "opciones": [
       {
-        "texto_opcion": "Use `ai_mask` version 2.0, because only the Databricks-built detection model is HIPAA compliant",
+        "texto_opcion": "Keep the STRUCT and add `returnType => 'STRING'` so the hosted model knows to return text instead of a struct",
         "es_correcta": false,
-        "explicacion": "Version 1.0 is the HIPAA compliant Public Preview; version 2.0 is Beta and excluded from compliance-profile workspaces."
+        "explicacion": "returnType describes the expected output; the problem is the request type, which must be a STRING for foundation model endpoints."
       },
       {
-        "texto_opcion": "Use `ai_mask` version 1.0, because version 2.0 isn't available on workspaces with the compliance security profile",
+        "texto_opcion": "Pass the column as `named_struct('messages', body)` so the STRUCT field matches the chat API's input name",
+        "es_correcta": false,
+        "explicacion": "For Foundation Model APIs and external model endpoints, the request must be a STRING, not a STRUCT expression."
+      },
+      {
+        "texto_opcion": "Pass a STRING prompt, for example `'Summarize this ticket in one English sentence: ' || body`, as the request",
         "es_correcta": true,
-        "explicacion": "The docs state that ai_mask version 2.0 is not available on workspaces with the compliance security profile, such as HIPAA, and that version 1.0 should be used there."
+        "explicacion": "For a Databricks Foundation Model APIs or external model endpoint the request must be a STRING; the prompt and the column can be concatenated with ||, CONCAT() or format_string()."
       },
       {
-        "texto_opcion": "Use `ai_mask` with no options, because it selects version 2.0 automatically on compliance-profile workspaces",
+        "texto_opcion": "Wrap the call with `failOnError => false`, so that the STRUCT request is converted to text when the model rejects it",
         "es_correcta": false,
-        "explicacion": "Without options, the function always runs version 1.0, the default."
-      },
-      {
-        "texto_opcion": "AI functions cannot be used on compliance-profile workspaces, so the team must write regular expressions",
-        "es_correcta": false,
-        "explicacion": "ai_mask version 1.0 is documented for use on these workspaces."
+        "explicacion": "failOnError only adds an error message to the result instead of failing; it does not convert the request into a valid format."
       }
     ],
     "tags": [
       "3.3",
       "AI functions",
-      "ai_mask",
-      "Compliance"
+      "ai_query",
+      "Foundation models"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_mask"
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/ai_query"
     ]
   },
   {

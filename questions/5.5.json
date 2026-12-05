@@ -135,36 +135,37 @@
     ]
   },
   {
-    "pregunta": "A data engineer wants a consultant to review the query profile of a slow statement that ran on a production SQL warehouse. The consultant is not a member of the workspace. A teammate who is a workspace member also needs to view profiles of other users' queries on that warehouse. Which combination follows the documented approach?",
+    "pregunta": "Every weekday between 9:00 and 9:30, dashboard queries on a Pro SQL warehouse (cluster size Medium, min 1 / max 1 cluster) take about 45 seconds, while the same queries take 6 seconds in the afternoon. In their query profiles, the wall-clock breakdown shows most of the time before execution starts, operator metrics show no spill, and the details panel lists the `EXCESSIVE_QUEUE_TIME` insight. Which change follows the documented recommendation?",
     "opciones": [
       {
-        "texto_opcion": "Share the profile URL with the consultant, and grant the teammate CAN USE on the warehouse",
+        "texto_opcion": "Raise the warehouse cluster size from Medium to Large so each query gets more memory and cores",
         "es_correcta": false,
-        "explicacion": "The URL works only for users with CAN MANAGE on the query, and CAN USE is not the documented permission for viewing others' query profiles."
+        "explicacion": "A larger cluster size is the documented remedy for `DATA_SPILL` (memory pressure). The bottleneck here is time spent waiting in the queue, which the insight addresses by adding clusters."
       },
       {
-        "texto_opcion": "Share the profile URL with both, because profile URLs are readable by any authenticated Databricks user",
-        "es_correcta": false,
-        "explicacion": "Sharing the URL is documented only for users with CAN MANAGE on the query; others need the downloaded JSON."
-      },
-      {
-        "texto_opcion": "Send the consultant the downloaded JSON profile; grant the teammate CAN MONITOR on the warehouse",
+        "texto_opcion": "Increase the warehouse's maximum number of clusters so concurrent queries are spread across more clusters",
         "es_correcta": true,
-        "explicacion": "Users without CAN MANAGE on the query, or outside the workspace, receive the profile as a downloaded JSON that they import in query history. Viewing profiles requires owning the query or at least CAN MONITOR on the warehouse."
+        "explicacion": "`EXCESSIVE_QUEUE_TIME` means the query waited in the warehouse queue; its documented recommendation is to increase the maximum number of clusters on the warehouse to reduce queue time."
       },
       {
-        "texto_opcion": "Export the Spark UI event log for the consultant, and add the teammate to the workspace admins group",
+        "texto_opcion": "Run `OPTIMIZE` on the tables the dashboard reads so scans touch fewer, larger files",
         "es_correcta": false,
-        "explicacion": "The documented way to share outside the workspace is the JSON download; admin rights are far more than the least privilege needed to view profiles."
+        "explicacion": "Compaction is the recommendation for `DATA_FILE_SIZE`; it does not shorten time spent queued before the query runs."
+      },
+      {
+        "texto_opcion": "Add `BROADCAST` hints to the dashboard joins so the shuffle stage is removed from each plan",
+        "es_correcta": false,
+        "explicacion": "Join hints change the execution plan, but the profile shows the time is spent before execution, waiting in the queue."
       }
     ],
     "tags": [
       "5.5",
       "Query profile",
-      "permissions",
-      "sharing"
+      "performance insights",
+      "queueing"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/queries/performance-insights",
       "https://docs.databricks.com/aws/en/sql/user/queries/query-profile"
     ]
   },
@@ -720,35 +721,37 @@
     ]
   },
   {
-    "pregunta": "An engineer compares a SQL warehouse query's `EXPLAIN` output with its query profile. `EXPLAIN` lists several operators that do not appear in the profile's graph, and she wants to check their row counts and time because she suspects one of them is expensive. The profile also offers a Top operators view and DAG metric options such as Time spent, Memory peak and Rows.\n\nHow can she see every operation and its metrics in the profile?",
+    "pregunta": "A nightly report on a SQL warehouse runs `SELECT *` over `main.support.tickets` (including a large `transcript` STRING column and an `attachments` ARRAY column), then sorts and aggregates by `account_id`. The query profile shows the sort and aggregate operators dominating time spent with large spill to disk, and the `DATA_SPILL` insight. Files are well sized and statistics are complete. Which actions match the documented recommendation for this insight?",
     "opciones": [
       {
-        "texto_opcion": "Use the kebab menu to select Enable verbose mode, since operations unlikely to be bottlenecks hide their metrics by default",
+        "texto_opcion": "Increase the warehouse's maximum number of clusters, so that the sort runs on several clusters at once",
+        "es_correcta": false,
+        "explicacion": "Adding clusters is the documented remedy for `EXCESSIVE_QUEUE_TIME`: extra clusters absorb more concurrent queries, but they do not give the spilling operators of this query more memory."
+      },
+      {
+        "texto_opcion": "Run `ANALYZE TABLE ... COMPUTE DELTA STATISTICS` so that more files are skipped before the sort starts",
+        "es_correcta": false,
+        "explicacion": "Statistics are already complete, and Delta statistics address `COVERAGE_STATS_DELTA`, not memory pressure in sort and aggregate operators."
+      },
+      {
+        "texto_opcion": "Increase the warehouse size, and project only needed columns, dropping large ones such as `transcript`",
         "es_correcta": true,
-        "explicacion": "The query profile page says some operations hide metrics by default because they are unlikely bottlenecks, and that selecting Enable verbose mode from the kebab menu shows all operations and additional metrics."
+        "explicacion": "`DATA_SPILL` means data spilled to disk because it did not fit in memory. The documented recommendation is to increase the warehouse size to add memory and to reduce the rows, columns, or size of large columns (strings, arrays, maps, structs)."
       },
       {
-        "texto_opcion": "Download the profile as JSON and import it in Query History, because imported profiles include operators hidden in the workspace UI",
+        "texto_opcion": "Run `OPTIMIZE` on the table so the scan reads fewer, larger files and the operators need less memory",
         "es_correcta": false,
-        "explicacion": "Download and import are for sharing profiles with users who lack CAN MANAGE or workspace access; an imported profile is only loaded into the browser session and is not a way to reveal hidden operations."
-      },
-      {
-        "texto_opcion": "Switch the DAG metric from Time spent to Rows, which forces operators with no time attributed to them into the graph",
-        "es_correcta": false,
-        "explicacion": "Changing the DAG metric changes what the graph reports for displayed operators; showing hidden operations is done with verbose mode."
-      },
-      {
-        "texto_opcion": "Open the Top operators view, which lists every operator in the plan ordered by cost, including hidden ones",
-        "es_correcta": false,
-        "explicacion": "Top operators surfaces the most expensive operators to find optimization opportunities; it is not the documented way to reveal operations hidden by default."
+        "explicacion": "Compaction addresses `DATA_FILE_SIZE`; files are already well sized, and file count does not change how much data the sort and aggregate must hold in memory."
       }
     ],
     "tags": [
       "5.5",
       "Query profile",
-      "verbose mode"
+      "performance insights",
+      "spill"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/queries/performance-insights",
       "https://docs.databricks.com/aws/en/sql/user/queries/query-profile"
     ]
   }

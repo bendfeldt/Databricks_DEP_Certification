@@ -1,7 +1,9 @@
 # Domain 1 — Developing Code for Data Processing using Python and SQL (23%)
 
 > The heaviest domain. Expect scenario questions on bundle project layout, dependency troubleshooting, UDF choice, Lakeflow (Spark Declarative) Pipelines, AUTO CDC, Structured Streaming and Lakeflow Jobs control flow.
-> Naming: *Lakeflow Pipelines* = Lakeflow Spark Declarative Pipelines (formerly DLT). *Declarative Automation Bundles* = formerly Databricks Asset Bundles (DABs). *AUTO CDC* = formerly `APPLY CHANGES`.
+> Naming: *Lakeflow Pipelines* = Lakeflow Spark Declarative Pipelines (formerly DLT); the guide also calls the framework *Apache Spark™ Declarative Pipelines*. *Declarative Automation Bundles* = formerly Databricks Asset Bundles (DABs). *AUTO CDC* = formerly `APPLY CHANGES`.
+>
+> Official training named in the exam guide: instructor-led *Advanced Data Engineering with Databricks*; self-paced *Advanced Techniques with Apache Spark™ Declarative Pipeline* (1.4, 1.6-1.8) and *Automated Deployment with Declarative Automation Bundles* (1.1, 1.2). Courses are in [Databricks Academy](https://academy.databricks.com). See also the [AI Prep Guide](https://www.databricks.com/sites/default/files/2026-06/ai-prep-guide-any-databricks-certification.pdf) and practise hands-on in [Databricks Free Edition](https://www.databricks.com/learn/free-edition).
 
 ## 1.1 Python project structure for bundles
 

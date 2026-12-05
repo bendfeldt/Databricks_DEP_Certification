@@ -1,5 +1,7 @@
 # Domain 9 — Data Modeling (5%)
 
+> Official training named in the exam guide: instructor-led *Advanced Data Engineering with Databricks*; self-paced *Databricks Performance Optimization* (9.1). Courses are in [Databricks Academy](https://academy.databricks.com). See also the [AI Prep Guide](https://www.databricks.com/sites/default/files/2026-06/ai-prep-guide-any-databricks-certification.pdf) and practise hands-on in [Databricks Free Edition](https://www.databricks.com/learn/free-edition).
+
 ## 9.1 Scalable table layouts (Delta / Iceberg)
 
 1. **Partition by grain** only when the table is very large (Databricks: < 1 TB never; 1–100 TB prefer Liquid Clustering; ~100 TB+ may benefit) and has a coarse, low-cardinality column that matches lifecycle/queries (usually date). Each partition should hold ≥ ~1 GB.

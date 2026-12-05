@@ -62,7 +62,8 @@
       "Liquid Clustering"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/delta/clustering"
+      "https://docs.databricks.com/aws/en/tables/automatic-liquid-clustering",
+      "https://docs.databricks.com/aws/en/tables/clustering"
     ]
   },
   {
@@ -167,69 +168,73 @@
     ]
   },
   {
-    "pregunta": "A team enables deletion vectors on a large Delta table that receives frequent MERGE upserts. The MERGE job runs on a classic cluster **without Photon** using Databricks Runtime 13.3 LTS. After enabling the feature, MERGE latency is unchanged, while a DELETE job on the same runtime got much faster.\n\nWhat explains this, according to the client compatibility table?",
+    "pregunta": "A 6 TB Unity Catalog managed Delta table `crm.accounts` is unpartitioned and has no clustering. Every hour, MERGE statements update a few hundred rows spread across thousands of large files, and each run rewrites hundreds of gigabytes. Analysts query the table almost always with `WHERE account_id = ...`, and those queries scan most files. All readers and writers are Databricks SQL warehouses and Photon clusters on Databricks Runtime 16.4 LTS.\n\nWhich change addresses both the write amplification and the poor data skipping?",
     "opciones": [
       {
-        "texto_opcion": "MERGE uses deletion vectors only when the table is partitioned on the merge key, which keeps changed rows in fewer files",
+        "texto_opcion": "Partition the table by `account_id` and keep deletion vectors disabled so that each MERGE rewrites only one partition",
         "es_correcta": false,
-        "explicacion": "Partitioning is not a documented requirement for deletion vectors; the compatibility table ties MERGE support to runtime and Photon."
+        "explicacion": "Partitioning on a high-cardinality ID creates huge numbers of tiny partitions; Databricks recommends liquid clustering instead of partitioning for tables of 1-100 TB, and without deletion vectors MERGE still rewrites whole files."
       },
       {
-        "texto_opcion": "Deletion vectors never accelerate MERGE; only DELETE and UPDATE can mark rows without rewriting the Parquet files",
+        "texto_opcion": "Enable deletion vectors on the table and run a nightly `OPTIMIZE crm.accounts ZORDER BY (account_id)` job",
         "es_correcta": false,
-        "explicacion": "Deletion vectors accelerate DELETE, UPDATE and MERGE; the limitation here is the runtime version without Photon."
+        "explicacion": "Deletion vectors fix the write amplification, but Z-ordering is a manually scheduled, non-incremental layout that liquid clustering replaces, and predictive optimization never runs ZORDER."
       },
       {
-        "texto_opcion": "Without Photon, MERGE writes deletion vectors only from Databricks Runtime 14.3 LTS; DELETE has support from 12.2 LTS",
+        "texto_opcion": "Enable deletion vectors and cluster the table with `ALTER TABLE crm.accounts CLUSTER BY (account_id)`",
         "es_correcta": true,
-        "explicacion": "The compatibility table shows that on Databricks Runtime without Photon, DELETE supports deletion vectors from 12.2 LTS, UPDATE from 14.1 and MERGE from 14.3 LTS. With Photon, MERGE, UPDATE and DELETE are supported from 12.2 LTS."
+        "explicacion": "Deletion vectors mark changed rows instead of rewriting whole Parquet files, which accelerates MERGE, UPDATE and DELETE (Photon supports this from 12.2 LTS). Liquid clustering on the common filter column provides data skipping and is maintained incrementally by OPTIMIZE or predictive optimization."
       },
       {
-        "texto_opcion": "The table must also have row tracking enabled before MERGE can use deletion vectors on any Databricks Runtime version",
+        "texto_opcion": "Cluster the table with `ALTER TABLE crm.accounts CLUSTER BY (account_id)` and rely on clustering alone to shrink the MERGE rewrites",
         "es_correcta": false,
-        "explicacion": "Row tracking is a separate feature and not a documented prerequisite for writing deletion vectors."
+        "explicacion": "Clustering improves skipping for the filters, but without deletion vectors any modified row still forces its entire data file to be rewritten, so the write amplification remains."
       }
     ],
     "tags": [
       "5.2",
-      "deletion vectors",
-      "runtime support",
-      "very hard"
+      "Deletion vectors",
+      "Liquid Clustering",
+      "access pattern"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/tables/features/deletion-vectors"
+      "https://docs.databricks.com/aws/en/tables/features/deletion-vectors",
+      "https://docs.databricks.com/aws/en/tables/clustering",
+      "https://docs.databricks.com/aws/en/tables/partitions"
     ]
   },
   {
-    "pregunta": "A 400 TB Delta table with deletion vectors must be purged monthly with `REORG TABLE ... APPLY (PURGE)`. Only a small fraction of files contain soft-deleted rows, and the table has never had a column dropped. The purge takes many hours, mostly scanning Parquet footers.\n\nWhich change does the documentation suggest?",
+    "pregunta": "Deletion vectors were auto-enabled on a new Delta table `ops.shipments`. A partner's read-only job that uses an open-source Delta Lake client without deletion vector support can no longer read the table. The team wants to keep the table name, its data and its Databricks workloads, and restore the partner's read access. They run Databricks Runtime 16.4 LTS.\n\nWhich action does the documentation support?",
     "opciones": [
       {
-        "texto_opcion": "Set `spark.databricks.delta.reorg.purgeMode` to `rows` so only files with soft deletes are handled",
+        "texto_opcion": "Run `ALTER TABLE ops.shipments SET TBLPROPERTIES ('delta.enableDeletionVectors' = false)`, which downgrades the protocol",
+        "es_correcta": false,
+        "explicacion": "Turning the property off stops new deletion vectors from being written, but on its own it does not downgrade the table protocol, so clients without deletion vector support still cannot read the table."
+      },
+      {
+        "texto_opcion": "Run `REORG TABLE ops.shipments APPLY (PURGE)` so that the files no longer contain soft-deleted rows",
+        "es_correcta": false,
+        "explicacion": "REORG ... APPLY (PURGE) rewrites files to apply soft deletes, but the table protocol still requires deletion vector support, so the partner's reader stays blocked."
+      },
+      {
+        "texto_opcion": "Run `VACUUM ops.shipments RETAIN 0 HOURS` so that the deletion vector files are physically removed",
+        "es_correcta": false,
+        "explicacion": "VACUUM only removes files that are no longer referenced by the table; it does not rewrite data or change the table protocol."
+      },
+      {
+        "texto_opcion": "Run `ALTER TABLE ops.shipments DROP FEATURE deletionVectors`, which rewrites files and downgrades the protocol",
         "es_correcta": true,
-        "explicacion": "By default purge mode is `all`, which scans all Parquet footers for dropped column data and soft-deleted rows. Setting it to `rows` limits the work to files with soft-deleted rows, which can help on large tables with no dropped columns."
-      },
-      {
-        "texto_opcion": "Set `spark.databricks.delta.reorg.purgeMode` to `all`, which skips the footer scan for files without deletion vectors",
-        "es_correcta": false,
-        "explicacion": "`all` is the default and is the mode that scans every footer, which causes the slow purge."
-      },
-      {
-        "texto_opcion": "Replace the REORG with `OPTIMIZE ... FULL`, which only touches files that contain deletion vector entries",
-        "es_correcta": false,
-        "explicacion": "OPTIMIZE FULL reclusters data for liquid clustering keys; it is not the documented way to speed up purges."
-      },
-      {
-        "texto_opcion": "Drop the deletion vectors feature before each purge and re-enable it afterward to avoid the footer scan",
-        "es_correcta": false,
-        "explicacion": "Dropping the feature itself triggers a purge-style rewrite (the purge mode setting applies to it too), so this adds work."
+        "explicacion": "In Databricks Runtime 16.4 LTS and above, DROP FEATURE turns off the properties that use the feature, rewrites data files to remove its traces, and downgrades the table protocol. The added checkpointProtection feature doesn't block read-only access from OSS Delta Lake clients."
       }
     ],
     "tags": [
       "5.2",
-      "deletion vectors",
-      "purge performance"
+      "Deletion vectors",
+      "client compatibility",
+      "DROP FEATURE"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/tables/features/drop-feature",
       "https://docs.databricks.com/aws/en/tables/features/deletion-vectors"
     ]
   },
@@ -741,7 +746,7 @@
       "manifest generation"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/delta/deletion-vectors"
+      "https://docs.databricks.com/aws/en/tables/features/deletion-vectors"
     ]
   }
 ]
