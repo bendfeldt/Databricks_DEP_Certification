@@ -1,0 +1,749 @@
+[
+  {
+    "pregunta": "A team runs scheduled `OPTIMIZE`, `VACUUM` and `ANALYZE` jobs for 300 Unity Catalog *external* Delta tables and keeps retuning their frequency. They want Databricks to decide when maintenance runs, while keeping table names, permissions and history.\n\nWhich change achieves this?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `delta.autoOptimize.autoCompact` and `optimizeWrite` on each table and drop the maintenance jobs",
+        "es_correcta": false,
+        "explicacion": "Auto compaction and optimized writes reduce small files at write time but never run VACUUM or collect statistics."
+      },
+      {
+        "texto_opcion": "Convert the tables with `ALTER TABLE ... SET MANAGED` and enable predictive optimization on their catalog",
+        "es_correcta": true,
+        "explicacion": "Correct. Predictive optimization runs OPTIMIZE, VACUUM and ANALYZE only on Unity Catalog managed tables; SET MANAGED converts in place while retaining name, permissions and history."
+      },
+      {
+        "texto_opcion": "Run `ALTER CATALOG ... ENABLE PREDICTIVE OPTIMIZATION` on the catalog and drop the maintenance jobs",
+        "es_correcta": false,
+        "explicacion": "Predictive optimization does not run on external tables, so the maintenance would simply stop."
+      },
+      {
+        "texto_opcion": "Switch the tables to `CLUSTER BY AUTO` so Databricks selects keys and schedules maintenance automatically",
+        "es_correcta": false,
+        "explicacion": "Automatic liquid clustering depends on predictive optimization, which does not run on external tables."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "Predictive Optimization",
+      "Managed tables"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
+    ]
+  },
+  {
+    "pregunta": "Predictive optimization is enabled at the account level. The `finance` catalog was explicitly set to `DISABLE` because of a legacy workload. A new schema `finance.reporting` should get predictive optimization, while all other schemas in `finance` must stay disabled.\n\nWhich statement achieves this?",
+    "opciones": [
+      {
+        "texto_opcion": "`ALTER CATALOG finance INHERIT PREDICTIVE OPTIMIZATION;`",
+        "es_correcta": false,
+        "explicacion": "This makes the whole catalog follow the account setting (ENABLE), turning it on for every schema in `finance`, not just `reporting`."
+      },
+      {
+        "texto_opcion": "`ALTER SCHEMA finance.reporting INHERIT PREDICTIVE OPTIMIZATION;`",
+        "es_correcta": false,
+        "explicacion": "INHERIT makes the schema follow its parent, the `finance` catalog, which is DISABLE, so nothing changes."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE ... ENABLE PREDICTIVE OPTIMIZATION;` on each existing table",
+        "es_correcta": false,
+        "explicacion": "Per-table overrides only cover existing tables; tables created later in the schema would still inherit DISABLE."
+      },
+      {
+        "texto_opcion": "`ALTER SCHEMA finance.reporting ENABLE PREDICTIVE OPTIMIZATION;`",
+        "es_correcta": true,
+        "explicacion": "Correct. The setting can be overridden at the schema level; tables in the schema (including future ones) inherit ENABLE, while other schemas keep inheriting DISABLE from the catalog."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "Predictive Optimization",
+      "Scope",
+      "Inheritance"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
+    ]
+  },
+  {
+    "pregunta": "A team's managed tables use `OPTIMIZE ... ZORDER BY (device_id)`. After enabling predictive optimization they removed their nightly ZORDER job. Months later, data skipping on `device_id` has degraded noticeably even though predictive optimization shows regular OPTIMIZE runs.\n\nWhat explains this and what is the low-maintenance fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Predictive optimization runs ZORDER only for tables over 1 TB; schedule manual ZORDER jobs for the smaller tables",
+        "es_correcta": false,
+        "explicacion": "There is no size-based ZORDER behavior; PO does not run ZORDER at all, and keeping manual ZORDER jobs keeps the overhead."
+      },
+      {
+        "texto_opcion": "VACUUM removed the Z-order statistics; add `device_id` to `delta.dataSkippingStatsColumns` and run ANALYZE",
+        "es_correcta": false,
+        "explicacion": "VACUUM deletes unreferenced files, not statistics; collecting stats does not restore co-location of `device_id` values across files."
+      },
+      {
+        "texto_opcion": "Predictive optimization must be told the Z-order columns; set them on each table with `ALTER TABLE ... SET TBLPROPERTIES`",
+        "es_correcta": false,
+        "explicacion": "No such property exists; PO's OPTIMIZE ignores Z-order, and the supported automatic layout path is liquid clustering."
+      },
+      {
+        "texto_opcion": "Predictive optimization never runs ZORDER and ignores Z-ordered files; convert to liquid clustering on `device_id`",
+        "es_correcta": true,
+        "explicacion": "Correct. PO's OPTIMIZE does not Z-order; with liquid clustering it clusters incrementally, so layout is maintained without a custom job."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "Predictive Optimization",
+      "Z-ORDER",
+      "Liquid Clustering"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
+    ]
+  },
+  {
+    "pregunta": "Which benefit is specific to Unity Catalog managed tables compared with external tables?",
+    "opciones": [
+      {
+        "texto_opcion": "DROP TABLE keeps the underlying data files in cloud storage so the table can always be re-created",
+        "es_correcta": false,
+        "explicacion": "That describes external tables; for managed tables DROP TABLE removes the data files after a retention period (UNDROP can recover them within 7 days)."
+      },
+      {
+        "texto_opcion": "Databricks manages files and layout, enabling Predictive Optimization and cleanup of data after DROP TABLE",
+        "es_correcta": true,
+        "explicacion": "Managed tables let Databricks optimize and manage files on your behalf."
+      },
+      {
+        "texto_opcion": "Each table can store its data at an arbitrary cloud path chosen with a LOCATION clause at creation",
+        "es_correcta": false,
+        "explicacion": "That describes external tables; Unity Catalog chooses the storage location of managed tables."
+      },
+      {
+        "texto_opcion": "Other engines can read the files directly by storage path, bypassing Unity Catalog permissions with no setup",
+        "es_correcta": false,
+        "explicacion": "Direct path access bypasses governance and isn't a benefit."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "Managed tables",
+      "Benefits"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/managed"
+    ]
+  },
+  {
+    "pregunta": "A team is enabling predictive optimization for the `sales` catalog, which holds 900 Unity Catalog managed Delta tables. Today they run three nightly jobs per table: `OPTIMIZE` (compaction and liquid clustering), `VACUUM`, and `ANALYZE TABLE ... COMPUTE STATISTICS`. Finance asks which jobs can be retired and how the replacement work is billed.\n\nWhich answer is accurate?",
+    "opciones": [
+      {
+        "texto_opcion": "All three can be retired; predictive optimization runs OPTIMIZE, VACUUM and ANALYZE on serverless jobs compute",
+        "es_correcta": true,
+        "explicacion": "Predictive optimization runs OPTIMIZE (including incremental clustering), VACUUM and ANALYZE on UC managed tables, using serverless compute for jobs billed with a serverless jobs SKU. Databricks recommends disabling scheduled OPTIMIZE jobs when predictive optimization is used."
+      },
+      {
+        "texto_opcion": "All three can be retired; the maintenance runs on the warehouse that last wrote to each table and is billed to it",
+        "es_correcta": false,
+        "explicacion": "The operations run on serverless compute for jobs and are billed under a serverless jobs SKU, not on the writer's warehouse."
+      },
+      {
+        "texto_opcion": "Only VACUUM can be retired; OPTIMIZE keeps running on schedule because predictive optimization never clusters data",
+        "es_correcta": false,
+        "explicacion": "OPTIMIZE run by predictive optimization triggers incremental clustering for enabled tables; what it never runs is ZORDER."
+      },
+      {
+        "texto_opcion": "Only OPTIMIZE and VACUUM can be retired; ANALYZE must remain a scheduled job on the team's own SQL warehouse",
+        "es_correcta": false,
+        "explicacion": "Predictive optimization also runs ANALYZE and collects statistics when data is written to managed tables, so the ANALYZE jobs are redundant too."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "predictive optimization",
+      "operations",
+      "billing"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization",
+      "https://docs.databricks.com/aws/en/tables/clustering"
+    ]
+  },
+  {
+    "pregunta": "Predictive optimization was enabled on the `archive` schema two weeks ago with `ALTER SCHEMA archive ENABLE PREDICTIVE OPTIMIZATION`. `DESCRIBE SCHEMA EXTENDED archive` shows it as enabled, yet `system.storage.predictive_optimization_operations_history` shows no operation at all for `archive.claims_2019`, a managed table that receives no new writes and still has many small files and unreferenced files.\n\nWhat should the team do?",
+    "opciones": [
+      {
+        "texto_opcion": "Run `ALTER TABLE archive.claims_2019 ENABLE PREDICTIVE OPTIMIZATION`, because tables do not inherit the setting from their schema",
+        "es_correcta": false,
+        "explicacion": "Tables inherit the setting from their schema and catalog; the catalog/schema already show it enabled, and the missing piece is a commit."
+      },
+      {
+        "texto_opcion": "Convert the table to an external table and back, because tables created before enablement need a new table ID to be picked up",
+        "es_correcta": false,
+        "explicacion": "No conversion is required; a single commit from Databricks compute, such as a VACUUM, starts maintenance."
+      },
+      {
+        "texto_opcion": "Wait for the next quarterly evaluation cycle, because predictive optimization only evaluates tables without recent commits four times a year",
+        "es_correcta": false,
+        "explicacion": "There is no quarterly cycle; once a table has the required commit, it is evaluated every day."
+      },
+      {
+        "texto_opcion": "Run `VACUUM` on the table once; a table needs a commit from Databricks compute before predictive optimization applies to it",
+        "es_correcta": true,
+        "explicacion": "After enabling predictive optimization, a table requires a commit from Databricks compute before maintenance applies to it; the docs say to run VACUUM once on a table with no new commits, after which it is evaluated daily."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "predictive optimization",
+      "prerequisites",
+      "troubleshooting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization",
+      "https://docs.databricks.com/aws/en/admin/system-tables/predictive-optimization"
+    ]
+  },
+  {
+    "pregunta": "Compliance requires that analysts can time-travel any managed table in the `finance` catalog up to 30 days back. Predictive optimization will be enabled for the catalog next week, and nobody wants to schedule their own VACUUM jobs.\n\nWhat should the team do before enabling it?",
+    "opciones": [
+      {
+        "texto_opcion": "Disable VACUUM for the catalog with `ALTER CATALOG finance DISABLE PREDICTIVE OPTIMIZATION` and keep OPTIMIZE enabled",
+        "es_correcta": false,
+        "explicacion": "That statement disables all predictive optimization for the catalog, not only VACUUM, and leaves the team to run maintenance manually."
+      },
+      {
+        "texto_opcion": "Set `delta.logRetentionDuration` to `30 days`, because the log retention controls which data files VACUUM can remove",
+        "es_correcta": false,
+        "explicacion": "Log retention keeps transaction log entries, but VACUUM removes data files outside the deleted-file retention window, which would still break time travel after 7 days."
+      },
+      {
+        "texto_opcion": "Nothing; predictive optimization keeps 30 days of files on every managed table",
+        "es_correcta": false,
+        "explicacion": "The default retention is 7 days; only materialized views and streaming tables have a 7-day floor, and nothing guarantees 30 days."
+      },
+      {
+        "texto_opcion": "Set `delta.deletedFileRetentionDuration` to `30 days`, the window that predictive optimization VACUUM uses",
+        "es_correcta": true,
+        "explicacion": "The VACUUM retention window used by predictive optimization comes from `delta.deletedFileRetentionDuration`, which defaults to 7 days; the docs say to set it before enabling predictive optimization to retain data longer for extended time travel."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "predictive optimization",
+      "VACUUM retention",
+      "time travel"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
+    ]
+  },
+  {
+    "pregunta": "To reduce storage cost, an engineer sets the following property on a managed table and on a streaming table produced by a Lakeflow pipeline, both with predictive optimization enabled:\n\n```sql\n'delta.deletedFileRetentionDuration' = '2 days'\n```\n\nTwo weeks later, storage on the managed table dropped as expected, but the streaming table still keeps about a week of unreferenced files.\n\nWhat explains the difference?",
+    "opciones": [
+      {
+        "texto_opcion": "Retention below 7 days is rejected on every table, so the managed table must have been vacuumed manually",
+        "es_correcta": false,
+        "explicacion": "The docs explicitly say predictive optimization supports values below 7 days for regular managed tables."
+      },
+      {
+        "texto_opcion": "For materialized views and streaming tables, predictive optimization keeps files at least 7 days even with a shorter setting",
+        "es_correcta": true,
+        "explicacion": "The docs state that predictive optimization supports retention under 7 days, but for materialized views and streaming tables it retains data files for a minimum of 7 days even if the property is set lower."
+      },
+      {
+        "texto_opcion": "Streaming tables cannot have table properties set, so the property was silently ignored on the streaming table",
+        "es_correcta": false,
+        "explicacion": "The behaviour comes from the documented minimum retention for MVs and STs, not from properties being ignored."
+      },
+      {
+        "texto_opcion": "Streaming tables are not maintained by predictive optimization, so their files are removed only by the pipeline's own VACUUM",
+        "es_correcta": false,
+        "explicacion": "Predictive optimization is recommended for UC managed tables including pipeline tables; the difference here is the 7-day minimum documented for MVs and STs."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "predictive optimization",
+      "materialized views",
+      "retention"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
+    ]
+  },
+  {
+    "pregunta": "On a managed table, the team notices that predictive optimization has not run compaction recently and wants to see why. Their clusters run Databricks Runtime 18 LTS. They need the most recent evaluation result for each operation type without querying system tables.\n\nWhich approach gives this information?",
+    "opciones": [
+      {
+        "texto_opcion": "Read `predictive_optimization_evaluations` from `DESCRIBE TABLE EXTENDED ... AS JSON` or the History tab",
+        "es_correcta": true,
+        "explicacion": "On DBR 18 LTS and above, `DESCRIBE TABLE EXTENDED ... AS JSON` returns `predictive_optimization_evaluations` with the latest result per operation type (COMPACTION, CLUSTERING, AUTO_CLUSTERING_COLUMN_SELECTION, VACUUM), and Catalog Explorer's History tab shows skipped runs with a Not applied label and the reason."
+      },
+      {
+        "texto_opcion": "Run `DESCRIBE SCHEMA EXTENDED` on the parent schema, which lists skipped operations per table in its properties",
+        "es_correcta": false,
+        "explicacion": "Schema-level DESCRIBE shows whether predictive optimization is enabled or inherited, not per-table evaluation results."
+      },
+      {
+        "texto_opcion": "Run `DESCRIBE HISTORY` on the table and filter on `operation = 'OPTIMIZE'` rows whose `operationMetrics` show zero files",
+        "es_correcta": false,
+        "explicacion": "Delta history lists commits that happened; skipped predictive optimization operations produce no commit, so their reasons are not in DESCRIBE HISTORY."
+      },
+      {
+        "texto_opcion": "Run `ANALYZE TABLE ... COMPUTE STATISTICS`, which logs every skip reason",
+        "es_correcta": false,
+        "explicacion": "ANALYZE collects statistics; the docs note that evaluation output does not even show skip reasons for ANALYZE operations."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "predictive optimization",
+      "skip reasons"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
+    ]
+  },
+  {
+    "pregunta": "A FinOps analyst must report, per catalog, the estimated DBUs spent last month by predictive optimization on compaction versus vacuum, and how many bytes vacuum reclaimed. The data can lag by up to a day.\n\nWhich query source and columns fit?",
+    "opciones": [
+      {
+        "texto_opcion": "`system.storage.predictive_optimization_operations_history`, by `catalog_name` and `operation_type`",
+        "es_correcta": true,
+        "explicacion": "This table records each operation with catalog, schema, table, `operation_type` (e.g. COMPACTION, VACUUM), `operation_metrics` such as `amount_of_data_deleted_bytes`, and `usage_quantity` in `ESTIMATED_DBU`. Records are typically available within 12 hours."
+      },
+      {
+        "texto_opcion": "`system.lakeflow.job_run_timeline`, filtered on jobs named `predictive_optimization*`",
+        "es_correcta": false,
+        "explicacion": "Predictive optimization operations are not user jobs in the Lakeflow tables; their history is in the dedicated storage system table."
+      },
+      {
+        "texto_opcion": "`DESCRIBE HISTORY` on every table, summing `operationMetrics` for the OPTIMIZE and VACUUM commits made in the last month",
+        "es_correcta": false,
+        "explicacion": "This gives file metrics for one table at a time and no DBU cost; the system table gives cost and metrics for all tables."
+      },
+      {
+        "texto_opcion": "`system.billing.usage`, filtering on `billing_origin_product = 'PREDICTIVE_OPTIMIZATION'` and reading the deleted bytes from `usage_metadata`",
+        "es_correcta": false,
+        "explicacion": "Billing usage can show consumption, but it does not break work down by operation type per table or record bytes reclaimed by VACUUM."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "predictive optimization",
+      "system table",
+      "cost"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/predictive-optimization"
+    ]
+  },
+  {
+    "pregunta": "Predictive optimization is enabled for a catalog whose managed storage is an S3 bucket with a restrictive bucket policy and firewall rules that allow only the workspace's classic compute VPC. The operations history table shows every operation for those tables with the status `FAILED: PRIVATE_LINK_SETUP_ERROR`.\n\nWhat is the cause?",
+    "opciones": [
+      {
+        "texto_opcion": "Predictive optimization supports only managed storage in the metastore root, not catalog-level managed locations on S3",
+        "es_correcta": false,
+        "explicacion": "The docs do not restrict predictive optimization to the metastore root; it supports UC managed tables wherever their managed storage is located."
+      },
+      {
+        "texto_opcion": "The tables have concurrent writers, so predictive optimization's compaction conflicts with their commits and is retried later",
+        "es_correcta": false,
+        "explicacion": "Concurrent write conflicts are reported as `FAILED: TRANSACTION_CONFLICT_ERROR`, not as a Private Link setup error."
+      },
+      {
+        "texto_opcion": "The tables are external tables, which predictive optimization cannot maintain, and the status reports that limitation",
+        "es_correcta": false,
+        "explicacion": "External tables are simply not processed by predictive optimization; this specific status is a network access failure to storage."
+      },
+      {
+        "texto_opcion": "The table's cloud storage denies access to serverless compute, which predictive optimization uses to run operations",
+        "es_correcta": true,
+        "explicacion": "This status means the table's cloud storage denied access to serverless compute, usually because of Private Link or firewall settings. Predictive optimization runs its operations on serverless compute, so storage must allow serverless network access."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "predictive optimization",
+      "troubleshooting",
+      "networking"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/predictive-optimization",
+      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
+    ]
+  },
+  {
+    "pregunta": "An account admin enabled predictive optimization at the account level. Later, two catalog owners ran:\n\n```sql\nALTER CATALOG lab ENABLE PREDICTIVE OPTIMIZATION;\nALTER CATALOG hr  DISABLE PREDICTIVE OPTIMIZATION;\n```\n\nAll other catalogs were never changed. Today the account admin disables predictive optimization at the account level.\n\nWhich catalogs still have predictive optimization enabled afterward?",
+    "opciones": [
+      {
+        "texto_opcion": "`lab` and every other catalog except `hr`, because catalogs keep the value they inherited at creation time",
+        "es_correcta": false,
+        "explicacion": "Catalogs that inherit follow the current account value; they do not keep a snapshot from creation time."
+      },
+      {
+        "texto_opcion": "None; the account-level setting overrides every catalog-level setting",
+        "es_correcta": false,
+        "explicacion": "Explicit catalog or schema settings override the inherited account value, so `lab` keeps it enabled."
+      },
+      {
+        "texto_opcion": "`lab` and `hr`, because any catalog that ran an explicit ALTER CATALOG keeps predictive optimization enabled",
+        "es_correcta": false,
+        "explicacion": "`hr` was explicitly disabled, so it stays disabled; explicit settings are honoured in both directions."
+      },
+      {
+        "texto_opcion": "Only `lab`, because an account-level disable leaves explicit enables in place",
+        "es_correcta": true,
+        "explicacion": "The docs state that disabling predictive optimization at the account level does not disable it for catalogs or schemas that have specifically enabled it. `hr` was explicitly disabled and other catalogs inherited from the account."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "predictive optimization",
+      "inheritance"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
+    ]
+  },
+  {
+    "pregunta": "An engineer converts a Unity Catalog external Delta table to a managed table so it can benefit from predictive optimization. The cluster runs Databricks Runtime 17.3 LTS.\n\n```sql\nALTER TABLE ops.bronze.sensor_raw SET MANAGED MOVE;\n```\n\nThe command fails with `DELTA_ALTER_TABLE_SET_MANAGED_UNSUPPORTED_COPY_MOVE_SYNTAX`. What should the engineer run instead?",
+    "opciones": [
+      {
+        "texto_opcion": "`ALTER TABLE ops.bronze.sensor_raw SET MANAGED TRUNCATE UNIFORM HISTORY;` because external tables always need it",
+        "es_correcta": false,
+        "explicacion": "That variant is only for external tables that already have Iceberg reads enabled; the error is about the MOVE keyword."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE ops.bronze.sensor_raw SET MANAGED COPY;` since COPY needs no grant",
+        "es_correcta": false,
+        "explicacion": "COPY indeed needs no location privilege for foreign tables, but both MOVE and COPY are rejected for external tables."
+      },
+      {
+        "texto_opcion": "`CREATE TABLE ... DEEP CLONE ops.bronze.sensor_raw`, because SET MANAGED is not supported for tables in a bronze layer",
+        "es_correcta": false,
+        "explicacion": "Nothing restricts SET MANAGED by layer; deep clone creates a new table and does not retain the history and permissions as SET MANAGED does."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE ops.bronze.sensor_raw SET MANAGED;` because MOVE and COPY apply only to foreign tables",
+        "es_correcta": true,
+        "explicacion": "External tables use `ALTER TABLE ... SET MANAGED` without MOVE or COPY; those options apply only to foreign tables, and adding them to an external table fails with this error."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "managed tables",
+      "SET MANAGED",
+      "troubleshooting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/convert-to-managed"
+    ]
+  },
+  {
+    "pregunta": "A team converted 50 external tables to managed tables with `SET MANAGED`. Predictive optimization is turned **off** in their workspace for a legacy reason. Their storage bill has not dropped a month later, because the old files in the external location are still there.\n\nWhat explains this, and what should they do?",
+    "opciones": [
+      {
+        "texto_opcion": "Storage is reclaimed only after `UNDROP` retention expires, which is 30 days by default for converted tables",
+        "es_correcta": false,
+        "explicacion": "The documented retention for the conversion rollback is 14 days, and reclamation depends on predictive optimization or a manual VACUUM."
+      },
+      {
+        "texto_opcion": "The conversion copied data without switching locations; run `ALTER TABLE ... SET MANAGED` again to complete the move",
+        "es_correcta": false,
+        "explicacion": "The conversion switches the table to the managed location; re-running it does not remove the files retained for rollback."
+      },
+      {
+        "texto_opcion": "Old data is kept 14 days for rollback and then auto-deleted only with predictive optimization; run VACUUM on each table yourself",
+        "es_correcta": true,
+        "explicacion": "After conversion, Databricks retains the data in the external location for 14 days for rollback; with predictive optimization enabled it is then deleted automatically. With it off, the docs say to run VACUUM on the converted table after 14 days."
+      },
+      {
+        "texto_opcion": "Managed tables keep the external copy permanently as a backup; delete the files by hand from the bucket",
+        "es_correcta": false,
+        "explicacion": "The retention is 14 days for rollback, not permanent; manual deletion bypasses the documented VACUUM path."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "managed tables",
+      "conversion",
+      "storage cleanup"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/convert-to-managed"
+    ]
+  },
+  {
+    "pregunta": "A Hive metastore federated (foreign) Delta table `hms_fed.sales.orders` is still used by a legacy Hive job that cannot be migrated for three months. The team wants a Unity Catalog managed copy now and will retire the source later, managing the cutover themselves.\n\nWhich command fits, and what responsibility comes with it?",
+    "opciones": [
+      {
+        "texto_opcion": "`ALTER TABLE hms_fed.sales.orders SET MANAGED COPY`; it creates a second copy, and the team manages downtime and migration",
+        "es_correcta": true,
+        "explicacion": "Foreign tables require MOVE or COPY. With COPY the source is copied to managed storage, resulting in two separate copies; you are responsible for disabling reads and writes to the source and migrating workloads."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE hms_fed.sales.orders SET MANAGED MOVE`; the source in Hive metastore stays writable by the Hive job",
+        "es_correcta": false,
+        "explicacion": "MOVE is the option that does not keep the source accessible as a separate copy; COPY is the documented choice when the source must stay in use."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE hms_fed.sales.orders SET MANAGED`; Databricks keeps both copies in sync until the source is dropped",
+        "es_correcta": false,
+        "explicacion": "Omitting MOVE or COPY on a foreign table fails with `DELTA_ALTER_TABLE_SET_MANAGED_COPY_OR_MOVE_REQUIRED`, and no sync is maintained."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE hms_fed.sales.orders SET MANAGED COPY`; it requires `CREATE EXTERNAL TABLE` on the source location",
+        "es_correcta": false,
+        "explicacion": "The location privilege is required for MOVE; the docs say COPY doesn't require any privilege on the external location."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "managed tables",
+      "foreign tables",
+      "SET MANAGED"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/convert-to-managed"
+    ]
+  },
+  {
+    "pregunta": "A data platform team regularly drops and recreates scratch tables. With external tables, files from dropped tables accumulate in the bucket and someone periodically deletes them by hand. The team is considering moving these tables to Unity Catalog managed tables.\n\nWhich statement correctly describes the difference after a `DROP TABLE`?",
+    "opciones": [
+      {
+        "texto_opcion": "Managed table files move to the metastore root on DROP and stay there until an admin runs a purge on the metastore",
+        "es_correcta": false,
+        "explicacion": "There is no move to the metastore root; files are permanently deleted after the recovery period."
+      },
+      {
+        "texto_opcion": "Managed table files are deleted after the recovery period (7 days by default); external table files stay until you remove them",
+        "es_correcta": true,
+        "explicacion": "For managed tables, Databricks deletes the data files after the recovery period expires (default 7 days, configurable at catalog or schema level); for external tables the files remain in place and must be deleted manually."
+      },
+      {
+        "texto_opcion": "Managed table files are deleted immediately at DROP, so the table cannot be recovered; external table files are kept for 7 days",
+        "es_correcta": false,
+        "explicacion": "Managed tables have a recovery period before deletion, and external table files are not deleted at all by Unity Catalog."
+      },
+      {
+        "texto_opcion": "Both table types keep their files until VACUUM is run on the dropped table, so the manual cleanup is needed either way",
+        "es_correcta": false,
+        "explicacion": "A dropped table cannot be vacuumed; for managed tables Databricks deletes files automatically after the recovery period."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "managed tables",
+      "drop behavior",
+      "cost"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/managed",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/managed-versus-external"
+    ]
+  },
+  {
+    "pregunta": "After converting tables to managed, a partner's reporting tool that reads Delta files directly by S3 path stops being supported. The tool cannot call the Unity REST API or the Iceberg REST Catalog. The team needs to keep giving it read access while keeping all writes on the managed table.\n\nWhich option does the documentation recommend?",
+    "opciones": [
+      {
+        "texto_opcion": "Schedule a nightly `DEEP CLONE` of each table to an external location that the partner's tool can read by path",
+        "es_correcta": false,
+        "explicacion": "A clone job is a self-managed copy that the team must maintain; the documented, managed option is Compatibility Mode."
+      },
+      {
+        "texto_opcion": "Enable Compatibility Mode, which maintains a read-only copy for any Delta or Iceberg client",
+        "es_correcta": true,
+        "explicacion": "Path-based access to UC managed tables isn't supported because it bypasses access controls; for external clients without open-API support the docs recommend Compatibility Mode, which creates a read-only copy readable by any Delta Lake or Iceberg client."
+      },
+      {
+        "texto_opcion": "Roll back the tables to external with `UNSET MANAGED` so the tool can read the original path again",
+        "es_correcta": false,
+        "explicacion": "Rolling back gives up the managed-table benefits the team wanted; the docs offer Compatibility Mode for exactly this case."
+      },
+      {
+        "texto_opcion": "Grant the tool's IAM role read access to the managed storage path",
+        "es_correcta": false,
+        "explicacion": "Path-based access to managed tables bypasses Unity Catalog controls, isn't supported, and can cause corruption depending on client version."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "managed tables",
+      "external engines",
+      "path access"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/managed"
+    ]
+  },
+  {
+    "pregunta": "A workspace with predictive optimization enabled has a large existing managed table `events` in an existing schema, plus newly created managed tables. The team expected every managed table to receive automatic liquid clustering through automatic upgrades, but `events` shows `clusterByAuto` unset months later, while new tables have it.\n\nWhat explains this, and what is the fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Upgrades skip tables over 1 TB; run `OPTIMIZE events FULL` so it qualifies",
+        "es_correcta": false,
+        "explicacion": "No size cut-off is documented for automatic upgrades; the reason is the new-tables-only rule."
+      },
+      {
+        "texto_opcion": "`events` was accessed by an external client in the observation window, so automatic upgrades skipped it; wait 100 more days",
+        "es_correcta": false,
+        "explicacion": "Unverified workloads block other upgrades, but automatic liquid clustering is never applied to existing tables regardless of access history."
+      },
+      {
+        "texto_opcion": "Automatic liquid clustering requires Iceberg v3; convert `events` to an Iceberg managed table and wait for the upgrade",
+        "es_correcta": false,
+        "explicacion": "Automatic liquid clustering supports managed Delta tables from DBR 15.4 LTS; Iceberg v3 is another supported format, not a requirement."
+      },
+      {
+        "texto_opcion": "Automatic upgrades add it only to new tables; run `ALTER TABLE events CLUSTER BY AUTO`",
+        "es_correcta": true,
+        "explicacion": "The automatic upgrades docs state that automatic liquid clustering applies only to new tables and never to existing tables, unlike the other upgrade features; existing tables can enable it with ALTER TABLE ... CLUSTER BY AUTO."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "automatic upgrades",
+      "automatic liquid clustering"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/automatic-upgrades",
+      "https://docs.databricks.com/aws/en/tables/automatic-liquid-clustering"
+    ]
+  },
+  {
+    "pregunta": "A schema contains 200 managed tables. Most are read by Databricks Runtime 16.4 LTS jobs, but one table is read every night by an external Flink job. The team sees that features such as checkpoint V2 and row tracking were applied automatically to tables in other schemas, but not to **any** table in this schema.\n\nWhy?",
+    "opciones": [
+      {
+        "texto_opcion": "One table above the size limit for upgrades blocks the whole schema",
+        "es_correcta": false,
+        "explicacion": "Size is not a documented condition; the schema-wide block comes from unverified access."
+      },
+      {
+        "texto_opcion": "An external client is an unverified workload, which blocks the upgrade for the whole schema",
+        "es_correcta": true,
+        "explicacion": "Automatic upgrades consider external clients such as Flink unverified. If any table in a schema was accessed by an unverified workload or an older runtime during the window, the feature is not turned on for any table in that schema."
+      },
+      {
+        "texto_opcion": "Automatic upgrades apply only to schemas created after the feature release; existing schemas must be upgraded manually",
+        "es_correcta": false,
+        "explicacion": "Existing schemas are supported; existing tables in them are upgraded when only verified workloads accessed them within the window."
+      },
+      {
+        "texto_opcion": "Automatic upgrades require predictive optimization to be enabled explicitly on each schema, not inherited from the account",
+        "es_correcta": false,
+        "explicacion": "The docs describe workload verification and observation windows as the conditions, not an explicit schema-level setting."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "automatic upgrades",
+      "verified workloads"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/automatic-upgrades"
+    ]
+  },
+  {
+    "pregunta": "A team migrates high-churn tables to liquid clustering. Some tables are Unity Catalog managed tables with predictive optimization enabled; others are external tables that must stay external. They ask how to schedule `OPTIMIZE` for each group to keep clustering effective with minimal maintenance.\n\nWhat does the documentation recommend?",
+    "opciones": [
+      {
+        "texto_opcion": "Enable predictive optimization on the external tables as well",
+        "es_correcta": false,
+        "explicacion": "Predictive optimization does not run on external tables; they need scheduled OPTIMIZE or conversion to managed tables."
+      },
+      {
+        "texto_opcion": "Schedule OPTIMIZE weekly on both groups, because liquid clustering writes are already fully clustered at INSERT time",
+        "es_correcta": false,
+        "explicacion": "Clustering on write triggers only above size thresholds and not for all operations, so regular OPTIMIZE (or predictive optimization) is still needed."
+      },
+      {
+        "texto_opcion": "Drop scheduled OPTIMIZE on managed tables; run it every one or two hours on busy external tables",
+        "es_correcta": true,
+        "explicacion": "With predictive optimization, Databricks recommends disabling scheduled OPTIMIZE jobs. Without it, it recommends regular OPTIMIZE jobs, every one or two hours for tables with many updates or inserts; because clustering is incremental, these runs are quick."
+      },
+      {
+        "texto_opcion": "Schedule `OPTIMIZE ... FULL` daily on both groups, because incremental OPTIMIZE leaves most data unclustered over time",
+        "es_correcta": false,
+        "explicacion": "OPTIMIZE FULL is for first enabling clustering or changing keys; routine OPTIMIZE is incremental and sufficient."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "liquid clustering",
+      "OPTIMIZE scheduling"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/clustering",
+      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
+    ]
+  },
+  {
+    "pregunta": "A team runs `ALTER TABLE ref.countries CLUSTER BY AUTO` on a 40 MB managed table that is queried a few times a week. Predictive optimization is enabled. A month later, `DESCRIBE TABLE` shows `clusterByAuto = true` but no clustering columns.\n\nWhat is the most likely explanation, and where can they confirm it?",
+    "opciones": [
+      {
+        "texto_opcion": "Automatic clustering needs at least one manual key before it can start; add a hint with `CLUSTER BY (country_code)`",
+        "es_correcta": false,
+        "explicacion": "Hints are optional; automatic clustering can select keys on its own from the query workload when it is cost-beneficial."
+      },
+      {
+        "texto_opcion": "Key selection was skipped as the table is small and rarely queried; check the AUTO LIQUID history row",
+        "es_correcta": true,
+        "explicacion": "Automatic liquid clustering might not select keys when the table is too small, already well clustered or not frequently queried; the skip reason is shown on the AUTO LIQUID row marked Not applied in Catalog Explorer's History tab."
+      },
+      {
+        "texto_opcion": "Key selection needs column statistics first; run `ANALYZE TABLE ref.countries COMPUTE STATISTICS FOR ALL COLUMNS` once",
+        "es_correcta": false,
+        "explicacion": "Predictive optimization collects statistics itself; automatic key selection is driven by the query workload and a cost-benefit check, not by a manual ANALYZE run."
+      },
+      {
+        "texto_opcion": "`CLUSTER BY AUTO` requires Iceberg v3; recreate the table `USING iceberg`",
+        "es_correcta": false,
+        "explicacion": "Managed Delta tables on DBR 15.4 LTS and above support automatic liquid clustering."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "automatic liquid clustering",
+      "key selection",
+      "troubleshooting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/automatic-liquid-clustering",
+      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
+    ]
+  },
+  {
+    "pregunta": "Predictive optimization is enabled for the account. A schema in workspace A contains:\n\n1. `ice_orders`: a Unity Catalog managed table created `USING iceberg`\n2. `dlt_orders`: a Unity Catalog managed Delta table with Iceberg reads enabled\n3. `partner_orders`: a table in a catalog created from an OpenSharing share received from another company\n4. `raw_orders`: a Unity Catalog external Delta table in an S3 bucket\n\nThe team wants to retire its scheduled OPTIMIZE and VACUUM jobs wherever predictive optimization will take over. For which tables will predictive optimization run maintenance?",
+    "opciones": [
+      {
+        "texto_opcion": "`ice_orders` and `dlt_orders`; for `dlt_orders`, VACUUM also cleans up Iceberg metadata of older versions",
+        "es_correcta": true,
+        "explicacion": "The predictive optimization page says it supports only Unity Catalog managed tables, including Delta Lake and Iceberg, and that on tables with Iceberg reads enabled VACUUM also cleans up Iceberg metadata. It does not run on external tables or tables loaded as OpenSharing recipients."
+      },
+      {
+        "texto_opcion": "Only `dlt_orders`, because predictive optimization runs only on managed tables stored in Delta Lake format",
+        "es_correcta": false,
+        "explicacion": "Unity Catalog managed tables in Iceberg format are supported as well."
+      },
+      {
+        "texto_opcion": "`ice_orders`, `dlt_orders` and `partner_orders`, because shared tables are managed by the provider's metastore",
+        "es_correcta": false,
+        "explicacion": "Tables loaded to a workspace as OpenSharing recipients are explicitly excluded from predictive optimization."
+      },
+      {
+        "texto_opcion": "All four tables, once each schema is set with `ALTER SCHEMA ... ENABLE PREDICTIVE OPTIMIZATION`",
+        "es_correcta": false,
+        "explicacion": "Enabling at the schema level does not extend predictive optimization to external tables or to OpenSharing recipient tables."
+      }
+    ],
+    "tags": [
+      "5.1",
+      "Predictive optimization",
+      "supported tables"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
+    ]
+  }
+]

@@ -1,0 +1,748 @@
+[
+  {
+    "pregunta": "A Gold aggregation joins Silver orders with a customers dimension that receives updates and deletes. Results must reflect those changes after each refresh. Which dataset type should be used?",
+    "opciones": [
+      {
+        "texto_opcion": "External table written by a manual MERGE",
+        "es_correcta": false,
+        "explicacion": "Possible, but it requires custom code; the declarative fit is a materialized view."
+      },
+      {
+        "texto_opcion": "Temporary view",
+        "es_correcta": false,
+        "explicacion": "Temporary views are not persisted for downstream consumers."
+      },
+      {
+        "texto_opcion": "Streaming table",
+        "es_correcta": false,
+        "explicacion": "Streaming tables process each source row once; later updates/deletes in the dimension are not reflected in previously produced rows."
+      },
+      {
+        "texto_opcion": "Materialized view",
+        "es_correcta": true,
+        "explicacion": "Materialized views always return results consistent with the current source data, refreshing incrementally where possible and recomputing otherwise."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Streaming tables",
+      "Materialized views"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts/materialized-views",
+      "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables"
+    ]
+  },
+  {
+    "pregunta": "Which workload is the best fit for a streaming table?",
+    "opciones": [
+      {
+        "texto_opcion": "A lookup that must reflect the latest version of a slowly changing reference table",
+        "es_correcta": false,
+        "explicacion": "Materialized views reflect source changes."
+      },
+      {
+        "texto_opcion": "Low-latency, append-only ingestion of high-volume events, each processed exactly once",
+        "es_correcta": true,
+        "explicacion": "Streaming tables process new data incrementally with exactly-once guarantees, ideal for append-only sources such as Auto Loader or Kafka."
+      },
+      {
+        "texto_opcion": "A dashboard aggregate that must be recomputed when historical rows are corrected",
+        "es_correcta": false,
+        "explicacion": "That requires a materialized view."
+      },
+      {
+        "texto_opcion": "A one-off quarterly finance report that joins and aggregates several large historical tables",
+        "es_correcta": false,
+        "explicacion": "A simple query or materialized view is more appropriate."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Streaming tables",
+      "Append-only"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables"
+    ]
+  },
+  {
+    "pregunta": "A materialized view on serverless pipeline compute refreshes in about 2 minutes, except on Mondays when it takes 40 minutes. Every Monday an upstream job reloads the `dim_product` source with `CREATE OR REPLACE TABLE`, although only a few hundred rows actually change. What explains this, and what is the best fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Large reloads exceed the serverless incremental changeset limit; run the Monday refreshes on classic compute with Photon",
+        "es_correcta": false,
+        "explicacion": "Incremental refresh requires serverless compute, so moving to classic compute would make every refresh a full recompute."
+      },
+      {
+        "texto_opcion": "Replacing the table gives the source a new identity, which forces a full recompute; load `dim_product` with a keyed MERGE instead",
+        "es_correcta": true,
+        "explicacion": "`CREATE OR REPLACE TABLE` makes the next refresh of every downstream materialized view a full recompute (reported as QUERY_FINGERPRINT_CHANGED); a MERGE keeps the changeset small."
+      },
+      {
+        "texto_opcion": "The reload disables row tracking on the source; keep `CREATE OR REPLACE` but re-enable `delta.enableRowTracking` after each reload",
+        "es_correcta": false,
+        "explicacion": "Even with row tracking, a replaced table has a new identity, so the next refresh is still a full recompute."
+      },
+      {
+        "texto_opcion": "The reload invalidates the view's streaming checkpoint, so all offsets are replayed; set `pipelines.reset.allowed = false` on the view",
+        "es_correcta": false,
+        "explicacion": "Materialized views do not replay stream offsets, and `pipelines.reset.allowed` only blocks full refreshes of a table."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Materialized views",
+      "Incremental refresh"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/incremental-refresh"
+    ]
+  },
+  {
+    "pregunta": "Requirement: hourly freshness, minimal cost, source is append-only files. Which design is most cost-effective?",
+    "opciones": [
+      {
+        "texto_opcion": "A materialized view that fully recomputes from all files every hour",
+        "es_correcta": false,
+        "explicacion": "Re-reading all history each hour is wasteful for append-only data."
+      },
+      {
+        "texto_opcion": "A continuous pipeline with a streaming table",
+        "es_correcta": false,
+        "explicacion": "Continuous mode keeps compute running 24/7, which is unnecessary for hourly freshness."
+      },
+      {
+        "texto_opcion": "A streaming table in a triggered pipeline scheduled hourly",
+        "es_correcta": true,
+        "explicacion": "Triggered mode processes only new files and then shuts down compute, balancing freshness and cost."
+      },
+      {
+        "texto_opcion": "An all-purpose cluster running a `readStream` notebook interactively",
+        "es_correcta": false,
+        "explicacion": "Interactive clusters are expensive and not production-grade."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Streaming tables",
+      "Cost"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts/pipeline-mode",
+      "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables"
+    ]
+  },
+  {
+    "pregunta": "A Gold materialized view in a Lakeflow pipeline aggregates 5 TB of Silver data for hourly dashboards. Finance found that some refreshes silently ran as full recomputes and cost 20 times more than usual. The team would rather a refresh fail and alert them than recompute the whole view, but a full refresh is still acceptable when the view is first created or must be reinitialized.\n\nWhich change implements this?",
+    "opciones": [
+      {
+        "texto_opcion": "Convert the view to a streaming table with a windowed aggregation, because a streaming table never needs a full recompute",
+        "es_correcta": false,
+        "explicacion": "A streaming table does not reflect updates or deletes in its Silver sources the way a materialized view does, so the aggregates would become incorrect."
+      },
+      {
+        "texto_opcion": "Keep the default `REFRESH POLICY AUTO` and set the pipeline to standard performance mode so that full recomputes cost fewer DBUs",
+        "es_correcta": false,
+        "explicacion": "With AUTO, the cost model chooses between incremental and full refresh, so full recomputes can still happen. Standard mode changes startup and scaling behavior, not which kind of refresh runs."
+      },
+      {
+        "texto_opcion": "Add `REFRESH POLICY INCREMENTAL` to the view definition so the system always tries an incremental refresh first",
+        "es_correcta": false,
+        "explicacion": "INCREMENTAL still falls back to a full refresh when an incremental refresh is not possible. It only fails at create time if the query cannot be incrementalized."
+      },
+      {
+        "texto_opcion": "Add `REFRESH POLICY INCREMENTAL STRICT` so that a refresh that cannot be incremental fails instead of recomputing",
+        "es_correcta": true,
+        "explicacion": "INCREMENTAL STRICT fails instead of falling back. It still runs a full refresh when the view is created or reinitialized and the query can be incrementalized."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Materialized views",
+      "Refresh policy",
+      "Cost"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/developer/ldp-sql-ref-create-materialized-view-refresh-policy"
+    ]
+  },
+  {
+    "pregunta": "A Bronze dataset must capture every event from a Kafka topic that has 3-day retention. Downstream Silver logic may change over time. An engineer proposes defining Bronze as a materialized view over the Kafka source \"so it is always correct\", arguing that the refresh will recompute whenever needed.\n\nWhy should Bronze be a streaming table instead?",
+    "opciones": [
+      {
+        "texto_opcion": "Materialized views cannot read from Kafka at all, so the pipeline would fail to plan the dataset",
+        "es_correcta": false,
+        "explicacion": "The documented guidance is that MVs are a poor fit for sources without history, not that the pipeline would fail to plan the dataset."
+      },
+      {
+        "texto_opcion": "A materialized view refreshes only on classic compute, while Kafka ingestion into a pipeline requires serverless compute",
+        "es_correcta": false,
+        "explicacion": "Incremental refresh actually requires serverless; on classic compute MVs are fully recomputed. Nothing restricts Kafka ingestion to serverless."
+      },
+      {
+        "texto_opcion": "Streaming tables recompute joins when upstream dimensions change, which Bronze needs for correctness",
+        "es_correcta": false,
+        "explicacion": "It is the opposite: joins in streaming tables do not recompute when dimensions change; materialized views do."
+      },
+      {
+        "texto_opcion": "MVs must tolerate full-refresh semantics, and Kafka keeps no long-term history, so a recompute would lose expired events",
+        "es_correcta": true,
+        "explicacion": "Databricks advises against defining materialized views over sources where records must be processed once, such as Kafka, which doesn't retain data history; streaming tables process each record exactly once."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Streaming table",
+      "Materialized view",
+      "Kafka"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/incremental-refresh",
+      "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables"
+    ]
+  },
+  {
+    "pregunta": "A Gold materialized view in a Lakeflow pipeline aggregates a 2 TB Silver table that receives about 0.1% new rows per hour. Every hourly update takes as long as the first load. The `planning_information` events show `FULL_RECOMPUTE` on every update, the source has row tracking and deletion vectors enabled, and `EXPLAIN CREATE MATERIALIZED VIEW` reports the query as incrementalizable. The pipeline runs on a classic job cluster with Photon.\n\nWhat is the MOST likely fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `REFRESH POLICY INCREMENTAL STRICT` on the classic pipeline so that the planner is forced to use an incremental technique",
+        "es_correcta": false,
+        "explicacion": "Policies don't make incremental refresh available on classic compute; with STRICT the update would fail instead of recomputing."
+      },
+      {
+        "texto_opcion": "Convert the Gold dataset to a streaming table, since an aggregation over a growing source refreshes incrementally only as a stream",
+        "es_correcta": false,
+        "explicacion": "A streaming aggregation would need a watermark and would not reflect updates to Silver; the MV is the right type once it runs on serverless."
+      },
+      {
+        "texto_opcion": "Enable legacy change data feed (`delta.enableChangeDataFeed`) on the source, which incremental refresh reads instead of row IDs",
+        "es_correcta": false,
+        "explicacion": "The docs state you don't need legacy change data feed on sources; row tracking is the relevant feature and is already enabled."
+      },
+      {
+        "texto_opcion": "Switch the pipeline to serverless compute, because only serverless pipelines can refresh materialized views incrementally",
+        "es_correcta": true,
+        "explicacion": "Incremental refresh requires serverless compute; on classic compute a materialized view is always fully recomputed, regardless of the query's eligibility."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Materialized view",
+      "Incremental refresh",
+      "Serverless"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts/serverless-vs-classic-compute",
+      "https://docs.databricks.com/aws/en/ldp/incremental-refresh"
+    ]
+  },
+  {
+    "pregunta": "A materialized view on serverless compute is always fully recomputed, although its source changes only slightly between refreshes:\n\n```sql\nCREATE OR REPLACE MATERIALIZED VIEW open_tickets_age AS\nSELECT ticket_id, status,\n       datediff(current_date(), opened_date) AS age_days\nFROM support.silver.tickets\nWHERE status = 'OPEN';\n```\n\nWhich change keeps the semantics available to consumers while allowing incremental refresh?",
+    "opciones": [
+      {
+        "texto_opcion": "Replace `current_date()` with `current_timestamp()`, which the incremental planner treats as deterministic",
+        "es_correcta": false,
+        "explicacion": "All these time functions follow the same rule: in a SELECT list, join condition or aggregate they force a full recompute."
+      },
+      {
+        "texto_opcion": "Move `datediff(current_date(), opened_date)` into a `GROUP BY` so that it becomes a grouping key instead of a projection",
+        "es_correcta": false,
+        "explicacion": "A time function in a grouping or aggregate expression still forces a full recompute."
+      },
+      {
+        "texto_opcion": "Drop `age_days` from the materialized view and compute it in a view or at query time on top of the materialized view",
+        "es_correcta": true,
+        "explicacion": "`current_date()` is supported for incremental refresh only in a WHERE condition on one input table; in the SELECT list it makes the query non-deterministic and forces a full recompute, so date-dependent values belong in the consuming query."
+      },
+      {
+        "texto_opcion": "Add `REFRESH POLICY INCREMENTAL` so that the cost model's preference for a full recompute is overridden",
+        "es_correcta": false,
+        "explicacion": "`INCREMENTAL` overrides cost-model rejections only; a query that isn't eligible causes the refresh or create to fail."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Materialized view",
+      "Non-deterministic functions"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/incremental-refresh"
+    ]
+  },
+  {
+    "pregunta": "A Silver dataset reads a Bronze Delta table from which a compliance job deletes rows older than 90 days. Silver must keep every row ever processed, even after Bronze deletes it, and it receives only appends from Bronze otherwise.\n\nWhich dataset type should Silver use, and why?",
+    "opciones": [
+      {
+        "texto_opcion": "A materialized view, because it caches results and only recomputes rows that changed since the last refresh",
+        "es_correcta": false,
+        "explicacion": "An MV always matches the batch result of its query, so once Bronze deletes rows, a refresh (incremental or full) removes them from Silver."
+      },
+      {
+        "texto_opcion": "A temporary view, because views are evaluated on demand and therefore read the historical versions of Bronze",
+        "es_correcta": false,
+        "explicacion": "Views are not persisted and read the current source state, so deleted rows disappear and nothing is retained."
+      },
+      {
+        "texto_opcion": "A streaming table, because it processes each appended record once and keeps rows even after the source deletes them",
+        "es_correcta": true,
+        "explicacion": "Databricks says not to define MVs on sources where you delete data after processing but must retain it downstream; a streaming table keeps what it already appended."
+      },
+      {
+        "texto_opcion": "A materialized view with `REFRESH POLICY FULL`, because a full refresh preserves rows that are no longer in the source",
+        "es_correcta": false,
+        "explicacion": "A full refresh recomputes from the source; removed records are not reflected and may be unrecoverable."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Streaming table",
+      "Source retention",
+      "Full refresh"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/incremental-refresh",
+      "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables"
+    ]
+  },
+  {
+    "pregunta": "A streaming table in a pipeline has been populated for six months with:\n\n```sql\nCREATE OR REFRESH STREAMING TABLE customers_clean AS\nSELECT id, LOWER(email) AS email FROM STREAM(bronze.customers);\n```\n\nThe team changes `LOWER` to `UPPER` and runs a normal (non-full) pipeline update. Analysts then report mixed-case results.\n\nWhat explains the result, and what produces a consistent table?",
+    "opciones": [
+      {
+        "texto_opcion": "The update failed silently, because a streaming table's query cannot change without a schema change; recreate the table to apply it",
+        "es_correcta": false,
+        "explicacion": "Query changes are allowed without a full recompute (limited evolution); the update succeeds and only new rows follow the new logic."
+      },
+      {
+        "texto_opcion": "The pipeline reprocesses old rows in the background over several updates; wait for the backfill to finish",
+        "es_correcta": false,
+        "explicacion": "There is no background reprocessing; old rows keep the old logic until a full refresh or checkpoint reset."
+      },
+      {
+        "texto_opcion": "Streaming tables re-evaluate the defining query on read, so the analysts queried a stale cache; run `REFRESH`",
+        "es_correcta": false,
+        "explicacion": "Streaming tables persist rows as written; they do not re-evaluate the query at read time."
+      },
+      {
+        "texto_opcion": "Already appended rows are not re-queried, so only new rows are uppercase; run a full refresh if the source still holds all history",
+        "es_correcta": true,
+        "explicacion": "Streaming tables see each row once; changing the query affects only rows processed after the change. A full refresh requeries all source data, which is only complete if the source retains it."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Streaming table",
+      "Query evolution"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables"
+    ]
+  },
+  {
+    "pregunta": "An IoT pipeline must enrich sensor readings with the device's site name within seconds of arrival, at high volume. Device-to-site assignments change a few times per month; the business accepts that readings already written keep the site name that was current when they were processed.\n\nWhich design BEST fits these latency and cost requirements?",
+    "opciones": [
+      {
+        "texto_opcion": "A view in the pipeline joining both sources, so that enrichment always reflects the latest assignments at read time",
+        "es_correcta": false,
+        "explicacion": "A view is not persisted and is usable only inside the same pipeline; it does not deliver a low-latency published table."
+      },
+      {
+        "texto_opcion": "A materialized view joining readings with devices, so that a site reassignment recomputes historical readings",
+        "es_correcta": false,
+        "explicacion": "MVs recompute joins for correctness but are not for low-latency use cases; updates take seconds to minutes, and the history rewrite is not required."
+      },
+      {
+        "texto_opcion": "A streaming table that performs a stream-static join of the readings stream with the device dimension",
+        "es_correcta": true,
+        "explicacion": "Streaming tables provide low-latency processing over high volumes. Their joins don't recompute when dimensions change (a fast-but-wrong trade-off) and this behavior is accepted here."
+      },
+      {
+        "texto_opcion": "A materialized view with `REFRESH POLICY FULL`, so every refresh applies the latest site names to all readings",
+        "es_correcta": false,
+        "explicacion": "Fully recomputing a high-volume join on each refresh is the most expensive option and still does not provide low-latency processing."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Streaming table",
+      "Stream-static join",
+      "Latency"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables",
+      "https://docs.databricks.com/aws/en/ldp/concepts/materialized-views"
+    ]
+  },
+  {
+    "pregunta": "A SQL analyst maintains a standalone streaming table in Databricks SQL. The upstream `orders` table is written at unpredictable times, sometimes every few seconds. Consumers need data within about 10 minutes, and the analyst wants to avoid coordinating schedules and to limit compute cost.\n\n```sql\nCREATE OR REFRESH STREAMING TABLE ops.gold.customer_orders\n  ______\nAS SELECT customer_id, order_id, amount FROM STREAM ops.silver.orders;\n```\n\nWhich clause fills the blank?",
+    "opciones": [
+      {
+        "texto_opcion": "`SCHEDULE CRON '0 */10 * * * ?' AT TIME ZONE 'UTC' ON UPDATE`",
+        "es_correcta": false,
+        "explicacion": "A cron schedule refreshes at fixed times; there is no `ON UPDATE` modifier that combines a cron schedule with change detection."
+      },
+      {
+        "texto_opcion": "`TRIGGER ON UPDATE AT MOST EVERY INTERVAL 10 MINUTES`",
+        "es_correcta": true,
+        "explicacion": "`TRIGGER ON UPDATE` refreshes when upstream data changes, avoiding schedule coordination, and `AT MOST EVERY INTERVAL` throttles refreshes when sources update frequently. The `INTERVAL` keyword is required."
+      },
+      {
+        "texto_opcion": "`TRIGGER ON UPDATE EVERY 10 MINUTES`",
+        "es_correcta": false,
+        "explicacion": "Throttling uses `AT MOST EVERY INTERVAL ...`; this form omits the required `AT MOST` and `INTERVAL` keywords."
+      },
+      {
+        "texto_opcion": "`SCHEDULE EVERY 10 MINUTES`",
+        "es_correcta": false,
+        "explicacion": "The `EVERY` clause supports hour, day and week intervals; sub-hourly schedules need `SCHEDULE CRON`, and a fixed schedule ignores when the source actually changes."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Standalone streaming table",
+      "TRIGGER ON UPDATE"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/mv-st/schedule-refreshes"
+    ]
+  },
+  {
+    "pregunta": "A standalone materialized view is created from a Databricks SQL warehouse. It must refresh every 15 minutes, aligned to the quarter hour in UTC, because an executive dashboard reloads on exactly that cadence. The analyst does not want to create or maintain a separate Lakeflow job for the refresh. Which definition is valid?",
+    "opciones": [
+      {
+        "texto_opcion": "`CREATE OR REPLACE MATERIALIZED VIEW m REFRESH EVERY '15 minutes' TIMEZONE 'UTC' AS SELECT ...`",
+        "es_correcta": false,
+        "explicacion": "`REFRESH EVERY` with a quoted interval is not valid; `SCHEDULE REFRESH` is a synonym of `SCHEDULE`, but intervals still follow `EVERY`/`CRON` rules."
+      },
+      {
+        "texto_opcion": "`CREATE OR REPLACE MATERIALIZED VIEW m SCHEDULE EVERY 15 MINUTES AT TIME ZONE 'UTC' AS SELECT ...`",
+        "es_correcta": false,
+        "explicacion": "`SCHEDULE EVERY` supports hour, day and week intervals only; for minutes you must use `SCHEDULE CRON`."
+      },
+      {
+        "texto_opcion": "`CREATE OR REPLACE MATERIALIZED VIEW m TRIGGER ON UPDATE AT MOST EVERY INTERVAL 15 MINUTES AS SELECT ...`",
+        "es_correcta": false,
+        "explicacion": "This refreshes on source changes, at most every 15 minutes; it is not aligned to the quarter hour and may not refresh at all if sources don't change."
+      },
+      {
+        "texto_opcion": "`CREATE OR REPLACE MATERIALIZED VIEW m SCHEDULE CRON '0 */15 * * * ?' AT TIME ZONE 'UTC' AS SELECT ...`",
+        "es_correcta": true,
+        "explicacion": "Sub-hourly schedules require `SCHEDULE CRON` (Quartz syntax) with an optional `AT TIME ZONE`; this matches the documented 15-minute example."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Materialized view",
+      "SCHEDULE CRON"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/mv-st/schedule-refreshes"
+    ]
+  },
+  {
+    "pregunta": "A materialized view on serverless compute is often fully recomputed, and the team wants to force incremental processing. A data engineer adds `REFRESH POLICY INCREMENTAL` to the definition. The view's query walks an organizational hierarchy with a recursive CTE (`WITH RECURSIVE`). Which outcome should the engineer expect when the view is next created or refreshed?",
+    "opciones": [
+      {
+        "texto_opcion": "The policy is ignored, because refresh policies apply only to materialized views defined in Python with `refresh_policy`",
+        "es_correcta": false,
+        "explicacion": "Refresh policies are available in SQL (`REFRESH POLICY` clause) as well as in the Python decorator."
+      },
+      {
+        "texto_opcion": "The view is created, and each refresh silently falls back to a full recompute, which is visible only in the event log",
+        "es_correcta": false,
+        "explicacion": "Silent fallback describes `AUTO`, or `INCREMENTAL` when incremental refresh is temporarily unavailable, not a query that is ineligible."
+      },
+      {
+        "texto_opcion": "The create or refresh fails with `MATERIALIZED_VIEW_NOT_INCREMENTALIZABLE`, because the query is not eligible",
+        "es_correcta": true,
+        "explicacion": "`WITH RECURSIVE` is not eligible for incremental refresh; under `INCREMENTAL`, an ineligible query makes the create or refresh fail."
+      },
+      {
+        "texto_opcion": "The view is created and refreshed incrementally, because `INCREMENTAL` overrides both eligibility checks and cost-model rejections",
+        "es_correcta": false,
+        "explicacion": "`INCREMENTAL` overrides only cost-model rejections; it cannot make an ineligible operator incremental."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Materialized view",
+      "Refresh policy"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/incremental-refresh"
+    ]
+  },
+  {
+    "pregunta": "The planning information for a revenue materialized view on serverless shows a full recompute on every refresh even though only a few rows change. The query is:\n\n```sql\nSELECT region, SUM(revenue) AS total_revenue\nFROM finance.silver.invoices   -- revenue is DOUBLE\nGROUP BY region\n```\n\nRow tracking is enabled on the source. Which change allows incremental refresh?",
+    "opciones": [
+      {
+        "texto_opcion": "Enable deletion vectors on the source so that changed rows are tracked at row level",
+        "es_correcta": false,
+        "explicacion": "Deletion vectors reduce rewrites and are recommended, but the reason for the full recompute here is the DOUBLE aggregation."
+      },
+      {
+        "texto_opcion": "Add a `HAVING SUM(revenue) > 0` filter, which lets the planner prune unchanged groups early",
+        "es_correcta": false,
+        "explicacion": "HAVING is supported for incremental refresh, but it does not change the floating-point aggregation that forces the full refresh."
+      },
+      {
+        "texto_opcion": "Replace `GROUP BY region` with a window `SUM(revenue) OVER (PARTITION BY region)`",
+        "es_correcta": false,
+        "explicacion": "Window functions are supported with PARTITION BY, but the floating-point sum remains non-deterministic and still forces a full refresh."
+      },
+      {
+        "texto_opcion": "Aggregate `SUM(CAST(revenue AS DECIMAL(18,2)))` so that the aggregation is deterministic",
+        "es_correcta": true,
+        "explicacion": "Summing FLOAT or DOUBLE values can produce non-deterministic results and forces a full refresh; casting to DECIMAL in the expression allows incremental refresh."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Materialized view",
+      "Floating-point aggregation"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/incremental-refresh"
+    ]
+  },
+  {
+    "pregunta": "A pipeline computes an intermediate dataset `orders_enriched` that is read by a single Gold materialized view in the same pipeline. Nothing outside the pipeline queries it, and the team wants to validate it with expectations while minimizing storage and compute. Which dataset type should `orders_enriched` be?",
+    "opciones": [
+      {
+        "texto_opcion": "A materialized view with `REFRESH POLICY FULL`, so that downstream Gold datasets always see a complete recomputation",
+        "es_correcta": false,
+        "explicacion": "Persisting and fully recomputing the intermediate dataset adds cost the team wants to avoid."
+      },
+      {
+        "texto_opcion": "A streaming table, because expectations are supported only on streaming tables",
+        "es_correcta": false,
+        "explicacion": "Expectations are supported on views, materialized views and streaming tables; a streaming table also persists data."
+      },
+      {
+        "texto_opcion": "A view, because it can carry expectations and isn't persisted, avoiding the storage and compute of materializing it",
+        "es_correcta": true,
+        "explicacion": "Databricks suggests views for intermediate steps and checks that need no publishing; views can validate results with expectations and save the cost of persistence."
+      },
+      {
+        "texto_opcion": "A materialized view, because only materialized datasets can be read by other datasets in the same pipeline",
+        "es_correcta": false,
+        "explicacion": "Views can be referenced by other datasets in the same pipeline; they just cannot be queried outside it. Materializing is suggested when several downstream queries or outside consumers reuse the results, which is not the case here."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Pipelines",
+      "Views vs materialized views",
+      "Cost"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts"
+    ]
+  },
+  {
+    "pregunta": "A pipeline's Silver streaming table reads directly from a Kafka topic with 24-hour retention and casts fields to strict types. A planned type change (`BIGINT` to `INT` on a column) requires a full refresh. The table holds two years of data.\n\nWhich design should the team have used to avoid losing history in this situation?",
+    "opciones": [
+      {
+        "texto_opcion": "Land raw records in a Bronze streaming table with flexible types (variant or string) and build Silver from Bronze",
+        "es_correcta": true,
+        "explicacion": "Full refresh truncates and replays from the source; with short-retention sources Databricks recommends a raw Bronze streaming table that keeps history so downstream tables can be fully refreshed from it."
+      },
+      {
+        "texto_opcion": "Use a materialized view for Silver, because materialized views keep their previous result when the source is no longer available",
+        "es_correcta": false,
+        "explicacion": "MVs must be robust to full-refresh semantics and are not recommended over sources without history such as Kafka."
+      },
+      {
+        "texto_opcion": "Use reset streaming flow checkpoints instead of a full refresh, because it reprocesses Kafka from the beginning of the topic",
+        "es_correcta": false,
+        "explicacion": "Resetting checkpoints replays only what the source still retains and keeps old rows, which can produce duplicates; it cannot recover expired messages."
+      },
+      {
+        "texto_opcion": "Enable `skipChangeCommits` on the Silver table so that a full refresh keeps rows that Kafka no longer retains",
+        "es_correcta": false,
+        "explicacion": "`skipChangeCommits` makes streaming reads ignore update and delete commits on a source table; it does not preserve data during a full refresh."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Streaming table",
+      "Full refresh",
+      "Kafka retention"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/full-refresh-st"
+    ]
+  },
+  {
+    "pregunta": "A streaming table in a pipeline is fed by two append flows. The logic of one flow (`flow_eu`) was fixed, and the team wants that flow to reprocess its whole source, which still has full history. They must keep the rows already written by both flows and accept that the corrected rows may duplicate older ones.\n\nWhich operation fits?",
+    "opciones": [
+      {
+        "texto_opcion": "Run a full refresh of the streaming table, because full refresh reprocesses only flows whose code changed",
+        "es_correcta": false,
+        "explicacion": "A full refresh truncates the table and clears the checkpoints of all its flows, discarding the rows the team must keep."
+      },
+      {
+        "texto_opcion": "Reset the streaming checkpoints for `flow_eu` only, an operation triggered through the pipelines REST API",
+        "es_correcta": true,
+        "explicacion": "Resetting checkpoints clears checkpoints for selected flows without clearing table data, then reprocesses all source records through those flows; it is triggered through the REST API."
+      },
+      {
+        "texto_opcion": "Run a normal update; streaming tables detect changed flow code and reprocess that flow's source automatically",
+        "es_correcta": false,
+        "explicacion": "A default refresh processes only new records with the current definition; older records are not reprocessed."
+      },
+      {
+        "texto_opcion": "Convert the table to a materialized view, because MVs automatically recompute when their query changes",
+        "es_correcta": false,
+        "explicacion": "An MV recomputes to match its query, but conversion replaces the dataset and drops the append-only retained rows; it is not the targeted operation requested."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Streaming table",
+      "Reset checkpoints"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts/refresh"
+    ]
+  },
+  {
+    "pregunta": "A Gold materialized view `main.gold.sales_mv` in a serverless pipeline sometimes refreshes in two minutes and sometimes in forty. Before changing anything, the engineer wants to see, for each update, whether Databricks chose an incremental technique or `FULL_RECOMPUTE`, using SQL so that the result can feed a dashboard. Which query returns this information?",
+    "opciones": [
+      {
+        "texto_opcion": "`EXPLAIN CREATE MATERIALIZED VIEW main.gold.sales_mv AS ...` run after each update",
+        "es_correcta": false,
+        "explicacion": "EXPLAIN reports only eligibility before creation; it does not show what each refresh actually chose."
+      },
+      {
+        "texto_opcion": "`SELECT timestamp, message FROM event_log(TABLE(main.gold.sales_mv)) WHERE event_type = 'planning_information'`",
+        "es_correcta": true,
+        "explicacion": "The refresh technique (for example `ROW_BASED` or `FULL_RECOMPUTE`) is recorded in pipeline event log events whose `event_type` is `planning_information`."
+      },
+      {
+        "texto_opcion": "`SELECT * FROM event_log(TABLE(main.gold.sales_mv)) WHERE event_type = 'flow_progress' AND level = 'WARN'`",
+        "es_correcta": false,
+        "explicacion": "`flow_progress` events report progress and metrics; the planning decision is reported by `planning_information` events."
+      },
+      {
+        "texto_opcion": "`DESCRIBE HISTORY main.gold.sales_mv` and check whether the operation is `WRITE` or `MERGE`",
+        "es_correcta": false,
+        "explicacion": "Delta history does not report the refresh technique chosen by the cost model; Databricks points to the event log."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Materialized view",
+      "Event log",
+      "Refresh technique"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/incremental-refresh"
+    ]
+  },
+  {
+    "pregunta": "A pipeline contains Auto Loader streaming tables and several materialized views. Business users now need data no older than about 30 seconds during business hours; previously an hourly refresh was enough. The team prefers the approach Databricks recommends and wants to keep the option of a lower-cost serverless performance mode.\n\nWhat should they do?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep triggered mode and schedule the pipeline every 30 seconds with a job cron expression",
+        "es_correcta": false,
+        "explicacion": "Triggered updates start, refresh and stop; the job scheduler is not intended for low-latency jobs, and repeated startup overhead would miss the target."
+      },
+      {
+        "texto_opcion": "Set the pipeline mode to continuous and schedule it from a job every minute, so that both settings reinforce each other",
+        "es_correcta": false,
+        "explicacion": "A scheduled or triggered job runs the pipeline as a single update even if its mode is continuous; the job decides the execution mode."
+      },
+      {
+        "texto_opcion": "Keep the pipeline's mode as triggered and run it from a job with a Continuous trigger, which sets the execution mode",
+        "es_correcta": true,
+        "explicacion": "Continuous mode suits freshness of seconds to minutes; Databricks recommends a continuous job over the pipeline's built-in continuous setting, which also unlocks serverless performance modes such as Standard."
+      },
+      {
+        "texto_opcion": "Convert the materialized views to streaming tables; pipelines with only streaming tables refresh continuously by default",
+        "es_correcta": false,
+        "explicacion": "Pipeline mode is independent of dataset type; both MVs and STs can be updated in either mode."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Pipeline mode",
+      "Latency",
+      "Cost"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts/pipeline-mode",
+      "https://docs.databricks.com/aws/en/jobs/scheduled"
+    ]
+  },
+  {
+    "pregunta": "In a pipeline, `silver_events` (streaming table) is read as a stream by `gold_events` (streaming table) and in batch by `daily_kpis` (materialized view). The team must run a full refresh of only `silver_events` after an incompatible column type change, and wants to know the impact before scheduling it. What happens to the downstream datasets?",
+    "opciones": [
+      {
+        "texto_opcion": "The full refresh is rejected while downstream datasets exist; drop them, refresh, then recreate them",
+        "es_correcta": false,
+        "explicacion": "The full refresh is allowed; the consequence is that dependents fail until refreshed, not that the operation is rejected."
+      },
+      {
+        "texto_opcion": "The pipeline fails until both downstream datasets are fully refreshed, unless `gold_events` uses `skipChangeCommits`",
+        "es_correcta": true,
+        "explicacion": "If a streaming table has dependent downstream tables, the pipeline fails until they are fully refreshed, unless skipChangeCommits is enabled; downstream materialized views must also be fully refreshed."
+      },
+      {
+        "texto_opcion": "Only `gold_events` needs a full refresh; `daily_kpis` incrementally applies the truncation as deletes",
+        "es_correcta": false,
+        "explicacion": "The docs state that downstream materialized views must also be fully refreshed."
+      },
+      {
+        "texto_opcion": "Nothing; downstream streaming tables and materialized views pick up the rewritten data on their next normal refresh",
+        "es_correcta": false,
+        "explicacion": "A full refresh rewrites the source table, which breaks append-only streaming reads downstream; the documented outcome is failure until downstream tables are refreshed."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Streaming table",
+      "Downstream dependencies",
+      "skipChangeCommits"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/full-refresh-st"
+    ]
+  },
+  {
+    "pregunta": "A Gold dataset reports daily revenue per store from a Silver `sales` table. Point-of-sale devices that go offline upload their sales up to five days late, and finance requires every daily total to be correct after each hourly refresh, including totals for days that have already been reported. Refreshes every hour are fast enough.\n\nWhich dataset type BEST fits these requirements?",
+    "opciones": [
+      {
+        "texto_opcion": "A streaming table with a windowed daily aggregation and a 1-hour watermark, which emits each day's total once the window closes",
+        "es_correcta": false,
+        "explicacion": "Records that arrive after the watermark threshold might be dropped, so sales uploaded days late would be missing from totals that were already emitted."
+      },
+      {
+        "texto_opcion": "A materialized view that aggregates `sales` by store and day, refreshed hourly and incrementally where possible",
+        "es_correcta": true,
+        "explicacion": "Materialized views are always correct at the time of their update: all required data is processed, even if it arrives late or out of order, and Databricks refreshes them incrementally when that is cheaper."
+      },
+      {
+        "texto_opcion": "A streaming table with the same daily aggregation and no watermark, so that late sales are never dropped from state",
+        "es_correcta": false,
+        "explicacion": "Streaming tables expect streams bounded naturally or by a watermark; an unbounded stateful aggregation without a watermark can fail from memory pressure and is not processed incrementally."
+      },
+      {
+        "texto_opcion": "A temporary view in the pipeline that aggregates `sales` on every read, so that the totals always include late uploads",
+        "es_correcta": false,
+        "explicacion": "Views are not materialized and can only be used inside the same pipeline, so finance tools outside the pipeline cannot query the totals."
+      }
+    ],
+    "tags": [
+      "1.6",
+      "Materialized view",
+      "Late data",
+      "Correctness"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts/materialized-views",
+      "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables",
+      "https://docs.databricks.com/aws/en/ldp/stateful-processing"
+    ]
+  }
+]

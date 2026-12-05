@@ -1,0 +1,753 @@
+[
+  {
+    "pregunta": "A CDC feed `customers_cdc` contains `customer_id`, `op` (`INSERT`/`UPDATE`/`DELETE`), `ts` and attributes. The target must keep full history. Which SQL is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "```sql\nCREATE OR REFRESH STREAMING TABLE dim_customers;\n\nCREATE FLOW customers_flow AS AUTO CDC INTO dim_customers\nFROM stream(customers_cdc)\nKEYS (customer_id)\nAPPLY AS DELETE WHEN op = 'DELETE'\nSEQUENCE BY ts\nCOLUMNS * EXCEPT (op)\nSTORED AS SCD TYPE 2;\n```",
+        "es_correcta": true,
+        "explicacion": "AUTO CDC needs a target streaming table, KEYS, a SEQUENCE BY column for ordering, optional delete handling, and `STORED AS SCD TYPE 2` to keep history with `__START_AT`/`__END_AT` columns."
+      },
+      {
+        "texto_opcion": "```sql\nCREATE OR REFRESH STREAMING TABLE dim_customers;\n\nCREATE FLOW customers_flow AS AUTO CDC INTO dim_customers\nFROM stream(customers_cdc)\nKEYS (customer_id)\nIGNORE NULL UPDATES\nAPPLY AS DELETE WHEN op = 'DELETE'\nCOLUMNS * EXCEPT (op)\nSTORED AS SCD TYPE 2;\n```",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC requires `SEQUENCE BY` to order changes per key; without it the flow is invalid even though the other clauses are correct."
+      },
+      {
+        "texto_opcion": "```sql\nCREATE MATERIALIZED VIEW dim_customers AS\nSELECT * EXCEPT (op) FROM customers_cdc\nWHERE op <> 'DELETE'\nQUALIFY row_number() OVER (PARTITION BY customer_id ORDER BY ts DESC) = 1;\n```",
+        "es_correcta": false,
+        "explicacion": "This keeps only the latest row per key (Type 1-like) and discards delete events; no history is kept."
+      },
+      {
+        "texto_opcion": "```sql\nMERGE INTO dim_customers t USING customers_cdc s ON t.customer_id = s.customer_id\nWHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *;\n```",
+        "es_correcta": false,
+        "explicacion": "This overwrites rows (Type 1), ignores deletes and out-of-order events."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "SCD Type 2"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/developer/ldp-sql-ref-apply-changes-into",
+      "https://docs.databricks.com/aws/en/ldp/cdc"
+    ]
+  },
+  {
+    "pregunta": "An AUTO CDC flow uses `KEYS (order_id)`, `SEQUENCE BY seq` and `STORED AS SCD TYPE 1`. For order 42, micro-batch 1 contains `status = 'SHIPPED'` with `seq = 105`. Micro-batch 2, processed later, contains `status = 'PAID'` with `seq = 101`. What is the status of order 42 in the target afterwards?",
+    "opciones": [
+      {
+        "texto_opcion": "`SHIPPED`, because changes are applied in `seq` order, so the late event with a lower `seq` cannot overwrite it",
+        "es_correcta": true,
+        "explicacion": "AUTO CDC uses the SEQUENCE BY column to order changes per key, which handles out-of-order arrival."
+      },
+      {
+        "texto_opcion": "Neither; the update fails with a sequencing conflict because a lower `seq` arrived after a higher one for the key",
+        "es_correcta": false,
+        "explicacion": "Out-of-order arrival is expected CDC behavior and does not fail the update."
+      },
+      {
+        "texto_opcion": "`PAID`, because SCD Type 1 applies events in arrival order and the last micro-batch processed for a key always wins",
+        "es_correcta": false,
+        "explicacion": "Arrival order is not used; the SEQUENCE BY value decides which change is the latest."
+      },
+      {
+        "texto_opcion": "`PAID`, with a warning in the event log, because out-of-order events are applied but recorded for review",
+        "es_correcta": false,
+        "explicacion": "The older event is not applied over the newer state; there is no apply-then-warn behavior."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Out-of-order data"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/cdc"
+    ]
+  },
+  {
+    "pregunta": "Which Python call configures SCD Type 1 processing with deletes in a Lakeflow pipeline?",
+    "opciones": [
+      {
+        "texto_opcion": "```python\ndp.create_streaming_table(\"target\")\ndp.create_auto_cdc_flow(\n    target=\"target\", source=\"source\", keys=[\"id\"],\n    sequence_by=col(\"ts\"),\n    apply_as_deletes=expr(\"op = 'DELETE'\"),\n    except_column_list=[\"op\"],\n    stored_as_scd_type=1)\n```",
+        "es_correcta": true,
+        "explicacion": "`create_auto_cdc_flow` (successor of `apply_changes`) with keys, `sequence_by`, delete condition and `stored_as_scd_type=1` upserts in place and removes deleted keys."
+      },
+      {
+        "texto_opcion": "```python\ndp.create_streaming_table(\"target\")\ndp.create_auto_cdc_flow(\n    target=\"target\", source=\"source\", keys=[\"id\"],\n    sequence_by=col(\"ts\"),\n    apply_as_deletes=expr(\"op = 'DELETE'\"),\n    except_column_list=[\"op\"],\n    stored_as_scd_type=\"3\")\n```",
+        "es_correcta": false,
+        "explicacion": "`stored_as_scd_type` accepts only 1, 2 or \"bitemporal\"; SCD Type 3 is not supported, and the requirement is SCD Type 1."
+      },
+      {
+        "texto_opcion": "`spark.readStream.table('source').writeStream.format('delta').outputMode('update').toTable('target')`",
+        "es_correcta": false,
+        "explicacion": "Update output mode is for aggregations; it does not apply CDC semantics."
+      },
+      {
+        "texto_opcion": "```python\ndp.create_streaming_table(\"target\")\ndp.apply_changes_to_table(\n    target=\"target\", source=\"source\", primary_key=\"id\",\n    sequence_col=\"ts\", delete_when=\"op = 'DELETE'\", scd_type=1)\n```",
+        "es_correcta": false,
+        "explicacion": "`apply_changes_to_table` is not a valid API; the function is `create_auto_cdc_flow` (formerly `apply_changes`)."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Python API"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/developer/ldp-python-ref-apply-changes"
+    ]
+  },
+  {
+    "pregunta": "In an SCD Type 2 AUTO CDC flow, updates that only change `last_login_ts` create too many history rows. The business only cares about history for `address` and `tier`. What should be configured?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `last_login_ts` to `KEYS` so each login is stored under its own key instead of a new version",
+        "es_correcta": false,
+        "explicacion": "That would make every login a new entity, worsening the problem."
+      },
+      {
+        "texto_opcion": "Switch the flow to `STORED AS SCD TYPE 1` for all columns",
+        "es_correcta": false,
+        "explicacion": "Type 1 drops all history, including `address` and `tier`."
+      },
+      {
+        "texto_opcion": "Set `track_history_column_list=['address', 'tier']` (SQL: `TRACK HISTORY ON address, tier`)",
+        "es_correcta": true,
+        "explicacion": "Changes to untracked columns update the current row in place instead of opening a new version."
+      },
+      {
+        "texto_opcion": "Set `track_history_except_column_list=['address', 'tier']` on the flow",
+        "es_correcta": false,
+        "explicacion": "This is the inverse: it tracks history on every column except `address` and `tier`, so `last_login_ts` changes would still create versions."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "SCD Type 2",
+      "track_history"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/developer/ldp-python-ref-apply-changes",
+      "https://docs.databricks.com/aws/en/ldp/developer/ldp-sql-ref-apply-changes-into"
+    ]
+  },
+  {
+    "pregunta": "A source system cannot produce a change feed; it only delivers a full daily snapshot of a table. Which AUTO CDC capability lets you derive SCD history from it?",
+    "opciones": [
+      {
+        "texto_opcion": "Enable Change Data Feed with `delta.enableChangeDataFeed = true` on the incoming snapshot files",
+        "es_correcta": false,
+        "explicacion": "CDF is a Delta table feature; the source is not a Delta table producing changes."
+      },
+      {
+        "texto_opcion": "AUTO CDC FROM SNAPSHOT (`create_auto_cdc_from_snapshot_flow`), diffing consecutive snapshots",
+        "es_correcta": true,
+        "explicacion": "Snapshot-based AUTO CDC computes the differences between snapshots and applies them as SCD Type 1 or 2."
+      },
+      {
+        "texto_opcion": "`COPY INTO` the snapshots with `'mergeSchema' = 'true'` in `COPY_OPTIONS`",
+        "es_correcta": false,
+        "explicacion": "`COPY INTO` loads files idempotently; it does not compute changes between snapshots."
+      },
+      {
+        "texto_opcion": "A streaming table read with `outputMode('complete')` to rewrite each snapshot",
+        "es_correcta": false,
+        "explicacion": "Complete output mode rewrites aggregates; it does not infer changes."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Snapshots"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/developer/ldp-python-ref-apply-changes-from-snapshot",
+      "https://docs.databricks.com/aws/en/ldp/cdc"
+    ]
+  },
+  {
+    "pregunta": "A CDC feed sends only the columns that changed in each update. Columns that did not change arrive as NULL. One exception is `promo_code`: the source sends an explicit NULL there when a promotion is removed, and that NULL must clear the value in the target. The feed has no column that lists which fields changed. The target is SCD Type 1.\n\nWhich `dp.create_auto_cdc_flow` configuration is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "`ignore_null_updates_except_column_list=['promo_code']`",
+        "es_correcta": true,
+        "explicacion": "Columns in this list apply explicit NULLs, and every other column ignores NULLs and keeps its current target value. This is the same as `IGNORE NULL UPDATES ON * EXCEPT (promo_code)` in SQL."
+      },
+      {
+        "texto_opcion": "`track_history_except_column_list=['promo_code']` with `stored_as_scd_type=1`",
+        "es_correcta": false,
+        "explicacion": "Track-history options control which columns create new SCD Type 2 versions. They have no effect on how NULLs are applied in an SCD Type 1 target."
+      },
+      {
+        "texto_opcion": "`ignore_null_updates=True`",
+        "es_correcta": false,
+        "explicacion": "This keeps the current value for every column that arrives as NULL, including `promo_code`. A removed promotion would never be cleared."
+      },
+      {
+        "texto_opcion": "`columns_to_update='promo_code'` together with `ignore_null_updates=True`",
+        "es_correcta": false,
+        "explicacion": "`columns_to_update` must name a source column that holds an array of changed column names, which this feed does not have, and it cannot be combined with ignore_null_updates."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Partial updates",
+      "ignore_null_updates"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/developer/ldp-python-ref-apply-changes"
+    ]
+  },
+  {
+    "pregunta": "A CDC feed from an order system has an `event_ts` column with second precision. Several changes to the same `order_id` often share the same `event_ts`; the source also provides a monotonically increasing `log_position` that breaks ties. The SCD Type 1 target must always end with the latest change. Which `SEQUENCE BY` clause should the engineer use?",
+    "opciones": [
+      {
+        "texto_opcion": "`SEQUENCE BY event_ts, log_position`",
+        "es_correcta": false,
+        "explicacion": "SEQUENCE BY takes a single column or expression; multiple sequencing columns must be combined with a STRUCT."
+      },
+      {
+        "texto_opcion": "`SEQUENCE BY STRUCT(event_ts, log_position)`",
+        "es_correcta": true,
+        "explicacion": "To sequence by several columns, combine them in a STRUCT; AUTO CDC orders by the first field and uses the next field to break ties."
+      },
+      {
+        "texto_opcion": "`SEQUENCE BY event_ts` with `KEYS (order_id, log_position)`",
+        "es_correcta": false,
+        "explicacion": "Adding `log_position` to the keys makes each event a separate row instead of ordering changes to the same order."
+      },
+      {
+        "texto_opcion": "`SEQUENCE BY concat(event_ts, log_position)`",
+        "es_correcta": false,
+        "explicacion": "A string concatenation sorts lexically, so a `log_position` of 10 sorts before 9; the documented method is a STRUCT."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "SEQUENCE BY",
+      "Tie-breaking"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/cdc"
+    ]
+  },
+  {
+    "pregunta": "A source CDC feed occasionally emits an `operation = 'TRUNCATE'` event when the upstream table is cleared. The team defines:\n\n```sql\nCREATE FLOW f AS AUTO CDC INTO dim_product\nFROM STREAM(cdc.products)\nKEYS (product_id)\nAPPLY AS DELETE WHEN operation = 'DELETE'\nAPPLY AS TRUNCATE WHEN operation = 'TRUNCATE'\nSEQUENCE BY seq\nCOLUMNS * EXCEPT (operation, seq)\nSTORED AS SCD TYPE 2;\n```\n\nWhich statement about this definition is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "It is valid: each truncate closes all current versions by setting their `__END_AT` to the truncate sequence",
+        "es_correcta": false,
+        "explicacion": "SCD Type 2 does not support truncate operations at all, so no history-closing behaviour exists."
+      },
+      {
+        "texto_opcion": "It is invalid because `APPLY AS DELETE WHEN` and `APPLY AS TRUNCATE WHEN` cannot both appear in one flow",
+        "es_correcta": false,
+        "explicacion": "Both clauses can appear together; the documented SCD Type 1 example uses both."
+      },
+      {
+        "texto_opcion": "It is valid only if `TRACK HISTORY ON` is added, because truncates must know which columns to version",
+        "es_correcta": false,
+        "explicacion": "TRACK HISTORY ON controls which column changes create new versions; it does not enable truncates for SCD Type 2."
+      },
+      {
+        "texto_opcion": "It is invalid: `APPLY AS TRUNCATE WHEN` is supported only for SCD Type 1 targets",
+        "es_correcta": true,
+        "explicacion": "The docs state the `APPLY AS TRUNCATE WHEN` clause is supported only for SCD type 1; SCD type 2 does not support truncate operations."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "TRUNCATE",
+      "SCD Type 2"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/developer/ldp-sql-ref-apply-changes-into"
+    ]
+  },
+  {
+    "pregunta": "An AUTO CDC flow reads change files with Auto Loader and applies deletes with `apply_as_deletes`. Files can arrive up to 4 days late, and the pipeline runs once a day. Auditors found keys that were deleted at the source but reappeared in the target after a late, older `UPDATE` for the same key was processed.\n\nWhat should the engineer change?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `ignore_null_updates = True` so that late updates with missing columns cannot recreate deleted rows",
+        "es_correcta": false,
+        "explicacion": "`ignore_null_updates` controls whether nulls overwrite target values; it does not affect how long delete tombstones are retained."
+      },
+      {
+        "texto_opcion": "Add `cloudFiles.maxFilesPerTrigger = 1` so Auto Loader processes files in arrival order",
+        "es_correcta": false,
+        "explicacion": "Auto Loader does not guarantee file processing order, and arrival order is not sequence order anyway; AUTO CDC uses SEQUENCE BY."
+      },
+      {
+        "texto_opcion": "Switch to `stored_as_scd_type = 2` because SCD Type 2 never removes deleted keys",
+        "es_correcta": false,
+        "explicacion": "The issue is tombstone retention versus late arrivals, which applies to deletes in general; switching SCD type changes the table semantics without fixing the ordering window."
+      },
+      {
+        "texto_opcion": "Raise `pipelines.cdc.tombstoneGCThresholdInSeconds` on the target above the maximum expected arrival delay",
+        "es_correcta": true,
+        "explicacion": "Deleted rows are kept as tombstones for out-of-order handling for two days by default; the property must exceed the maximum delay so late events are still ordered against the delete."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Deletes",
+      "Tombstones"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/developer/ldp-python-ref-apply-changes"
+    ]
+  },
+  {
+    "pregunta": "A downstream pipeline must incrementally process every insert, update and delete applied to `crm.silver.customers`, an SCD Type 1 streaming table maintained by an AUTO CDC flow and published to Unity Catalog. A plain `spark.readStream.table(\"crm.silver.customers\")` fails whenever the table receives updates.\n\nWhich approach is supported?",
+    "opciones": [
+      {
+        "texto_opcion": "Convert the target to SCD Type 2, since SCD Type 2 targets are append-only and stream without errors",
+        "es_correcta": false,
+        "explicacion": "SCD Type 2 targets are still updated (for example closing `__END_AT`), so plain streaming reads are not the supported pattern either."
+      },
+      {
+        "texto_opcion": "Use `skipChangeCommits` on the stream, which converts updates and deletes into insert events",
+        "es_correcta": false,
+        "explicacion": "`skipChangeCommits` ignores transactions that modify or delete records, so updates and deletes would be lost, not converted."
+      },
+      {
+        "texto_opcion": "Read `__apply_changes_storage_customers` directly, because the backing table is append-only",
+        "es_correcta": false,
+        "explicacion": "That backing table exists only for Hive metastore targets, and Databricks says not to modify or rely on it directly; UC targets expose a change feed."
+      },
+      {
+        "texto_opcion": "Stream the target's change data feed (`readChangeFeed`) using Databricks Runtime 15.2 or above",
+        "es_correcta": true,
+        "explicacion": "To stream from an AUTO CDC target, read its change data feed; this requires the target to be published to Unity Catalog and DBR 15.2+ for the reader."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Change data feed",
+      "Downstream streaming"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/cdc-advanced",
+      "https://docs.databricks.com/aws/en/ldp/cdc"
+    ]
+  },
+  {
+    "pregunta": "A Silver customer table (SCD Type 1) is fed by an AUTO CDC flow from a CDC topic that only contains changes from the last 7 days. The team also has one authoritative full export of the source table and wants to load it once so the target starts complete, with CDC events continuing afterwards. The pipeline runs in triggered mode.\n\nWhich design is documented for this?",
+    "opciones": [
+      {
+        "texto_opcion": "Add an `AUTO CDC FROM SNAPSHOT` flow with `once=True` into the same SCD Type 1 target, keyed like the CDC flow",
+        "es_correcta": true,
+        "explicacion": "An SCD Type 1 target can combine exactly one snapshot flow with AUTO CDC flows in triggered pipelines; `once` loads the snapshot one time, and a full refresh re-runs it."
+      },
+      {
+        "texto_opcion": "Insert the export with a `MERGE` from a notebook before the first update; AUTO CDC then sequences around the merged rows automatically",
+        "es_correcta": false,
+        "explicacion": "DML on targets is possible but requires valid sequencing values you manage yourself; it is not the documented backfill pattern."
+      },
+      {
+        "texto_opcion": "Define a second streaming table from the export and an append flow into the CDC target",
+        "es_correcta": false,
+        "explicacion": "A streaming table that is the target of an AUTO CDC flow can be targeted only by other AUTO CDC flows, so an append flow is not allowed."
+      },
+      {
+        "texto_opcion": "Use the same pattern with SCD Type 2 so the export becomes the first history version for every key",
+        "es_correcta": false,
+        "explicacion": "Combining snapshot and CDC flows is not supported for SCD Type 2 or bitemporal targets."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC FROM SNAPSHOT",
+      "Backfill",
+      "Once flow"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/cdc",
+      "https://docs.databricks.com/aws/en/ldp/developer/ldp-python-ref-apply-changes-from-snapshot"
+    ]
+  },
+  {
+    "pregunta": "To control column comments and types, an engineer declares the target schema explicitly before an SCD Type 2 flow:\n\n```python\ndp.create_streaming_table(\"dim_store\",\n    schema=\"store_id INT, name STRING, city STRING\")\ndp.create_auto_cdc_flow(target=\"dim_store\", source=\"stores_cdc\",\n    keys=[\"store_id\"], sequence_by=\"change_ts\",   # TIMESTAMP\n    stored_as_scd_type=2, except_column_list=[\"op\", \"change_ts\"])\n```\n\nThe update fails on the target schema. What is the fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `__START_AT BIGINT, __END_AT BIGINT`, because history columns always store a sequence number",
+        "es_correcta": false,
+        "explicacion": "The history columns must use the same data type as the sequence column, here TIMESTAMP."
+      },
+      {
+        "texto_opcion": "Remove `change_ts` from `except_column_list`; the sequencing column must remain a visible target column",
+        "es_correcta": false,
+        "explicacion": "Excluding operational columns such as the sequence column is the documented practice; the missing history columns cause the failure."
+      },
+      {
+        "texto_opcion": "Declare the schema on the source view instead, because SCD Type 2 targets cannot have an explicit schema",
+        "es_correcta": false,
+        "explicacion": "Specifying a target schema is allowed; it must just include the history columns."
+      },
+      {
+        "texto_opcion": "Add `__START_AT TIMESTAMP, __END_AT TIMESTAMP` to the declared schema, matching the type of `change_ts`",
+        "es_correcta": true,
+        "explicacion": "When you specify the schema of an SCD Type 2 target, you must include `__START_AT` and `__END_AT` with the same data type as the `sequence_by` field."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Target schema",
+      "SCD Type 2"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/developer/ldp-python-ref-apply-changes"
+    ]
+  },
+  {
+    "pregunta": "`hr.silver.employees_hist` is an SCD Type 2 target produced by AUTO CDC with `SEQUENCE BY change_seq`. Deletes are applied with `APPLY AS DELETE WHEN op = 'DELETE'`. An analyst building a headcount report needs only the current version of each employee that has not been deleted, without writing window functions. Which query returns it?",
+    "opciones": [
+      {
+        "texto_opcion": "`SELECT * FROM hr.silver.employees_hist WHERE __END_AT IS NULL`",
+        "es_correcta": true,
+        "explicacion": "In SCD Type 2 targets each version has `__START_AT` and `__END_AT`; active records have `__END_AT = null`, while deleted keys get an end value."
+      },
+      {
+        "texto_opcion": "`SELECT * FROM hr.silver.employees_hist WHERE __END_AT = __START_AT`",
+        "es_correcta": false,
+        "explicacion": "Equal start and end values do not identify current rows; current versions have a null `__END_AT`."
+      },
+      {
+        "texto_opcion": "`SELECT * FROM hr.silver.employees_hist WHERE __IS_CURRENT = true`",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC adds `__START_AT` and `__END_AT`, not an `__IS_CURRENT` flag."
+      },
+      {
+        "texto_opcion": "`SELECT * FROM hr.silver.employees_hist WHERE __START_AT = (SELECT max(__START_AT) FROM hr.silver.employees_hist)`",
+        "es_correcta": false,
+        "explicacion": "This returns only rows that started at the single latest sequence value across the whole table, not the current row per employee."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "SCD Type 2",
+      "Querying current rows"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/cdc"
+    ]
+  },
+  {
+    "pregunta": "Several microservices write change records for the same `account` entity into one CDC topic. Each record carries only the fields that its service changed, and some services legitimately set fields to `NULL` (for example clearing `closed_reason`). The set of fields grows as new services are added. Every record includes an `array<string>` column `changed_cols` listing the fields it modifies.\n\nWhich AUTO CDC option BEST handles this feed?",
+    "opciones": [
+      {
+        "texto_opcion": "`IGNORE NULL UPDATES ON * EXCEPT (closed_reason)`",
+        "es_correcta": false,
+        "explicacion": "This works only when the pipeline owner knows a fixed set of columns that can be nulled; the column set here changes per producer and over time."
+      },
+      {
+        "texto_opcion": "`IGNORE NULL UPDATES` combined with `COLUMNS TO UPDATE changed_cols`",
+        "es_correcta": false,
+        "explicacion": "COLUMNS TO UPDATE cannot be combined with IGNORE NULL UPDATES."
+      },
+      {
+        "texto_opcion": "`IGNORE NULL UPDATES` without an ON clause",
+        "es_correcta": false,
+        "explicacion": "Plain IGNORE NULL UPDATES treats every null as do-not-update, so a legitimate change to NULL such as clearing `closed_reason` could never be applied."
+      },
+      {
+        "texto_opcion": "`COLUMNS TO UPDATE changed_cols`",
+        "es_correcta": true,
+        "explicacion": "COLUMNS TO UPDATE names a source column holding, per record, the columns to write (including explicit nulls); others keep their values. It suits multiple producers and a growing set of columns."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Partial updates",
+      "COLUMNS TO UPDATE"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/cdc-advanced"
+    ]
+  },
+  {
+    "pregunta": "A monitoring dashboard built on the pipeline event log tracks `num_output_rows` for every flow. For the flow that writes `crm.silver.customers` with `create_auto_cdc_flow`, the metric is always missing, while the Bronze append flows report it normally. The team needs row-level throughput for the CDC flow on the same dashboard. Which metrics should the dashboard use for this flow?",
+    "opciones": [
+      {
+        "texto_opcion": "`num_inserted_rows` and `num_updated_rows`, which AUTO CDC reports separately for each operation type",
+        "es_correcta": false,
+        "explicacion": "The documented AUTO CDC metrics are upserted and deleted row counts; inserts and updates are combined as upserts."
+      },
+      {
+        "texto_opcion": "`num_output_rows`, after enabling `pipelines.cdc.metrics.enabled` on the target table",
+        "es_correcta": false,
+        "explicacion": "No such property is documented; the metric is simply not captured for AUTO CDC queries."
+      },
+      {
+        "texto_opcion": "None; AUTO CDC flows report no row metrics, so count `_change_type` values in the change feed instead",
+        "es_correcta": false,
+        "explicacion": "Row metrics are captured for AUTO CDC (but not for AUTO CDC FROM SNAPSHOT) queries."
+      },
+      {
+        "texto_opcion": "`num_upserted_rows` and `num_deleted_rows`, which AUTO CDC captures instead of `num_output_rows`",
+        "es_correcta": true,
+        "explicacion": "AUTO CDC queries capture `num_upserted_rows` and `num_deleted_rows`; `num_output_rows`, reported for non-CDC flows, is not captured for AUTO CDC queries."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Metrics",
+      "Observability"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/cdc-advanced"
+    ]
+  },
+  {
+    "pregunta": "A GDPR request requires deleting one customer from `crm.silver.customers_scd1`, an AUTO CDC target published to Unity Catalog. A downstream streaming table in another pipeline reads this target as a stream and must keep running after the deletion. The legal team needs the row removed today, without waiting for a source change event. Which approach is supported?",
+    "opciones": [
+      {
+        "texto_opcion": "Insert a `DELETE` CDC event with a lower sequence value than the customer's last change",
+        "es_correcta": false,
+        "explicacion": "A lower sequence value is older than the current state, so AUTO CDC would not apply it over the newer change."
+      },
+      {
+        "texto_opcion": "Run `ALTER TABLE ... DROP COLUMN email` instead, because DML on AUTO CDC targets is limited to schema changes",
+        "es_correcta": false,
+        "explicacion": "It is the opposite: DML statements that modify the schema of a streaming table are not supported."
+      },
+      {
+        "texto_opcion": "Delete the row from the internal `__apply_changes_storage_` table so the AUTO CDC view stops showing it",
+        "es_correcta": false,
+        "explicacion": "That backing table exists only for Hive metastore targets and must not be modified directly."
+      },
+      {
+        "texto_opcion": "Run `DELETE` on the target from a SQL warehouse, and have the downstream stream read with `skipChangeCommits`",
+        "es_correcta": true,
+        "explicacion": "DML (insert, update, delete, merge) is allowed on AUTO CDC targets published to UC; streaming readers of a modified source need `skipChangeCommits`, which ignores the delete and update commits."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "DML on targets",
+      "skipChangeCommits"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/cdc-advanced"
+    ]
+  },
+  {
+    "pregunta": "A pipeline on classic compute using the Core edition fails validation as soon as an engineer adds a `dp.create_auto_cdc_flow()` call. The same code works in a colleague's serverless pipeline in the same workspace, and both pipelines publish to Unity Catalog. The engineer wants to understand the failure before requesting changes to the pipeline settings. What is the cause?",
+    "opciones": [
+      {
+        "texto_opcion": "AUTO CDC needs serverless or the Pro/Advanced edition; a Core classic pipeline cannot use it",
+        "es_correcta": true,
+        "explicacion": "The documented requirement for the CDC APIs is a serverless pipeline or the Pro or Advanced edition."
+      },
+      {
+        "texto_opcion": "Classic pipelines need the older `apply_changes()` name, since `create_auto_cdc_flow()` is serverless-only",
+        "es_correcta": false,
+        "explicacion": "`apply_changes()` has the same signature and the same requirements; the new name is recommended everywhere."
+      },
+      {
+        "texto_opcion": "AUTO CDC requires Unity Catalog, and classic pipelines can only publish to the Hive metastore",
+        "es_correcta": false,
+        "explicacion": "Classic pipelines can use Unity Catalog or the legacy Hive metastore; the blocking issue is the edition requirement."
+      },
+      {
+        "texto_opcion": "`create_auto_cdc_flow` is available only in SQL on classic compute; Python is limited to serverless",
+        "es_correcta": false,
+        "explicacion": "The Python and SQL AUTO CDC interfaces are both supported; there is no language restriction by compute type."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Requirements",
+      "Pipeline edition"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/cdc"
+    ]
+  },
+  {
+    "pregunta": "An AUTO CDC flow maintains `users_history` with `KEYS (userId)`, `SEQUENCE BY sequenceNum` and `STORED AS SCD TYPE 2`. For user 125 the source delivers, in this arrival order: an INSERT with city `Tijuana` (sequenceNum 2), an UPDATE to `Guadalajara` (sequenceNum 6), and a late UPDATE to `Mexicali` (sequenceNum 5).\n\nWhich rows does the target hold for user 125 afterwards?",
+    "opciones": [
+      {
+        "texto_opcion": "`Tijuana` [2, 6) and `Guadalajara` [6, null); the late `Mexicali` change is dropped because a newer sequence was already applied",
+        "es_correcta": false,
+        "explicacion": "Dropping the older change is what SCD Type 1 does. SCD Type 2 keeps every version and places the late change in its sequence position."
+      },
+      {
+        "texto_opcion": "`Tijuana` [2, 6), `Guadalajara` [6, 5) and `Mexicali` [5, null), because versions are opened in the order the events arrive",
+        "es_correcta": false,
+        "explicacion": "Arrival order is not used; versions are ordered by the SEQUENCE BY column, so the change with sequenceNum 6 stays current."
+      },
+      {
+        "texto_opcion": "`Tijuana` [2, 5), `Mexicali` [5, 6) and `Guadalajara` [6, null), ordered by `sequenceNum` regardless of arrival order",
+        "es_correcta": true,
+        "explicacion": "SCD Type 2 creates a version per change with `__START_AT`/`__END_AT` taken from the sequencing column; the documented example shows exactly this history for user 125, with `__END_AT = null` marking the active row."
+      },
+      {
+        "texto_opcion": "Only `Guadalajara` [6, null), because SCD Type 2 history starts from the newest version present when the flow first processes the key",
+        "es_correcta": false,
+        "explicacion": "SCD Type 2 preserves the complete history of changes; earlier versions are kept with their start and end values."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "SCD Type 2",
+      "Out-of-order data"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/cdc"
+    ]
+  },
+  {
+    "pregunta": "After a source system upgrade, an AUTO CDC update starts failing. Investigation shows that a small share of change records now have a `NULL` value in `seq`, the column used in `SEQUENCE BY seq`; all other columns look valid. The team must decide how to restore the pipeline quickly. Which statement is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "NULL sequence values are treated as the lowest value, so the records are silently ignored as older changes",
+        "es_correcta": false,
+        "explicacion": "The docs list NULL sequencing values as unsupported; there is no documented lowest-value treatment."
+      },
+      {
+        "texto_opcion": "Setting `ignore_null_updates = True` makes AUTO CDC skip records whose sequence value is NULL",
+        "es_correcta": false,
+        "explicacion": "`ignore_null_updates` concerns null data columns in updates, not the sequencing column."
+      },
+      {
+        "texto_opcion": "NULL sequencing values are not supported, so those records must be fixed or filtered before reaching the flow",
+        "es_correcta": true,
+        "explicacion": "The documented limitation is that the sequencing column must be sortable and NULL sequencing values are not supported."
+      },
+      {
+        "texto_opcion": "NULL sequence values are allowed only for SCD Type 1, so switching the target from Type 2 to Type 1 resolves the failure",
+        "es_correcta": false,
+        "explicacion": "The limitation applies to AUTO CDC generally, independent of the SCD type."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Sequencing",
+      "NULL values"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/cdc"
+    ]
+  },
+  {
+    "pregunta": "A Silver SCD Type 1 table `customers` is maintained by an AUTO CDC flow. A new partner sends a one-time CSV file of 50,000 additional customers. An engineer adds:\n\n```python\n@dp.append_flow(target=\"customers\")\ndef partner_customers():\n    return spark.readStream.table(\"bronze.partner_customers\")\n```\n\nThe pipeline fails validation. What is the cause, and what is a valid alternative?",
+    "opciones": [
+      {
+        "texto_opcion": "AUTO CDC targets accept only other AUTO CDC flows; load the partner data with a second, uniquely named AUTO CDC flow",
+        "es_correcta": true,
+        "explicacion": "A streaming table that is the target of an AUTO CDC flow can be targeted only by other AUTO CDC flows; multiple AUTO CDC flows into one target need unique names and identical keys."
+      },
+      {
+        "texto_opcion": "The decorator is missing `name=`; append flows into an existing table must be named after the target",
+        "es_correcta": false,
+        "explicacion": "Flow names default from the function; the naming is not why an append flow is rejected for an AUTO CDC target."
+      },
+      {
+        "texto_opcion": "Append flows can target only materialized views, so `customers` must be recreated as a materialized view before adding the flow",
+        "es_correcta": false,
+        "explicacion": "Append flows write to streaming tables and sinks, not MVs, and an MV cannot be the target of AUTO CDC."
+      },
+      {
+        "texto_opcion": "Append flows require a batch source when the target is SCD Type 1; change `readStream` to `read`",
+        "es_correcta": false,
+        "explicacion": "Append flows are streaming flows (except with `once`); the rejection comes from mixing flow types on an AUTO CDC target."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Flow types",
+      "Append flow"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts",
+      "https://docs.databricks.com/aws/en/ldp/cdc"
+    ]
+  },
+  {
+    "pregunta": "A vendor delivers one full snapshot of a product catalog per day as a file. Products missing from a snapshot have been discontinued. The team configures `create_auto_cdc_from_snapshot_flow` with `stored_as_scd_type=2` and a `source` function that returns the next file and its date as version. What happens to a product present in Monday's snapshot but absent from Tuesday's?",
+    "opciones": [
+      {
+        "texto_opcion": "The update fails, because a snapshot must contain every key already present in the target",
+        "es_correcta": false,
+        "explicacion": "Missing keys are the documented delete signal, not an error."
+      },
+      {
+        "texto_opcion": "The row is physically removed from the target, because SCD Type 2 history applies only to updated keys",
+        "es_correcta": false,
+        "explicacion": "With SCD Type 2, deleted keys keep their history and are ended, as the documented example shows for deleted user 1."
+      },
+      {
+        "texto_opcion": "Its current version is closed with Tuesday's version as `__END_AT`, recording the delete as history",
+        "es_correcta": true,
+        "explicacion": "Rows with keys present in the target but absent from the new snapshot are deleted; with SCD Type 2 the snapshot versions populate `__START_AT` and `__END_AT`, so the row is ended."
+      },
+      {
+        "texto_opcion": "Nothing; snapshot processing only inserts and updates keys, and deletes require an explicit `apply_as_deletes` expression",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC FROM SNAPSHOT infers deletes from missing keys and has no `apply_as_deletes` parameter."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC FROM SNAPSHOT",
+      "Deletes",
+      "SCD Type 2"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/developer/ldp-python-ref-apply-changes-from-snapshot",
+      "https://docs.databricks.com/aws/en/ldp/cdc"
+    ]
+  },
+  {
+    "pregunta": "An architect wants pipeline code that can run both on Databricks and on an open-source Apache Spark Declarative Pipelines (SDP) runtime. The current Databricks pipeline maintains customer history with `create_auto_cdc_flow(..., stored_as_scd_type=2)`. The architect must estimate the migration effort. Which statement is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "AUTO CDC is a Lakeflow extension, so the SCD Type 2 logic must be reimplemented for open-source SDP",
+        "es_correcta": true,
+        "explicacion": "The AUTO CDC APIs, including SCD Type 1/2 and AUTO CDC from snapshot, are not supported by Apache Spark Declarative Pipelines; they are a Lakeflow addition."
+      },
+      {
+        "texto_opcion": "Replacing the call with the older `apply_changes()` name makes the flow portable to open-source SDP",
+        "es_correcta": false,
+        "explicacion": "`apply_changes()` is the previous name of the same Lakeflow API and has the same signature; it is not part of SDP."
+      },
+      {
+        "texto_opcion": "The code is portable as written, because `pyspark.pipelines` includes AUTO CDC in every SDP runtime",
+        "es_correcta": false,
+        "explicacion": "Streaming tables, MVs, views, append flows and sinks are shared with SDP, but AUTO CDC is not."
+      },
+      {
+        "texto_opcion": "Only SCD Type 2 is Lakeflow-only; SCD Type 1 via `create_auto_cdc_flow` runs on open-source SDP",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC as a whole, both SCD types, is unavailable in SDP."
+      }
+    ],
+    "tags": [
+      "1.7",
+      "AUTO CDC",
+      "Portability",
+      "Spark Declarative Pipelines"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts/spark-declarative-pipelines",
+      "https://docs.databricks.com/aws/en/ldp/cdc"
+    ]
+  }
+]

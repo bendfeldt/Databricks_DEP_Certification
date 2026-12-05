@@ -1,0 +1,750 @@
+[
+  {
+    "pregunta": "A team has 3,000 lines of transformation logic in one notebook. They now need to (1) reuse the same functions in two jobs and one Lakeflow pipeline, (2) run pytest in CI without a workspace, and (3) deploy versioned code to `dev` and `prod` from a single bundle. Which project layout meets all three requirements?",
+    "opciones": [
+      {
+        "texto_opcion": "Move the functions into a `src/` package with `pyproject.toml`, build it as a bundle wheel artifact, keep notebooks as thin entry points, and put tests in `tests/`",
+        "es_correcta": true,
+        "explicacion": "A package is importable by jobs and pipelines, testable locally with pytest, and built/deployed per target by the bundle, so every target runs the code from the same commit."
+      },
+      {
+        "texto_opcion": "Put shared `.py` modules in `/Workspace/Shared/lib` and have each job and the pipeline append that absolute path to `sys.path` before importing the functions",
+        "es_correcta": false,
+        "explicacion": "A shared workspace path is not versioned per target, so dev and prod would import whatever is currently in that folder instead of the deployed release."
+      },
+      {
+        "texto_opcion": "Split the code into helper notebooks pulled in with `%run ./helpers` from each job notebook, and define every job and the pipeline in `databricks.yml`",
+        "es_correcta": false,
+        "explicacion": "`%run` only works inside the workspace notebook context, so pytest cannot import the helpers in CI, and the code is not packaged or versioned."
+      },
+      {
+        "texto_opcion": "Keep the notebook, but create one bundle per consumer, each with its own copy of the code, so every job and the pipeline can be versioned and deployed independently",
+        "es_correcta": false,
+        "explicacion": "Copies drift apart and must be fixed three times; this contradicts the single-bundle, shared-code requirement."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Project structure"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/python-wheel"
+    ]
+  },
+  {
+    "pregunta": "A `databricks.yml` contains:\n\n```yaml\nbundle:\n  name: sales_etl\ninclude:\n  - resources/*.yml\ntargets:\n  dev:\n    mode: development\n    default: true\n  prod:\n    mode: production\n```\n\nWhat is the effect of the `include` mapping?",
+    "opciones": [
+      {
+        "texto_opcion": "It restricts deployment to resources under `resources/`, so the `dev` and `prod` mappings in `targets` are ignored",
+        "es_correcta": false,
+        "explicacion": "Targets still apply; `include` simply adds configuration files to the merge, and `targets` overrides are applied on top."
+      },
+      {
+        "texto_opcion": "It installs every matching YAML file as a dependency on the job cluster, like an entry under `libraries`",
+        "es_correcta": false,
+        "explicacion": "`include` has nothing to do with libraries or cluster dependencies; it merges configuration files."
+      },
+      {
+        "texto_opcion": "It merges the jobs, pipelines and other definitions from every matching file into one bundle configuration",
+        "es_correcta": true,
+        "explicacion": "`include` lets you split a large bundle into one file per job or pipeline; all matched files are merged into a single configuration at validate/deploy time."
+      },
+      {
+        "texto_opcion": "It uploads only the matching YAML files during `bundle deploy` and skips syncing the Python source files",
+        "es_correcta": false,
+        "explicacion": "Source files are synced by the bundle's `sync` behaviour, independent of `include`; `include` only merges configuration files."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "include"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/settings"
+    ]
+  },
+  {
+    "pregunta": "A bundle project has `pyproject.toml` at its root. CI runs `databricks bundle deploy -t prod` on every merge, and the prod job uses a `python_wheel_task` whose code must always come from the commit being deployed, with no manual upload steps. Which configuration achieves this?",
+    "opciones": [
+      {
+        "texto_opcion": "A CI step that publishes the wheel to an internal PyPI index, with the task listing the package unpinned under `libraries.pypi`",
+        "es_correcta": false,
+        "explicacion": "An unpinned PyPI dependency resolves to whatever version is newest at run time, not necessarily the one built from the deployed commit."
+      },
+      {
+        "texto_opcion": "A `sync.include` entry for `dist/` plus a task library path under `/Workspace/Shared/libs/` where the team keeps the current wheel",
+        "es_correcta": false,
+        "explicacion": "`sync` only copies files that already exist; nothing builds the wheel, and the Shared path is not tied to the deployed commit."
+      },
+      {
+        "texto_opcion": "A `%pip install` of the synced `src/` folder in the first cell of each notebook, so the package is installed from source at the start of every run",
+        "es_correcta": false,
+        "explicacion": "A `python_wheel_task` has no notebook cell to run, and runtime source installs are slower and not a versioned artifact."
+      },
+      {
+        "texto_opcion": "An `artifacts` entry that builds the wheel during deploy, with the task's `libraries` pointing at the local `dist/*.whl` path",
+        "es_correcta": true,
+        "explicacion": "The CLI runs the build command, uploads the resulting wheel with the deployment, and rewrites the local path to the uploaded location, so each deploy ships the wheel built from that commit."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Wheels",
+      "artifacts"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/python-wheel"
+    ]
+  },
+  {
+    "pregunta": "Why do Databricks recommend putting transformation logic in Python modules/packages and keeping notebooks as thin entry points in a bundle project?",
+    "opciones": [
+      {
+        "texto_opcion": "Bundles can deploy Python files and wheels, but notebooks cannot be deployed as job tasks",
+        "es_correcta": false,
+        "explicacion": "Bundles deploy notebooks fine; the recommendation is about testability and reuse."
+      },
+      {
+        "texto_opcion": "Serverless jobs compute runs Python script and wheel tasks only, not notebook tasks",
+        "es_correcta": false,
+        "explicacion": "Serverless jobs run notebook tasks too; the recommendation is about testability and reuse."
+      },
+      {
+        "texto_opcion": "Module functions can be reused across jobs, unit tested with pytest in CI and versioned as a wheel",
+        "es_correcta": true,
+        "explicacion": "Modularity enables reuse, isolated tests and clean diffs, which is the core of CI/CD for data code."
+      },
+      {
+        "texto_opcion": "Code in Python modules is accelerated by Photon, so it runs faster than the same code in notebook cells",
+        "es_correcta": false,
+        "explicacion": "Execution speed is the same: Photon accelerates Spark SQL/DataFrame operations whether they are called from a notebook or a module. The benefit is engineering hygiene."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Modular code"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/notebooks/testing",
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/python-wheel"
+    ]
+  },
+  {
+    "pregunta": "A platform team wants every new data project to start with the same folder layout, CI workflow and default targets. What is the most direct way to enforce this?",
+    "opciones": [
+      {
+        "texto_opcion": "Publish a custom bundle template and have teams run `databricks bundle init <template-path-or-git-url>`",
+        "es_correcta": true,
+        "explicacion": "Bundle templates generate a standard project (files, `databricks.yml`, targets, CI config) from prompts, giving consistent scaffolding."
+      },
+      {
+        "texto_opcion": "Run `databricks bundle generate job --existing-job-id <id>` on a reference job and copy the output into new projects",
+        "es_correcta": false,
+        "explicacion": "`bundle generate` exports the YAML of an existing workspace resource into a bundle; it does not scaffold a new standard project."
+      },
+      {
+        "texto_opcion": "Ask each engineer to copy an old repository and delete the parts they do not need",
+        "es_correcta": false,
+        "explicacion": "Copying leads to drift and leftover configuration."
+      },
+      {
+        "texto_opcion": "Create a cluster policy that rejects jobs whose project lacks a `tests/` folder",
+        "es_correcta": false,
+        "explicacion": "Cluster policies constrain compute settings, not repository layout."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Templates"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/templates"
+    ]
+  },
+  {
+    "pregunta": "A platform team maintains a bundle with 60 jobs: some are defined in YAML under `resources/*.yml`, others are generated in Python from a metadata file. A new governance rule says every job must send failure notifications to its owner, and jobs that already define notifications must keep them. The team wants one implementation that applies automatically at deploy time and does not require editing each job definition.\n\nWhat should they implement?",
+    "opciones": [
+      {
+        "texto_opcion": "A `targets.prod.resources.jobs` override block in `databricks.yml` that sets `email_notifications.on_failure` to `${workspace.current_user.userName}`",
+        "es_correcta": false,
+        "explicacion": "Target overrides are keyed by job name, so each of the 60 jobs would need its own entry, and an override would replace notifications that jobs already define."
+      },
+      {
+        "texto_opcion": "A custom bundle template published to Git and applied with `databricks bundle init <template-url>`, with notifications in the template's job YAML",
+        "es_correcta": false,
+        "explicacion": "A template only scaffolds new projects. It does not change the 60 jobs that already exist, and it cannot enforce anything at deploy time."
+      },
+      {
+        "texto_opcion": "A function decorated with `@job_mutator` that adds `email_notifications` only when they are absent, registered under `python: mutators:` in `databricks.yml`",
+        "es_correcta": true,
+        "explicacion": "Mutators run during `bundle deploy` for every job in the bundle, whether it was defined in YAML or Python, and can return an updated copy or the unmodified job. If a mutator raises, the deployment is aborted."
+      },
+      {
+        "texto_opcion": "A `load_resources(bundle)` function listed under `python: resources:` that loops over the metadata file and calls `resources.add_resource()` with notifications set",
+        "es_correcta": false,
+        "explicacion": "`load_resources` creates new resources. It does not see or change jobs defined in YAML, so the YAML-defined jobs would be left without notifications."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Python support",
+      "Mutators"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/python/"
+    ]
+  },
+  {
+    "pregunta": "A bundle builds an internal package with this configuration:\n\n```yaml\nartifacts:\n  core_lib:\n    type: whl\n    build: uv build --wheel\n    path: .\n```\n\nDevelopers often merge bug fixes without bumping `version` in `pyproject.toml`. After `databricks bundle deploy -t staging`, a serverless job still behaves as if it runs the previous code, because the wheel's version string has not changed. The team wants each deployment to install the freshly built code without anyone editing the version manually. What should they change?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `--force` to `databricks bundle deploy` in CI so the CLI re-uploads every artifact even when its contents have not changed",
+        "es_correcta": false,
+        "explicacion": "`--force` overrides deployment validations such as the production Git-branch check; it does not change the version string of the wheel, which is what makes the environment treat it as the same package."
+      },
+      {
+        "texto_opcion": "Set the target's `presets.name_prefix` to the Git commit SHA so every deployment creates new jobs that pick up a clean environment",
+        "es_correcta": false,
+        "explicacion": "`name_prefix` only renames deployed resources; it does not alter the wheel version, and renaming jobs on every commit would break their history and references."
+      },
+      {
+        "texto_opcion": "Replace the `artifacts` mapping with a `sync.include` entry for `dist/*.whl` so the prebuilt wheel is copied as a regular bundle file",
+        "es_correcta": false,
+        "explicacion": "Syncing a file only copies it to the workspace; the wheel keeps the same version, and dropping the build step means CI no longer builds the wheel from the commit being deployed."
+      },
+      {
+        "texto_opcion": "Add `dynamic_version: true` to the `core_lib` artifact so the CLI patches the wheel version from the build timestamp on each deploy",
+        "es_correcta": true,
+        "explicacion": "The artifacts reference documents `dynamic_version` (type `whl` only) as patching the wheel version dynamically based on the timestamp of the whl file, so new code can be deployed without updating the version in setup.py or pyproject.toml."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Artifacts",
+      "dynamic_version"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/reference",
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/python-wheel"
+    ]
+  },
+  {
+    "pregunta": "A bundle declares a variable and sets it per target:\n\n```yaml\nvariables:\n  catalog:\n    default: dev_cat\ntargets:\n  prod:\n    variables:\n      catalog: prod_cat\n```\n\nThe CI runner for the prod deployment has the environment variable `BUNDLE_VAR_catalog=qa_cat` left over from an earlier step, and the pipeline runs `databricks bundle deploy -t prod` without any `--var` option. No `variable-overrides.json` file exists. Which catalog value do the deployed resources receive?",
+    "opciones": [
+      {
+        "texto_opcion": "`prod_cat`, because values defined inside the selected target always override values coming from the shell environment",
+        "es_correcta": false,
+        "explicacion": "Target-level values are fourth in the precedence list, below both `--var` and `BUNDLE_VAR_` environment variables, so the leftover environment variable wins."
+      },
+      {
+        "texto_opcion": "`qa_cat`, because `BUNDLE_VAR_` environment variables outrank any values set in the prod target's `variables` mapping",
+        "es_correcta": true,
+        "explicacion": "The documented lookup order is `--var` options, then `BUNDLE_VAR_` environment variables, then variable-overrides.json, then target `variables` mappings, then the default; the CLI stops at the first value it finds."
+      },
+      {
+        "texto_opcion": "The deployment fails validation, because a variable cannot be set both in a target mapping and in the environment",
+        "es_correcta": false,
+        "explicacion": "Supplying a variable from several sources is allowed; the CLI simply applies the documented precedence order and uses the first value it finds."
+      },
+      {
+        "texto_opcion": "`dev_cat`, because the top-level `default` is used whenever the `--var` option is not provided on the deploy command",
+        "es_correcta": false,
+        "explicacion": "The default is the last fallback; it is only used when no `--var`, environment variable, overrides file or target value is found."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Variables",
+      "Precedence"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/variables"
+    ]
+  },
+  {
+    "pregunta": "A team deploys a job with `databricks bundle deploy -t prod`. The notebook task reads `${var.run_date}`, which has a default of `2026-01-01`. For a backfill, an engineer runs:\n\n```bash\ndatabricks bundle run -t prod daily_job --var=\"run_date=2026-11-30\"\n```\n\nThe run still processes `2026-01-01`. The team wants operators to choose the date per run without redeploying. What should they do?",
+    "opciones": [
+      {
+        "texto_opcion": "Export `BUNDLE_VAR_run_date=2026-11-30` in the shell before calling `databricks bundle run` for the backfill",
+        "es_correcta": false,
+        "explicacion": "An environment variable is just another way to supply a bundle variable; it is still resolved at deployment time and does not alter the already-deployed job."
+      },
+      {
+        "texto_opcion": "Change the variable to `type: complex` so that its value is re-evaluated each time the bundle job is triggered",
+        "es_correcta": false,
+        "explicacion": "`type: complex` only allows structured values such as maps; it does not change when bundle variables are resolved."
+      },
+      {
+        "texto_opcion": "Define `run_date` as a job parameter and pass a value for that parameter whenever a backfill run is triggered",
+        "es_correcta": true,
+        "explicacion": "Bundle variables are deployment-time variables: a run executes the previously deployed job with the values resolved at deploy time, so per-run values must be passed as job parameters."
+      },
+      {
+        "texto_opcion": "Write the date into `.databricks/bundle/prod/variable-overrides.json` and then trigger the run from the job UI",
+        "es_correcta": false,
+        "explicacion": "The overrides file is read by the CLI when it resolves variables for a deployment; the job in the workspace keeps the value from the last deploy."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Variables",
+      "Job parameters"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/variables"
+    ]
+  },
+  {
+    "pregunta": "A platform team must deploy one ingestion job per source system. The list of 45 source systems lives in `sources.yml` in the repository and changes weekly. Each job is identical except for its name and a source parameter. The team uses Databricks CLI 0.275+ and wants the list file to be the only thing engineers edit, with jobs created or removed automatically on the next `databricks bundle deploy`. Which approach fits best?",
+    "opciones": [
+      {
+        "texto_opcion": "Register a `@job_mutator` function under `python: mutators:` that clones the existing job once for every entry found in `sources.yml`",
+        "es_correcta": false,
+        "explicacion": "Job mutators run for each existing job and return an updated copy or the unmodified input; they modify resources rather than add new ones."
+      },
+      {
+        "texto_opcion": "Declare a complex variable holding the 45 sources and reference it once in a single job definition under `resources/ingest.yml`",
+        "es_correcta": false,
+        "explicacion": "A complex variable can hold a structured value, but bundle YAML has no looping construct; a single job definition still produces one job, not one per source."
+      },
+      {
+        "texto_opcion": "Add a `for_each_task` to one job definition and pass the source list as its inputs so each source becomes a separate deployed job",
+        "es_correcta": false,
+        "explicacion": "A For Each task iterates at run time inside a single job; it does not deploy separate jobs, and the team needs one job per source."
+      },
+      {
+        "texto_opcion": "A `load_resources` function, listed under `python: resources:`, that reads `sources.yml` and calls `add_resource()` for each source",
+        "es_correcta": true,
+        "explicacion": "Python support lets resources be created dynamically during deployment from metadata; the documented pattern loops over configuration and adds a `Job` per item in `load_resources`."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Python resources",
+      "Metadata-driven"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/python"
+    ]
+  },
+  {
+    "pregunta": "A monorepo has this layout:\n\n```\nrepo/\n  common/          # shared Python helpers\n  bundles/\n    sales/databricks.yml\n    finance/databricks.yml\n```\n\nBoth bundles run notebooks that import modules from `common/`. Today each bundle keeps a copy of `common/`, and the copies have drifted. The team wants one source of truth while still deploying each bundle independently. What should they add to each bundle's `databricks.yml`?",
+    "opciones": [
+      {
+        "texto_opcion": "An `include` entry of `../../common/*.py` so the shared modules are pulled into the bundle configuration when it is deployed",
+        "es_correcta": false,
+        "explicacion": "`include` lists configuration files to merge into the bundle definition; it does not upload Python source files."
+      },
+      {
+        "texto_opcion": "A `sync.include` entry of `../../common/**` so the shared modules are added to the files that the bundle synchronizes",
+        "es_correcta": false,
+        "explicacion": "`include`/`exclude` only filter files inside the folders covered by `sync.paths`, which default to the bundle root; they cannot add files from a folder that no sync path covers."
+      },
+      {
+        "texto_opcion": "A `sync.paths` list with `../../common` and `.`, so the shared folder outside the bundle root is synced on each deploy",
+        "es_correcta": true,
+        "explicacion": "`sync.paths` specifies local folders, which can be outside the bundle root, to synchronize when the bundle is deployed; it is documented for sharing common files across bundles in a single repository."
+      },
+      {
+        "texto_opcion": "A `workspace.file_path` override pointing both bundles to the same workspace folder that contains one copy of `common/`",
+        "es_correcta": false,
+        "explicacion": "Pointing both bundles at one file path makes each deployment overwrite the other's files; it does not sync the shared folder from the repository."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Monorepo",
+      "sync.paths"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/reference"
+    ]
+  },
+  {
+    "pregunta": "Given this bundle configuration:\n\n```yaml\nresources:\n  jobs:\n    etl:\n      job_clusters:\n        - job_cluster_key: main\n          new_cluster:\n            spark_version: 15.4.x-scala2.12\n            node_type_id: i3.xlarge\n            num_workers: 2\ntargets:\n  prod:\n    resources:\n      jobs:\n        etl:\n          job_clusters:\n            - job_cluster_key: main\n              new_cluster:\n                num_workers: 8\n```\n\nWhat cluster does `databricks bundle deploy -t prod` produce for `main`?",
+    "opciones": [
+      {
+        "texto_opcion": "`15.4.x-scala2.12` on `i3.xlarge` with 8 workers, because settings are joined and the target wins conflicts",
+        "es_correcta": true,
+        "explicacion": "Job cluster settings with matching `job_cluster_key` are joined, and when a setting exists in both places the value in the `targets` mapping takes precedence."
+      },
+      {
+        "texto_opcion": "`15.4.x-scala2.12` on `i3.xlarge` with 2 workers, because top-level resource settings take precedence over targets",
+        "es_correcta": false,
+        "explicacion": "The documented rule is the opposite: for the same `job_cluster_key`, the setting in the `targets` mapping takes precedence."
+      },
+      {
+        "texto_opcion": "A cluster with only `num_workers: 8`, because a target `new_cluster` block replaces the whole top-level block",
+        "es_correcta": false,
+        "explicacion": "Cluster settings are joined rather than replaced, so `spark_version` and `node_type_id` from the top-level definition are kept."
+      },
+      {
+        "texto_opcion": "Two job clusters named `main`, because the target appends a second entry to the `job_clusters` sequence",
+        "es_correcta": false,
+        "explicacion": "Entries are matched on `job_cluster_key` and merged into one cluster definition, not appended as a duplicate."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Target overrides",
+      "Job clusters"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/artifact-overrides"
+    ]
+  },
+  {
+    "pregunta": "The `prod` target is defined as follows:\n\n```yaml\ntargets:\n  prod:\n    mode: production\n    git:\n      branch: main\n    run_as:\n      service_principal_name: 6a1f...e2\n```\n\nAn engineer runs `databricks bundle deploy -t prod` from a hotfix branch checked out locally and the deployment is rejected. What explains the behaviour?",
+    "opciones": [
+      {
+        "texto_opcion": "Production mode requires that every deployment run from a CI service principal, so interactive users cannot deploy at all",
+        "es_correcta": false,
+        "explicacion": "The docs recommend service principals and `run_as`, but production mode does not block a user from deploying; the rejection here comes from the Git branch check."
+      },
+      {
+        "texto_opcion": "The `git` mapping makes the CLI pull `main` from the remote before deploying, and the pull failed because of local changes",
+        "es_correcta": false,
+        "explicacion": "The target `git.branch` is used for validation; the CLI does not pull or switch branches as part of a deployment."
+      },
+      {
+        "texto_opcion": "`run_as` with a service principal is only allowed in development mode, so the CLI refuses the production target",
+        "es_correcta": false,
+        "explicacion": "The docs recommend setting `run_as` to a service principal for production targets; it is not restricted to development mode."
+      },
+      {
+        "texto_opcion": "Production mode checks that the current Git branch matches the target's `git.branch`; `--force` overrides the check",
+        "es_correcta": true,
+        "explicacion": "In production mode the CLI validates that the current Git branch matches the target's `git.branch`, and the docs state the validation can be overridden by specifying `--force` while deploying."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Production mode",
+      "Git branch"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes"
+    ]
+  },
+  {
+    "pregunta": "A developer deploys a bundle with `databricks bundle deploy -t dev`, where the `dev` target has `mode: development`. The job resource is defined with a daily `schedule` that has no `pause_status` field, and with `max_concurrent_runs: 1`. Which outcome should the developer expect in the workspace?",
+    "opciones": [
+      {
+        "texto_opcion": "The job is named `[dev <short_name>] ...`, its schedule is paused, and it still allows only one concurrent run at a time",
+        "es_correcta": true,
+        "explicacion": "Development mode prefixes resource names, pauses schedules and enables concurrent runs, but presets and mode defaults are overridden by explicit resource settings; the docs say to set `max_concurrent_runs: 1` to disable concurrent runs."
+      },
+      {
+        "texto_opcion": "The job is named `[dev <short_name>] ...`, its schedule is paused, and concurrent runs are enabled despite the setting",
+        "es_correcta": false,
+        "explicacion": "Mode behaviours are defaults; an explicit `max_concurrent_runs: 1` on the job disables concurrent runs, as the deployment-modes page documents."
+      },
+      {
+        "texto_opcion": "The job keeps its original name, its schedule is paused, and the deployment is marked with `development: true`",
+        "es_correcta": false,
+        "explicacion": "Development mode prefixes names with `[dev ${workspace.current_user.short_name}]`; `development: true` is applied to Lakeflow pipelines, not jobs."
+      },
+      {
+        "texto_opcion": "The job keeps its original name, its schedule runs daily, and the deployment lock is held for the whole deploy",
+        "es_correcta": false,
+        "explicacion": "Development mode prepends `[dev ${workspace.current_user.short_name}]`, pauses schedules and triggers, and disables the deployment lock for faster iteration."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Development mode"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes"
+    ]
+  },
+  {
+    "pregunta": "A `staging` target uses custom presets:\n\n```yaml\ntargets:\n  staging:\n    presets:\n      name_prefix: 'stg_'\n      trigger_pause_status: PAUSED\n      jobs_max_concurrent_runs: 20\n```\n\nJob `nightly` in the bundle sets `max_concurrent_runs: 4` and `schedule.pause_status: UNPAUSED`. Job `hourly` sets neither field but has a schedule. After deploying to `staging`, which statement is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "`nightly` allows 4 concurrent runs and its schedule stays unpaused; `hourly` allows 20 and its schedule is paused",
+        "es_correcta": true,
+        "explicacion": "Presets override mode defaults, but settings of individual resources override presets; the docs' examples use exactly these two fields to show that the resource value wins."
+      },
+      {
+        "texto_opcion": "The deploy fails validation, because `presets` can only be used together with `mode: development` in a target",
+        "es_correcta": false,
+        "explicacion": "Presets are a target-level setting that can be used with or without a mode; when both are present, presets override the mode's defaults."
+      },
+      {
+        "texto_opcion": "`nightly` allows 20 concurrent runs and stays unpaused; `hourly` allows 20 and is paused, since numeric presets win",
+        "es_correcta": false,
+        "explicacion": "There is no special rule for numeric presets; the documented example shows a job with `max_concurrent_runs: 10` keeping 10 despite a preset of 20."
+      },
+      {
+        "texto_opcion": "Both jobs allow 20 concurrent runs and both schedules are paused, because presets apply to every job in the target",
+        "es_correcta": false,
+        "explicacion": "Presets only fill in behaviour where a resource does not set its own value; `nightly` explicitly sets both fields, so its values are kept."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Presets"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes"
+    ]
+  },
+  {
+    "pregunta": "In a bundle, the `prod` target sets `run_as.service_principal_name` to the application ID of `sp-etl-prod`. CI deploys the bundle using a different service principal, `sp-cicd`, which has permission to use `sp-etl-prod`. The bundle defines two jobs, one pipeline and one model serving endpoint. The first prod deployment fails. Which change resolves the failure while keeping `sp-etl-prod` as the run identity for the workloads?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `mode: development` to the `prod` target, because `run_as` with a different deployer is only validated in production mode",
+        "es_correcta": false,
+        "explicacion": "Development mode would add name prefixes and pause schedules in production; the `run_as` resource restrictions are not tied to production mode."
+      },
+      {
+        "texto_opcion": "Replace `service_principal_name` with the service principal's display name, because the application ID is only accepted in UI-created jobs",
+        "es_correcta": false,
+        "explicacion": "The docs state service principals are always referenced by their application ID in `run_as`; the display name is not the expected value."
+      },
+      {
+        "texto_opcion": "Set `run_as.group_name` at the target level to a group containing both principals, so that every resource type is supported",
+        "es_correcta": false,
+        "explicacion": "Group-based `run_as` is only supported on a job or pipeline resource's own mapping; the top-level and target `run_as` mappings do not support groups."
+      },
+      {
+        "texto_opcion": "Move the serving endpoint to a separate bundle, since `run_as` does not support model serving endpoint resources",
+        "es_correcta": true,
+        "explicacion": "The docs state that when the deploying identity differs from `run_as`, only jobs and pipelines are supported, and that defining model serving endpoints in a bundle with `run_as` causes an error."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "run_as",
+      "Service principals"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/run-as"
+    ]
+  },
+  {
+    "pregunta": "A bundle job that previously ran on a job cluster is moved to serverless compute by removing `job_cluster_key`. The task is now:\n\n```yaml\ntasks:\n  - task_key: transform\n    python_wheel_task:\n      package_name: acme_etl\n      entry_point: main\n    libraries:\n      - whl: ../dist/*.whl\n```\n\nThe task configuration is now rejected for serverless compute. What is the correct fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `existing_cluster_id` pointing to an all-purpose cluster so the wheel can be installed from the task's `libraries` list",
+        "es_correcta": false,
+        "explicacion": "That abandons serverless compute and couples a production job to an interactive cluster, which is the opposite of the migration goal."
+      },
+      {
+        "texto_opcion": "Change the library entry to `pypi: { package: acme_etl }` so that the serverless runtime can download the package by name",
+        "es_correcta": false,
+        "explicacion": "The package is an internal build artifact, not a public PyPI package, and the task still lacks the `environment_key` that serverless wheel tasks require."
+      },
+      {
+        "texto_opcion": "Define an entry under the job's `environments` with the wheel in `spec.dependencies` and set `environment_key` on the task",
+        "es_correcta": true,
+        "explicacion": "The job task reference states that `environment_key` is required for Python script, Python wheel and dbt tasks when using serverless compute; serverless dependencies are declared in the job environment."
+      },
+      {
+        "texto_opcion": "Convert the task to a `notebook_task` that runs `%pip install` for the wheel before importing `acme_etl`",
+        "es_correcta": false,
+        "explicacion": "This bypasses the declarative dependency model and is not needed; serverless wheel tasks only require a job environment and an `environment_key`."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Serverless",
+      "python_wheel_task"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/job-task-types",
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/examples"
+    ]
+  },
+  {
+    "pregunta": "A bundle created from the default Python template lists third-party packages under `[project] dependencies` in `pyproject.toml`. The bundle's serverless Lakeflow pipeline imports the project's own package from `src/`. A developer adds a new dependency to `pyproject.toml`, redeploys to `dev`, and the pipeline still cannot import the new library during development updates. Which pipeline configuration follows the documented approach?",
+    "opciones": [
+      {
+        "texto_opcion": "List the package in the pipeline's `environment.dependencies`, next to `--editable ${workspace.file_path}`, and redeploy",
+        "es_correcta": true,
+        "explicacion": "The bundle library-dependencies page notes that for pipelines, dependencies are cached during development and should be added to the pipeline's `environment` section, which uses `--editable ${workspace.file_path}` for the project."
+      },
+      {
+        "texto_opcion": "Add a `libraries` entry of type `whl` to the pipeline pointing at `../dist/*.whl` so that the package metadata is reinstalled",
+        "es_correcta": false,
+        "explicacion": "The template configures serverless pipeline dependencies through the `environment` section; a wheel library entry is not how serverless pipelines receive the new dependency."
+      },
+      {
+        "texto_opcion": "Run `databricks bundle deploy --force` so the pipeline is recreated and the cached virtual environment of the pipeline is cleared",
+        "es_correcta": false,
+        "explicacion": "`--force` overrides deployment validations; it is not documented as clearing the pipeline's dependency cache, which is why the docs direct you to the environment section."
+      },
+      {
+        "texto_opcion": "Add the new package under the `[dependency-groups] dev` table in `pyproject.toml`, which is reloaded by every pipeline update",
+        "es_correcta": false,
+        "explicacion": "The `dev` dependency group is for local tooling such as pytest, ruff and Databricks Connect; it is not installed into the pipeline environment."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Pipelines",
+      "uv",
+      "pyproject.toml"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/library-dependencies",
+      "https://docs.databricks.com/aws/en/dev-tools/ci-cd/github"
+    ]
+  },
+  {
+    "pregunta": "A bundle's SQL task needs a warehouse ID. Each of the dev, staging and prod workspaces has a warehouse named `etl-wh`, but with a different ID, and the IDs change whenever the platform team recreates a warehouse. The team wants no IDs in the repository and wants deployment to fail clearly if the warehouse is missing. Which configuration achieves this?",
+    "opciones": [
+      {
+        "texto_opcion": "A `variable-overrides.json` file per target holding the current ID, regenerated by the platform team after every change",
+        "es_correcta": false,
+        "explicacion": "This stores IDs in files that must be kept in sync manually, which is exactly what the team wants to avoid."
+      },
+      {
+        "texto_opcion": "A variable with a `default` of `etl-wh`, because the SQL task accepts a warehouse name in its `warehouse_id` field",
+        "es_correcta": false,
+        "explicacion": "`warehouse_id` expects the ID; a plain string default would be passed through literally rather than resolved to the ID."
+      },
+      {
+        "texto_opcion": "A variable with `lookup: { warehouse: 'etl-wh' }`, referenced as `${var.warehouse_id}` in the SQL task definition",
+        "es_correcta": true,
+        "explicacion": "A lookup variable resolves the ID of the named object in the target workspace at deploy time; the docs note that an error occurs if no object (or more than one) has that name."
+      },
+      {
+        "texto_opcion": "A substitution `${resources.sql_warehouses.etl-wh.id}` pointing at the warehouse created outside the bundle",
+        "es_correcta": false,
+        "explicacion": "Resource substitutions refer to resources defined in the bundle itself; a warehouse managed elsewhere is not in the bundle's `resources` mapping."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Variables",
+      "lookup"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/variables"
+    ]
+  },
+  {
+    "pregunta": "A platform team publishes a custom bundle template in a Git repository so teams can run `databricks bundle init <git-url>`. They also want the template to appear when users create a bundle from the workspace UI. Which combination is required?",
+    "opciones": [
+      {
+        "texto_opcion": "A root `databricks_template_schema.json` and `template/` with `databricks.yml.tmpl`, plus an admin-chosen Git folder for custom templates",
+        "es_correcta": true,
+        "explicacion": "The minimum template structure is the schema file and a `databricks.yml.tmpl` in a template folder; workspace availability is configured by an admin who picks a custom-template folder (a Git folder) in Settings > Development."
+      },
+      {
+        "texto_opcion": "A `cookiecutter.json` at the template root with Jinja-style `.yml.j2` files, and a workspace admin uploading the template to a Unity Catalog volume",
+        "es_correcta": false,
+        "explicacion": "Bundle templates use Go template syntax with `.tmpl` files and a `databricks_template_schema.json`; the workspace option points at a folder, not a volume."
+      },
+      {
+        "texto_opcion": "A `databricks.yml` at the repository root with `mode: template`, plus the template folder registered with `databricks bundle deploy` from CI",
+        "es_correcta": false,
+        "explicacion": "There is no `template` mode; templates are defined with a schema file and `.tmpl` files and consumed by `bundle init`, not deployed."
+      },
+      {
+        "texto_opcion": "A `databricks_template_schema.json` file only, since the CLI generates `databricks.yml` from the schema's properties, plus sharing the repository with all users",
+        "es_correcta": false,
+        "explicacion": "The schema defines prompts; a `databricks.yml.tmpl` in a template folder is required to produce the bundle configuration."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Custom templates"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/templates"
+    ]
+  },
+  {
+    "pregunta": "Twelve jobs in a bundle share the same job cluster definition (Spark version, node type, autoscale range and Spark conf). The definition differs between dev and prod. An engineer writes:\n\n```yaml\nvariables:\n  etl_cluster:\n    description: Shared job cluster\n    default: 'Standard_D4ds_v5'\n```\n\nand references `new_cluster: ${var.etl_cluster}` in every job. `databricks bundle validate` fails. What is the right fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep the string default but reference it with `${var.etl_cluster.spec}` so the CLI expands the node type into a cluster map",
+        "es_correcta": false,
+        "explicacion": "There is no `.spec` expansion; a string variable cannot become a cluster map, which is why `type: complex` is required."
+      },
+      {
+        "texto_opcion": "Move the cluster spec into a `variable-overrides.json` file for each target while keeping the variable as type string",
+        "es_correcta": false,
+        "explicacion": "Complex values can be placed in `variable-overrides.json`, but the variable must still be defined with `type: complex` to accept a map."
+      },
+      {
+        "texto_opcion": "Set `type: map` on the variable and keep `Standard_D4ds_v5` as the default, letting each target supply the other fields",
+        "es_correcta": false,
+        "explicacion": "The only valid value for `type` is `complex`, and validation fails when a complex variable has a single-value default."
+      },
+      {
+        "texto_opcion": "Declare it with `type: complex`, give it a map default holding the full cluster spec, and override it per target",
+        "es_correcta": true,
+        "explicacion": "A variable is a string unless it is declared complex; complex variables hold maps such as cluster definitions, and target `variables` mappings set per-target values."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "Declarative Automation Bundles",
+      "Complex variables",
+      "Modularity"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/variables"
+    ]
+  },
+  {
+    "pregunta": "A team deploys a bundle from GitHub Actions with `databricks bundle deploy -t prod`. Today the workflow authenticates with a service principal's OAuth secret stored as a GitHub secret. Security now forbids any long-lived Databricks credential stored in the CI system, and requires that the deployment still runs as a service principal.\n\nWhich configuration meets these requirements?",
+    "opciones": [
+      {
+        "texto_opcion": "An OAuth M2M client secret stored in a GitHub environment secret limited to the `prod` environment, with required reviewers",
+        "es_correcta": false,
+        "explicacion": "Restricting who can use the secret does not change its nature: an OAuth client secret is a long-lived Databricks credential stored in CI, which security forbids."
+      },
+      {
+        "texto_opcion": "A federation policy on the service principal, with `id-token: write`, `DATABRICKS_AUTH_TYPE: github-oidc` and the client ID",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends workload identity federation for CI/CD: workloads outside Databricks authenticate as a service principal using tokens issued by their runtime, which removes Databricks secrets. The GitHub example sets `id-token: write`, `DATABRICKS_AUTH_TYPE: github-oidc`, `DATABRICKS_HOST` and `DATABRICKS_CLIENT_ID`."
+      },
+      {
+        "texto_opcion": "A personal access token for the team lead, stored as a GitHub secret and rotated automatically by a scheduled workflow every 30 days",
+        "es_correcta": false,
+        "explicacion": "This is still a long-lived Databricks credential stored in CI, and it runs as a user; Databricks recommends service principals rather than users for CI/CD."
+      },
+      {
+        "texto_opcion": "Account-wide token federation with SCIM, so that every GitHub user who opens a pull request authenticates with their own identity",
+        "es_correcta": false,
+        "explicacion": "Account-wide federation lets users and service principals use their identity provider's tokens; the requirement is an unattended deployment running as a service principal, which is what workload identity federation provides."
+      }
+    ],
+    "tags": [
+      "1.1",
+      "CI/CD",
+      "workload identity federation",
+      "GitHub Actions"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/auth/oauth-federation",
+      "https://docs.databricks.com/aws/en/dev-tools/auth/provider-github",
+      "https://docs.databricks.com/aws/en/dev-tools/ci-cd/"
+    ]
+  }
+]

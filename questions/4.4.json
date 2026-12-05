@@ -1,0 +1,748 @@
+[
+  {
+    "pregunta": "Operations wants an email when daily order volume drops more than 30% below the trailing 7-day average. The check must not create failed job runs (failures page the platform on-call), and recipients should receive mail only when the drop condition is met.\n\nWhat is the most direct approach?",
+    "opciones": [
+      {
+        "texto_opcion": "An `expect_or_fail` expectation on the orders streaming table that checks the daily total against the 7-day average",
+        "es_correcta": false,
+        "explicacion": "Expectations validate individual records, and `expect_or_fail` stops the pipeline update, producing a failure instead of a notification."
+      },
+      {
+        "texto_opcion": "A SQL alert on a query computing `drop_pct`, with condition `drop_pct > 30`, a daily schedule and an email destination",
+        "es_correcta": true,
+        "explicacion": "Correct. SQL alerts run their query on a schedule and notify destinations only when the defined condition is met against the result, without any job failure."
+      },
+      {
+        "texto_opcion": "A notebook task that raises an exception when the drop exceeds 30%, with the job's on-failure email notification set to Operations",
+        "es_correcta": false,
+        "explicacion": "This works mechanically but deliberately creates failed runs, which the stem forbids, and conflates business signals with operational failures."
+      },
+      {
+        "texto_opcion": "A dashboard subscription on the orders dashboard that emails a snapshot to Operations every morning",
+        "es_correcta": false,
+        "explicacion": "Subscriptions send snapshots on schedule regardless of the data, so recipients get mail every day instead of only when volume drops."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "Business metrics"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/"
+    ]
+  },
+  {
+    "pregunta": "A job contains a SQL alert task `check_late_orders`. A downstream remediation task must run only when the alert evaluates to TRIGGERED, and must be skipped when the alert is OK.\n\nHow should the dependency be configured?",
+    "opciones": [
+      {
+        "texto_opcion": "Add an If/else condition task testing `{{tasks.check_late_orders.output.alert_state}} == \"TRIGGERED\"` and attach remediation to its true branch",
+        "es_correcta": true,
+        "explicacion": "Correct. The dynamic value reference `tasks.<task>.output.alert_state` returns UNKNOWN, OK or TRIGGERED, and an If/else condition task branches on it."
+      },
+      {
+        "texto_opcion": "Set `run_if: ALL_DONE` on the remediation task and have its notebook re-run the alert query, exiting early if no rows return",
+        "es_correcta": false,
+        "explicacion": "This always starts the remediation task and duplicates the alert logic in code instead of branching on the alert task's own result."
+      },
+      {
+        "texto_opcion": "Add an If/else condition task testing `{{tasks.check_late_orders.values.alert_state}} == \"TRIGGERED\"` and attach remediation to its true branch",
+        "es_correcta": false,
+        "explicacion": "`tasks.<task>.values.<name>` reads task values set with `dbutils.jobs.taskValues`; the alert state is exposed under `output.alert_state`, not as a task value."
+      },
+      {
+        "texto_opcion": "Set `run_if: AT_LEAST_ONE_FAILED` on the remediation task so it runs whenever the upstream alert task reports a triggered state",
+        "es_correcta": false,
+        "explicacion": "A SQL alert task reports Succeeded whenever evaluation completes, whether or not the condition triggered, so this dependency would never fire on TRIGGERED."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "Job branching"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/dynamic-value-references"
+    ]
+  },
+  {
+    "pregunta": "A platform team must receive a Slack notification on any day when a single workspace's serverless and classic compute usage exceeds 5,000 DBUs. The check must cover all workspaces in the account and require no changes to running workloads.\n\nWhich design fits?",
+    "opciones": [
+      {
+        "texto_opcion": "A scheduled SQL alert on a query summing `system.billing.usage.usage_quantity` by `workspace_id` and `usage_date`, firing above 5,000",
+        "es_correcta": true,
+        "explicacion": "Correct. Billing usage covers all compute types across the account's workspaces; a SQL alert evaluates the threshold on a schedule and notifies a Slack destination."
+      },
+      {
+        "texto_opcion": "A compute policy on every workspace setting a `dbus_per_hour` limit, with notifications when a cluster creation is rejected",
+        "es_correcta": false,
+        "explicacion": "Policies cap cluster sizes at creation time; they do not measure daily usage, do not cover SQL warehouses or serverless, and change workloads."
+      },
+      {
+        "texto_opcion": "A scheduled SQL alert on `system.compute.node_timeline` that sums CPU utilization per workspace and per day, firing above 5,000",
+        "es_correcta": false,
+        "explicacion": "Node utilization metrics are not DBUs and exist only for classic compute nodes, so serverless usage would be missed entirely."
+      },
+      {
+        "texto_opcion": "A scheduled SQL alert on `system.query.history` summing `total_duration_ms` per workspace and per day, firing above a fixed threshold",
+        "es_correcta": false,
+        "explicacion": "Query history covers SQL statements only; execution time is not DBU consumption and jobs and pipelines on clusters are excluded."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "Cost"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/billing"
+    ]
+  },
+  {
+    "pregunta": "A SQL warehouse occasionally has queries queued for several minutes. Which data source can an alert use to detect this?",
+    "opciones": [
+      {
+        "texto_opcion": "`system.billing.usage` filtered on `usage_metadata.warehouse_id`",
+        "es_correcta": false,
+        "explicacion": "Shows DBU usage, not queue times."
+      },
+      {
+        "texto_opcion": "The `flow_progress` events in the pipeline event log",
+        "es_correcta": false,
+        "explicacion": "Covers pipelines, not warehouse queries."
+      },
+      {
+        "texto_opcion": "The Delta transaction log (`_delta_log`) of the tables the warehouse queries",
+        "es_correcta": false,
+        "explicacion": "Contains table commits, not query timings."
+      },
+      {
+        "texto_opcion": "`system.query.history`, using per-statement queue/wait time and duration",
+        "es_correcta": true,
+        "explicacion": "Query history exposes per-statement timings that alerts can evaluate."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "Query health"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/query-history"
+    ]
+  },
+  {
+    "pregunta": "A schema contains about 400 bronze and silver tables written by many different jobs. The data platform team\nwants a Slack notification whenever any table in the schema is updated unusually late or receives far\nfewer rows than its history suggests. They do not want to define or maintain per-table thresholds, and\nnew tables added to the schema should be covered automatically.\n\nWhat should they configure?",
+    "opciones": [
+      {
+        "texto_opcion": "A data profiling monitor on each table with a custom metric for row count, plus a profile alert on the metric table",
+        "es_correcta": false,
+        "explicacion": "Profiling monitors are configured per table and require choosing metrics and thresholds; they do not learn freshness and completeness across a whole schema."
+      },
+      {
+        "texto_opcion": "Expectations with ON VIOLATION FAIL UPDATE on every table, so late or small loads fail the writing pipeline",
+        "es_correcta": false,
+        "explicacion": "Expectations validate row values inside Lakeflow pipelines; they cannot detect that a table was not updated or received fewer rows than usual."
+      },
+      {
+        "texto_opcion": "Enable anomaly detection on the schema and turn on its alert rule with a Slack notification destination",
+        "es_correcta": true,
+        "explicacion": "Anomaly detection learns per-table freshness and completeness from history across the schema, and a schema-level alert rule (which needs MANAGE on the schema) notifies a Slack destination for each unhealthy table."
+      },
+      {
+        "texto_opcion": "One Databricks SQL alert per table on DESCRIBE HISTORY output, with fixed thresholds for commit age and row count",
+        "es_correcta": false,
+        "explicacion": "This works only with hand-maintained per-table thresholds and alerts, which is exactly what the team wants to avoid."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "Anomaly detection",
+      "Data quality"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-quality-monitoring/anomaly-detection/alerts"
+    ]
+  },
+  {
+    "pregunta": "The finance team defines `net_revenue` once in the Unity Catalog metric view `fin.semantic.sales_mv`, and\nall dashboards query it with `MEASURE(net_revenue)`. Finance now wants an email when yesterday's net\nrevenue for any region falls below 80% of its 28-day average. The value in the alert must always match\nthe dashboards, even after finance changes the metric definition.\n\nHow should the alert be built?",
+    "opciones": [
+      {
+        "texto_opcion": "A Databricks SQL alert whose query reads MEASURE(net_revenue) from fin.semantic.sales_mv by region and date",
+        "es_correcta": true,
+        "explicacion": "Alerts can query a metric view by its fully qualified name, so the alert reuses the governed definition and stays aligned with the dashboards."
+      },
+      {
+        "texto_opcion": "Anomaly detection on the schema of fin.semantic.sales_mv, with an alert rule that fires when the metric view becomes unhealthy",
+        "es_correcta": false,
+        "explicacion": "Anomaly detection checks table freshness and completeness (and percent null), not the value of a business measure against a business rule."
+      },
+      {
+        "texto_opcion": "A data profiling monitor on the metric view with a custom metric for net revenue and a profile alert on its metric table",
+        "es_correcta": false,
+        "explicacion": "Profiling monitors are attached to tables and compute their own metrics; this duplicates the metric definition instead of reusing the metric view."
+      },
+      {
+        "texto_opcion": "A Databricks SQL alert whose query rebuilds the net revenue formula from the base order and refund tables for each region",
+        "es_correcta": false,
+        "explicacion": "Copying the formula creates a second definition that drifts when finance changes the metric view, which is what the requirement forbids."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "Metric views",
+      "Business metrics"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/query-patterns"
+    ]
+  },
+  {
+    "pregunta": "A data engineer writes an alert query that returns one row per pipeline whose last successful update is more than two hours old:\n\n```sql\nSELECT pipeline_name, hours_since_success\nFROM ops.pipeline_freshness\nWHERE hours_since_success > 2\n```\n\nThe condition is `hours_since_success > 2` on the first value. On healthy days the query returns no rows, and the team wants those evaluations to be reported explicitly as OK rather than depending on default handling. Which alert setting addresses this?",
+    "opciones": [
+      {
+        "texto_opcion": "Set the notification frequency to zero so evaluations without rows are suppressed and logged as `OK`",
+        "es_correcta": false,
+        "explicacion": "The notification frequency only controls repeated notifications while the alert stays triggered; it has no effect on how an empty result is evaluated."
+      },
+      {
+        "texto_opcion": "Enable Notify on OK so that an empty result set is treated as a return to the `OK` state",
+        "es_correcta": false,
+        "explicacion": "Notify on OK only sends a notification when the alert returns to OK; it does not define which state an empty result produces."
+      },
+      {
+        "texto_opcion": "In Advanced settings, set Empty result state to `OK` so an empty result resolves to that state",
+        "es_correcta": true,
+        "explicacion": "The alert editor's advanced settings include Empty result state, which sets a special status to return when the query returns no results. The alert configuration (`evaluation_empty_result_state`) accepts OK, TRIGGERED or ERROR."
+      },
+      {
+        "texto_opcion": "Set the condition aggregation to `COUNT` so that an empty result is always evaluated as zero rows",
+        "es_correcta": false,
+        "explicacion": "An aggregation wraps the query in a CTE and aggregates a column; it changes the evaluated value, not the dedicated empty-result handling, and the requirement was to configure that state explicitly."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "SQL alerts",
+      "empty result state"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/create",
+      "https://docs.databricks.com/aws/en/admin/system-tables/alerts"
+    ]
+  },
+  {
+    "pregunta": "On-call engineers complain about an alert on failed ingestion files: they receive a single Slack message when the alert first becomes TRIGGERED, nothing afterward while the problem persists for hours, and no message when it is resolved. They want a reminder every hour while the alert stays TRIGGERED and a message when it recovers.\n\nWhich configuration meets both requirements?",
+    "opciones": [
+      {
+        "texto_opcion": "Change the alert schedule to run every hour and set the Empty result state to `TRIGGERED` for missing data",
+        "es_correcta": false,
+        "explicacion": "A more frequent schedule re-evaluates the alert but does not by itself repeat notifications for an unchanged state, and the empty result state controls what an empty query returns, not recovery messages."
+      },
+      {
+        "texto_opcion": "Set the retrigger interval to `0` so the alert re-sends on every evaluation, and add a second alert that checks for recovery",
+        "es_correcta": false,
+        "explicacion": "The alert system table documents that a retrigger value of 0 means the alert does not trigger again, which is the current behaviour the engineers dislike."
+      },
+      {
+        "texto_opcion": "Set a one-hour notification frequency to repeat messages while TRIGGERED, and enable Notify on OK in Advanced settings",
+        "es_correcta": true,
+        "explicacion": "The alert editor lets you set a notification frequency to repeat notifications until the alert returns to OK (stored as the retrigger interval), and the Notify on OK advanced setting sends a notification when the alert returns to OK."
+      },
+      {
+        "texto_opcion": "Add a job-level `on_success` notification for the alert's schedule and enable Notify on OK on the destination itself",
+        "es_correcta": false,
+        "explicacion": "Alerts on their own schedule are not job runs, so job notifications do not apply, and Notify on OK is an alert setting rather than a notification destination setting."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "SQL alerts",
+      "notifications",
+      "retrigger"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/create",
+      "https://docs.databricks.com/aws/en/admin/system-tables/alerts",
+      "https://docs.databricks.com/aws/en/sql/user/alerts/webhook-payload"
+    ]
+  },
+  {
+    "pregunta": "A governance team needs a single alert that fires only when **both** conditions hold in the same evaluation: more than 10,000 draft queries **and** more than 5,000 archived queries. The alert condition editor compares one column (or one aggregation of a column) to a threshold.\n\nWhich approach follows the documented pattern?",
+    "opciones": [
+      {
+        "texto_opcion": "Create two alerts, one per count, and set both to use the same notification destination so that recipients see both messages",
+        "es_correcta": false,
+        "explicacion": "Two independent alerts notify whenever either condition holds, so the recipients cannot tell when both are true at the same time."
+      },
+      {
+        "texto_opcion": "Return both counts and set a SUM aggregation on `drafts_count`, using `archived_count` as the threshold column",
+        "es_correcta": false,
+        "explicacion": "A threshold can be a static value or another column, but comparing drafts to archived counts is a different test from checking each count against its own fixed limit."
+      },
+      {
+        "texto_opcion": "Return both counts and configure two conditions in the alert editor joined with AND, each comparing a column to its own threshold",
+        "es_correcta": false,
+        "explicacion": "The alert condition is defined on a single column value or aggregation compared to a threshold, which is why the documented pattern moves multi-column logic into the query."
+      },
+      {
+        "texto_opcion": "Return `CASE WHEN drafts_count > 10000 AND archived_count > 5000 THEN 1 ELSE 0 END` and trigger when the value is 1",
+        "es_correcta": true,
+        "explicacion": "The alert query patterns page documents implementing multi-column logic in the query itself so it returns a Boolean-style value, then configuring the alert to trigger when the value is 1."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "SQL alerts",
+      "multi-column condition"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/query-patterns",
+      "https://docs.databricks.com/aws/en/sql/user/alerts/create"
+    ]
+  },
+  {
+    "pregunta": "An alert query returns one row per region with `region` and `late_orders`. The alert uses a `SUM` aggregation on `late_orders` with the condition `> 50`. The custom email template includes `{{QUERY_RESULT_TABLE}}` so that recipients can see which regions are affected, but the emails show only a single total value instead of the per-region rows.\n\nWhat causes this?",
+    "opciones": [
+      {
+        "texto_opcion": "The alert aggregation wraps the query in a CTE, so result variables hold only the post-aggregation value",
+        "es_correcta": true,
+        "explicacion": "The query patterns page explains that an aggregation on an alert modifies the SQL to `WITH q AS (...) SELECT SUM(col) FROM q`, so variables such as QUERY_RESULT_ROWS and QUERY_RESULT_COLS show only the final aggregated result, not the original rows."
+      },
+      {
+        "texto_opcion": "HTML tables can be rendered only by Slack and Teams destinations, so the email client receives a plain-text value instead",
+        "es_correcta": false,
+        "explicacion": "The docs state the opposite: only email notification destinations can render HTML, including the QUERY_RESULT_TABLE variable."
+      },
+      {
+        "texto_opcion": "The standard template editor does not support `QUERY_RESULT_TABLE`; only the Markdown editor can reference that variable",
+        "es_correcta": false,
+        "explicacion": "The standard editor supports QUERY_RESULT_TABLE among its variables; the Markdown editor supports a subset that also includes it."
+      },
+      {
+        "texto_opcion": "`QUERY_RESULT_TABLE` renders only the first row of a result, so templates that need many rows should use `QUERY_RESULT_VALUE` instead",
+        "es_correcta": false,
+        "explicacion": "QUERY_RESULT_TABLE renders an HTML table limited to the first 100 rows, and QUERY_RESULT_VALUE is the single result value, which would not list regions either."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "SQL alerts",
+      "aggregation",
+      "notification template"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/query-patterns",
+      "https://docs.databricks.com/aws/en/sql/user/alerts/create"
+    ]
+  },
+  {
+    "pregunta": "A workspace has about 600 Databricks SQL alerts, most created from a template that schedules them daily at 01:30. Several teams report that some of their alerts show no evaluation at 01:30 on certain days, yet clicking Run now on the same alerts later succeeds every time. Warehouse logs show no errors.\n\nWhat is the most likely cause, and what is the recommended first action?",
+    "opciones": [
+      {
+        "texto_opcion": "The alert owners left the workspace and the alerts became ownerless; ask an admin to transfer ownership of each alert",
+        "es_correcta": false,
+        "explicacion": "Removing an owner leaves an alert without an owner, but nothing in the docs ties that to intermittent skipped evaluations that disappear on Run now."
+      },
+      {
+        "texto_opcion": "The selected warehouse is stopped at 01:30 and cannot start in time; switch every alert to an always-on pro SQL warehouse",
+        "es_correcta": false,
+        "explicacion": "A stopped warehouse is started automatically, and if it cannot start the alert returns ERROR, which would appear in history rather than as a missing evaluation."
+      },
+      {
+        "texto_opcion": "Runs beyond the workspace active alert run limit are skipped; stagger the alert schedules over several minutes",
+        "es_correcta": true,
+        "explicacion": "Alert runs are subject to a workspace limit (250 simultaneous active runs by default). When all slots are in use, a scheduled run is skipped without evaluating. The docs describe exactly this symptom (gaps at a shared schedule, Run now succeeds) and recommend staggering schedules, then contacting Support for a quota increase if needed."
+      },
+      {
+        "texto_opcion": "Alerts cloned through a Git folder have paused schedules; resume the schedule on each alert that shows gaps",
+        "es_correcta": false,
+        "explicacion": "Cloned alerts have paused schedules until resumed, but then they would never run on schedule, not skip only on certain days."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "SQL alerts",
+      "active run limit",
+      "troubleshooting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/create",
+      "https://docs.databricks.com/aws/en/sql/user/alerts/manage"
+    ]
+  },
+  {
+    "pregunta": "A team runs 40 alerts every minute against tables that their pipelines update once per hour. Each alert uses a different classic SQL warehouse chosen by its author, and the finance team notes that these warehouses rarely stop. Alert latency should stay low when a warehouse is stopped at evaluation time.\n\nWhich change follows the documented guidance for alert compute?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep the classic warehouses but disable auto-stop so that evaluations never wait for a cold start, and lower the cluster size",
+        "es_correcta": false,
+        "explicacion": "Disabling auto-stop keeps classic warehouses running continuously, which is the cost problem; the docs note that pro and classic warehouses take longer to start and recommend serverless instead."
+      },
+      {
+        "texto_opcion": "Run the alerts on a shared serverless SQL warehouse with short auto-stop, and schedule them no more often than the data changes",
+        "es_correcta": true,
+        "explicacion": "The alert compute page recommends serverless warehouses for low startup latency, a short auto-stop interval, not running alerts more often than the underlying data changes, and grouping alerts on the same warehouse so one start serves them all."
+      },
+      {
+        "texto_opcion": "Move each alert into a job as a SQL alert task on a classic warehouse so that the job's cluster is reused across all evaluations",
+        "es_correcta": false,
+        "explicacion": "SQL alert tasks require a serverless or pro SQL warehouse, so a classic warehouse cannot be used, and this does not address over-frequent schedules."
+      },
+      {
+        "texto_opcion": "Leave the warehouse field empty so that each alert automatically runs on a serverless compute pool billed only per evaluation",
+        "es_correcta": false,
+        "explicacion": "Each alert runs on a SQL warehouse that you select; the docs describe no unset-warehouse fallback for alerts, and an unusable warehouse returns ERROR."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "SQL alerts",
+      "warehouse choice",
+      "cost"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/compute",
+      "https://docs.databricks.com/aws/en/jobs/tasks/alert"
+    ]
+  },
+  {
+    "pregunta": "A workspace admin wants a daily alert when Genie Agents in the workspace receive more than 20 feedback submissions in a day, so that the analytics team can review them. The alert should rely on data Databricks already records, without changing any Genie Agent.\n\nWhich query is the best basis for the alert?",
+    "opciones": [
+      {
+        "texto_opcion": "`SELECT count(*) FROM system.access.audit WHERE service_name = 'aibiGenie' AND action_name = 'createConversationMessageComment' AND event_date >= current_date()`",
+        "es_correcta": false,
+        "explicacion": "That action records requests for review (comments) rather than feedback ratings, so it would count a different user activity."
+      },
+      {
+        "texto_opcion": "`SELECT count(*) FROM system.alert.alert_evaluation_history WHERE evaluated_state = 'TRIGGERED' AND start_time >= current_date()`",
+        "es_correcta": false,
+        "explicacion": "This table records alert evaluations, not Genie Agent activity, so it cannot count feedback submissions."
+      },
+      {
+        "texto_opcion": "`SELECT count(*) FROM system.access.audit WHERE service_name = 'aibiGenie' AND action_name = 'updateConversationMessageFeedback' AND event_date >= current_date()`",
+        "es_correcta": true,
+        "explicacion": "The Genie Agents audit page documents monitoring feedback ratings from `system.access.audit` with service `aibiGenie` and action `updateConversationMessageFeedback`, and recommends saving such a query and setting an alert on a threshold."
+      },
+      {
+        "texto_opcion": "`SELECT count(*) FROM system.query.history WHERE client_application = 'Genie' AND execution_status = 'FAILED' AND start_time >= current_date()`",
+        "es_correcta": false,
+        "explicacion": "Query history records SQL statements run on warehouses; failed statements are not feedback submissions, and the documented source for Genie feedback is the audit log."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "audit alerts",
+      "system.access.audit",
+      "Genie"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/genie-agents/audits-alerts"
+    ]
+  },
+  {
+    "pregunta": "The finance lead wants an email to two external accountants (who are not Databricks users) when the monthly list-price spend of everything tagged `team = data-platform` crosses $20,000, and a second email at $30,000. No SQL should be maintained, and usage must not be blocked.\n\nWhich solution fits best?",
+    "opciones": [
+      {
+        "texto_opcion": "A serverless usage policy with the `team` tag attached to every workspace user, with a spend limit of $30,000 per month",
+        "es_correcta": false,
+        "explicacion": "Serverless usage policies attribute serverless usage with tags; they are not threshold alerts with email recipients, and the requirement covers all tagged usage, not just serverless."
+      },
+      {
+        "texto_opcion": "An account console budget filtered on the `team` tag with thresholds of $20,000 and $30,000 and the accountants as email recipients",
+        "es_correcta": true,
+        "explicacion": "Budgets track monthly spend in USD at list price, can be filtered by custom tags, support up to four thresholds each with comma-separated recipients who need not be Databricks users, and for most usage only monitor spend without blocking it."
+      },
+      {
+        "texto_opcion": "A Databricks SQL alert on `system.billing.usage` filtered on `custom_tags`, with two thresholds and the accountants subscribed as alert recipients",
+        "es_correcta": false,
+        "explicacion": "This requires writing and maintaining SQL plus converting DBUs to list-price dollars, which the requirement of no maintained SQL rules out; budgets do this natively."
+      },
+      {
+        "texto_opcion": "A budget with the Block usage option at $30,000 and an email threshold at $20,000 for the two accountants",
+        "es_correcta": false,
+        "explicacion": "Blocking applies only to Unity Gateway and Genie budgets and the requirement explicitly says usage must not be blocked."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "cost alerts",
+      "budgets"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/getting-started/starter-journey/cost-monitoring/budget-alerts"
+    ]
+  },
+  {
+    "pregunta": "After an incident, a central monitoring team must list every alert evaluation in the past 30 days where the state was TRIGGERED but at least one subscriber's notification failed to send, together with the job and task that ran the alert when applicable. The team has the account admin and metastore admin roles.\n\nWhich approach is the most direct?",
+    "opciones": [
+      {
+        "texto_opcion": "Call the Jobs API `runs/list` for every job that contains an alert task and read each run's notification status",
+        "es_correcta": false,
+        "explicacion": "This misses alerts that run on their own schedule and requires custom code, while the system table records both cases."
+      },
+      {
+        "texto_opcion": "Query `system.alert.alerts` for rows whose `subscriptions` array is non-empty and whose `change_time` is within the last 30 days",
+        "es_correcta": false,
+        "explicacion": "`system.alert.alerts` is a slowly changing dimension of alert configuration; it contains subscribers and thresholds but no evaluation results or delivery failures."
+      },
+      {
+        "texto_opcion": "Query `system.alert.alert_evaluation_history` for TRIGGERED rows with non-empty `failed_subscriptions`, LEFT JOIN to `system.lakeflow.jobs`",
+        "es_correcta": true,
+        "explicacion": "The evaluation history table has one row per evaluation with `evaluated_state`, `notified_subscriptions`, `failed_subscriptions`, and nullable `job_id`/`task_key` (NULL when the alert runs on its own schedule), so a LEFT JOIN to the Lakeflow tables is recommended."
+      },
+      {
+        "texto_opcion": "Query `system.access.audit` for the `alerts` service and join on the alert ID, then inner join to `system.lakeflow.job_tasks` to get the task",
+        "es_correcta": false,
+        "explicacion": "Audit logs capture user actions; the alert evaluation outcome and delivery status are in the alert evaluation history table, and an inner join would drop alerts not run by jobs."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "alert system tables",
+      "auditing alerts"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/alerts"
+    ]
+  },
+  {
+    "pregunta": "A job passes a region to its SQL alert task. The alert query uses a named parameter `region` with stored value `EMEA`. In the job, the engineer configures the SQL alert task `check_backlog` with one parameter override whose key contains a typo:\n\n- key: `regoin`\n- value: `{{job.parameters.region}}`\n\nThe job runs with `region=APAC`. What is the result?",
+    "opciones": [
+      {
+        "texto_opcion": "The task fails during validation because every key in `parameters` must match a parameter defined on the alert",
+        "es_correcta": false,
+        "explicacion": "The docs explicitly say a non-matching key is ignored and the run continues rather than failing."
+      },
+      {
+        "texto_opcion": "The value is applied positionally to the first parameter of the alert query, so the alert runs with `APAC`",
+        "es_correcta": false,
+        "explicacion": "Overrides are matched by parameter name; there is no positional fallback for unmatched keys."
+      },
+      {
+        "texto_opcion": "The misspelled key is ignored, the run continues, and the alert query runs with its stored value `EMEA`",
+        "es_correcta": true,
+        "explicacion": "For SQL alert tasks, each parameter key must match a parameter defined on the alert to override its stored value; if a key doesn't match, the task ignores it and the run continues, so the stored EMEA value is used."
+      },
+      {
+        "texto_opcion": "The task fails because job parameter references cannot be used as alert parameter values; only literal scalars are allowed",
+        "es_correcta": false,
+        "explicacion": "Values must be scalar, but the docs explicitly allow referencing a job parameter such as `{{job.parameters.<name>}}`."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "SQL alert task",
+      "parameters",
+      "very hard"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/tasks/alert"
+    ]
+  },
+  {
+    "pregunta": "A ML team has a data profiling monitor (InferenceLog analysis) on its scoring table with a baseline table. They want a notification when the distribution of the `score` column drifts significantly from the baseline, so they can consider retraining. The alert query uses a parameter `:col` whose default value is `amount`, and the team passes `score` when testing in the SQL editor.\n\nWhat should they know about building this alert?",
+    "opciones": [
+      {
+        "texto_opcion": "Enable anomaly detection on the schema; its alert rule reports drift of the `score` column relative to the profiling baseline",
+        "es_correcta": false,
+        "explicacion": "Anomaly detection evaluates table freshness and completeness (row counts, percent null), not distribution drift against a profiling baseline."
+      },
+      {
+        "texto_opcion": "Query the profile metrics table in an alert; the alert uses the value last entered in the SQL editor, so the test with `score` is stored",
+        "es_correcta": false,
+        "explicacion": "The alert uses parameter default values, not the value last typed in the editor, so it would evaluate `amount`."
+      },
+      {
+        "texto_opcion": "Alert on a query of the drift metrics table, and set the parameter's default to `score`, because alerts use default values",
+        "es_correcta": true,
+        "explicacion": "Profile alerts are standard Databricks SQL alerts on a query against the profile or drift metrics table; the docs warn that if the query uses parameters, the alert is based on the parameters' default values."
+      },
+      {
+        "texto_opcion": "Add a custom drift metric to the monitor and enable its built-in notification, since profiling monitors send drift emails without SQL alerts",
+        "es_correcta": false,
+        "explicacion": "The documented way to be notified from profiling is a Databricks SQL alert on the metrics tables; custom metrics produce values in those tables rather than notifications."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "data quality alerts",
+      "data profiling",
+      "drift"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-quality-monitoring/data-profiling/monitor-alerts",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-quality-monitoring/data-profiling/"
+    ]
+  },
+  {
+    "pregunta": "A data quality alert returns one row per invalid shipment. The engineer customizes the notification body as an HTML snippet that embeds `{{QUERY_RESULT_TABLE}}` and subscribes both an email distribution list and a Slack notification destination. Yesterday the query returned about 260 rows. Two complaints arrive: the email shows a nicely formatted table but stops well short of 260 rows, and the Slack message does not show a formatted table at all.\n\nWhich explanation accounts for both observations?",
+    "opciones": [
+      {
+        "texto_opcion": "The notification frequency setting sends the remaining rows in later messages, and Slack needs a webhook destination instead",
+        "es_correcta": false,
+        "explicacion": "Notification frequency repeats notifications while the alert stays TRIGGERED; it does not page through result rows. Switching to a generic webhook would not render HTML either, since only email destinations do."
+      },
+      {
+        "texto_opcion": "The alert's aggregation was left on First value, so only the first page of rows is sent, and Slack requires the Markdown editor's `@QUERY_RESULT_TABLE`",
+        "es_correcta": false,
+        "explicacion": "The condition's data value (first value vs aggregation) controls what is compared to the threshold, not how many rows the table variable holds. The Markdown editor is an authoring option; it does not make Slack render HTML."
+      },
+      {
+        "texto_opcion": "Email destinations truncate messages to their size limit, and Slack destinations only support the default template, ignoring any custom body",
+        "es_correcta": false,
+        "explicacion": "The truncation comes from the documented 100-row limit of the results table, not an email size limit. Custom templates apply to notifications generally; the documented restriction is that only email renders HTML."
+      },
+      {
+        "texto_opcion": "The results table variable holds only the first 100 rows, and HTML in the template is rendered only for email destinations",
+        "es_correcta": true,
+        "explicacion": "The Create an alert page states that `QUERY_RESULT_TABLE` is an HTML table of the first 100 rows (the results table is limited to 100 rows) and that only email destinations render HTML, so Slack does not show the formatted table."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "notification templates"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/create"
+    ]
+  },
+  {
+    "pregunta": "A cost alert currently runs as the engineer who created it. She is moving to another team, and the platform lead wants the alert to keep working under the service principal `sp-finops`, which already has SELECT on the billing system tables and CAN USE on the alert's SQL warehouse. The platform lead is not a workspace admin.\n\nWhat must be true for the platform lead to switch the alert's run-as identity to `sp-finops` and for subsequent evaluations to succeed?",
+    "opciones": [
+      {
+        "texto_opcion": "Only a workspace admin can change an alert's run-as identity, which is otherwise fixed to the owner at creation time",
+        "es_correcta": false,
+        "explicacion": "Run-as can be changed by anyone with CAN MANAGE on the alert, through the UI pencil icon or the API `run_as` field; it is not restricted to workspace admins."
+      },
+      {
+        "texto_opcion": "The lead needs CAN RUN on the alert and must be added to the `sp-finops` group, after which the alert inherits the principal's grants",
+        "es_correcta": false,
+        "explicacion": "CAN MANAGE (not CAN RUN) is required, and the relevant role on a service principal is Service Principal User; service principals are not groups to join."
+      },
+      {
+        "texto_opcion": "CAN MANAGE on the alert and the Service Principal User role on `sp-finops`; the principal also needs permission on the alert",
+        "es_correcta": true,
+        "explicacion": "The Manage alerts page says changing run-as requires CAN MANAGE on the alert, you can choose a service principal on which you have the Service Principal User role, and the run-as identity must have permissions on the alert, the SQL warehouse and the data the query reads."
+      },
+      {
+        "texto_opcion": "Run-as can only be set when the alert is created, so the lead must recreate the alert through the API with `run_as` set to `sp-finops`",
+        "es_correcta": false,
+        "explicacion": "The API accepts `run_as` both when creating an alert and in `update_mask` when updating one, and the UI also allows changing it on an existing alert."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "run as",
+      "service principal"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/manage"
+    ]
+  },
+  {
+    "pregunta": "A team versions its Databricks SQL alerts by keeping them in a Databricks Git folder. To promote them, a release engineer clones the repository into a Git folder in the production workspace. The alert definitions open correctly in production, but a week later nobody has received a notification, and alert history shows no evaluations, even though the conditions were clearly met.\n\nWhat is the most likely reason?",
+    "opciones": [
+      {
+        "texto_opcion": "Alerts in Git folders run only when a Lakeflow Job triggers them as SQL alert tasks, not on their own schedules",
+        "es_correcta": false,
+        "explicacion": "Alerts in Git folders keep their own schedules; the documented behavior after cloning is that those schedules are paused, not that they require a job."
+      },
+      {
+        "texto_opcion": "Notification destinations are stored in the alert file, so the production alerts still point to the development workspace's Slack destination",
+        "es_correcta": false,
+        "explicacion": "Even with a wrong destination, alert history would still show evaluations; the absence of any evaluation points to paused schedules after cloning."
+      },
+      {
+        "texto_opcion": "The workspace's active alert run limit was reached, so every scheduled evaluation of the new alerts was skipped",
+        "es_correcta": false,
+        "explicacion": "The workspace limit on concurrently active alert runs can cause occasional skipped runs when many alerts fire together, but it would not leave newly cloned alerts with no evaluation history at all for a week."
+      },
+      {
+        "texto_opcion": "Alerts that arrive through a Git folder clone have their schedules paused, and users must resume them explicitly",
+        "es_correcta": true,
+        "explicacion": "The Manage alerts page states that cloned alerts only appear in the listing page or API after a user interacts with them, and their schedules are paused until users explicitly resume them."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "Git folders"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/manage"
+    ]
+  },
+  {
+    "pregunta": "FinOps wants a daily alert when yesterday's Lakeflow Connect managed ingestion usage that lands in any schema of the `erp` catalog exceeds 400 DBUs for that schema. An engineer drafts the alert query:\n\n```sql\nSELECT usage_metadata.uc_table_schema AS target_schema,\n       SUM(usage_quantity) AS dbus\nFROM system.billing.usage\nWHERE /* filter A */\n  AND usage_metadata.uc_table_catalog = 'erp'\n  AND usage_unit = 'DBU'\n  AND usage_date = current_date() - INTERVAL 1 DAY\nGROUP BY 1\nORDER BY dbus DESC\n```\n\nThe alert checks the first value of `dbus` with `> 400`. Which predicate should replace `/* filter A */`?",
+    "opciones": [
+      {
+        "texto_opcion": "`usage_metadata.dlt_pipeline_id IS NOT NULL`",
+        "es_correcta": false,
+        "explicacion": "`dlt_pipeline_id` identifies a pipeline, but it is also populated for ordinary Lakeflow Spark Declarative Pipelines and SQL-created materialized views, so it would mix non-ingestion pipeline usage into the total."
+      },
+      {
+        "texto_opcion": "`billing_origin_product = 'LAKEFLOW_CONNECT'`",
+        "es_correcta": true,
+        "explicacion": "The Lakeflow Connect cost monitoring page says `billing_origin_product` is set to `LAKEFLOW_CONNECT` for all managed connector usage, and destination tables are identified by `usage_metadata.uc_table_catalog`, `uc_table_schema` and `uc_table_name`. With ORDER BY descending, the first value is the largest schema."
+      },
+      {
+        "texto_opcion": "`usage_unit = 'MILLISECOND' AND usage_type = 'COMPUTE_TIME'`",
+        "es_correcta": false,
+        "explicacion": "Managed ingestion records usage both in MILLISECOND and DBU units; this predicate filters on the raw time unit, contradicts the DBU filter already in the query, and does not isolate Lakeflow Connect."
+      },
+      {
+        "texto_opcion": "`billing_origin_product = 'JOBS' AND usage_type = 'COMPUTE_TIME'`",
+        "es_correcta": false,
+        "explicacion": "Managed connector usage is attributed to the `LAKEFLOW_CONNECT` product, not JOBS, even when a job triggers the ingestion pipeline."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "cost",
+      "Lakeflow Connect"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/monitor-costs",
+      "https://docs.databricks.com/aws/en/sql/user/alerts/"
+    ]
+  },
+  {
+    "pregunta": "A team routes alert notifications to an internal incident service through a generic webhook notification destination. The receiver code is:\n\n```python\ndef handle(payload):\n    a = payload[\"alert\"][\"alert\"]\n    ev = a[\"evaluations\"][0]\n    subject = payload[\"alert\"][\"title\"]\n    last = ev[\"last_triggered_at\"]\n    open_incident(a[\"name\"], ev[\"state\"], subject, last)\n```\n\nIt works for some alerts but raises `KeyError` for others, typically alerts that define no custom notification subject or alerts that have never been TRIGGERED. What is the correct fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Enable Notify on OK in Advanced settings so that every notification includes the full evaluation history with timestamps",
+        "es_correcta": false,
+        "explicacion": "Notify on OK sends a notification when the alert returns to OK; it does not force omitted optional fields such as `title` or `last_triggered_at` to be present."
+      },
+      {
+        "texto_opcion": "Read the fields from `payload[\"alert\"][\"evaluations\"]` instead, because the nested `alert.alert` object exists only for legacy alerts",
+        "es_correcta": false,
+        "explicacion": "In the documented payload for current alerts, `evaluations`, `name` and the other definition fields sit inside the nested `alert.alert` object; legacy alerts use a different payload."
+      },
+      {
+        "texto_opcion": "Switch the destination to the Slack Block Kit template, which always sends every field of the alert definition",
+        "es_correcta": false,
+        "explicacion": "Changing the destination type does not change the documented webhook contract; the fix belongs in the receiver, which must tolerate omitted optional fields."
+      },
+      {
+        "texto_opcion": "Handle optional fields such as `alert.title` and `last_triggered_at` as absent when they have no value, since such fields are omitted",
+        "es_correcta": true,
+        "explicacion": "The webhook payload page states that fields without values are omitted and that receivers should handle missing optional fields; `alert.title` is omitted when the alert doesn't define a custom subject, and `last_triggered_at` is omitted when the alert hasn't triggered."
+      }
+    ],
+    "tags": [
+      "4.4",
+      "Alerts",
+      "webhook payload"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/user/alerts/webhook-payload"
+    ]
+  }
+]

@@ -1,0 +1,751 @@
+[
+  {
+    "pregunta": "Finance asks for last month's DBU cost in USD per job. Which query pattern is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "Export run durations from the Jobs UI and multiply each by the cluster's hourly DBU rate from the compute page",
+        "es_correcta": false,
+        "explicacion": "Duration is not billed usage; actual DBU consumption and prices are in the billing system tables."
+      },
+      {
+        "texto_opcion": "Query `system.access.audit` for `runNow` and `submitRun` events of the `jobs` service and count runs per job",
+        "es_correcta": false,
+        "explicacion": "Audit events don't contain DBU usage."
+      },
+      {
+        "texto_opcion": "Join `system.billing.usage` (filtered by `usage_metadata.job_id` and date) to `system.billing.list_prices` on SKU and price period; sum `usage_quantity * pricing.effective_list.default`",
+        "es_correcta": true,
+        "explicacion": "`usage` has DBU consumption with workload metadata; `list_prices` gives the price per SKU over time, and its `effective_list` key resolves list and promotional prices into the price used to calculate cost."
+      },
+      {
+        "texto_opcion": "Join `system.compute.clusters` with `system.compute.node_types` and multiply node count by cluster uptime",
+        "es_correcta": false,
+        "explicacion": "Cluster and node type metadata do not contain billing usage or prices."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "System tables",
+      "Billing"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/billing",
+      "https://docs.databricks.com/aws/en/admin/system-tables/pricing"
+    ]
+  },
+  {
+    "pregunta": "Security wants to know who ran `GRANT` statements on the `finance` catalog last week. Which system table is the source?",
+    "opciones": [
+      {
+        "texto_opcion": "`system.access.audit`",
+        "es_correcta": true,
+        "explicacion": "The audit log captures account and workspace events, including Unity Catalog permission changes, with user identity and request parameters."
+      },
+      {
+        "texto_opcion": "`system.compute.node_timeline`",
+        "es_correcta": false,
+        "explicacion": "Node utilization metrics."
+      },
+      {
+        "texto_opcion": "`system.access.table_lineage`",
+        "es_correcta": false,
+        "explicacion": "Records read/write lineage between tables, not grants."
+      },
+      {
+        "texto_opcion": "`system.billing.usage`",
+        "es_correcta": false,
+        "explicacion": "Billing usage only."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "System tables",
+      "Audit"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/audit-logs",
+      "https://docs.databricks.com/aws/en/admin/account-settings/audit-logs"
+    ]
+  },
+  {
+    "pregunta": "Which system tables help find jobs whose run durations have grown over the past 90 days?",
+    "opciones": [
+      {
+        "texto_opcion": "`system.information_schema.tables`, comparing `last_altered` across the jobs' target tables",
+        "es_correcta": false,
+        "explicacion": "Table metadata, not job run durations."
+      },
+      {
+        "texto_opcion": "`system.storage.predictive_optimization_operations_history` filtered on `operation_type`",
+        "es_correcta": false,
+        "explicacion": "Records maintenance operations on tables, not job runs."
+      },
+      {
+        "texto_opcion": "`system.lakeflow.jobs` with `job_run_timeline` (and `job_task_run_timeline` for tasks)",
+        "es_correcta": true,
+        "explicacion": "The Lakeflow system tables record job metadata and run start/end times, enabling trend analysis beyond the UI's run history window."
+      },
+      {
+        "texto_opcion": "`system.billing.list_prices` joined to `system.billing.usage` on `sku_name`",
+        "es_correcta": false,
+        "explicacion": "Pricing and cost per SKU, not run durations."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "System tables",
+      "Lakeflow"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/jobs"
+    ]
+  },
+  {
+    "pregunta": "A team suspects clusters are over-provisioned. Which system table shows CPU and memory utilization per node over time?",
+    "opciones": [
+      {
+        "texto_opcion": "`system.billing.usage` by `usage_metadata.cluster_id`",
+        "es_correcta": false,
+        "explicacion": "Shows DBU consumption, not CPU or memory utilization."
+      },
+      {
+        "texto_opcion": "`system.compute.node_timeline`",
+        "es_correcta": true,
+        "explicacion": "Minute-level utilization metrics (CPU, memory, network) per node."
+      },
+      {
+        "texto_opcion": "`system.compute.clusters`",
+        "es_correcta": false,
+        "explicacion": "Cluster configuration history, not utilization."
+      },
+      {
+        "texto_opcion": "`system.compute.warehouse_events`",
+        "es_correcta": false,
+        "explicacion": "Records SQL warehouse start, stop and scaling events, not per-node utilization."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "System tables",
+      "Compute"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/compute"
+    ]
+  },
+  {
+    "pregunta": "Finance wants last quarter's spend in USD per business unit. Every job and SQL warehouse carries the custom tag `cost_center`, and some workloads run on classic job clusters while others run on SQL warehouses. The answer must come from governed data in Unity Catalog and include list-price cost, not just runtime.\n\nWhich query approach meets the requirement?",
+    "opciones": [
+      {
+        "texto_opcion": "Join `system.lakeflow.jobs` tags to `job_run_timeline` and multiply run duration by the cluster's node count",
+        "es_correcta": false,
+        "explicacion": "Run duration times node count is not DBU consumption or cost, and this approach ignores SQL warehouse spend entirely."
+      },
+      {
+        "texto_opcion": "Filter `system.access.audit` for `runNow` and `startCluster` events, then group them by `request_params.cost_center` for the quarter",
+        "es_correcta": false,
+        "explicacion": "Audit events record who did what, not how many DBUs were consumed, so they cannot produce a cost figure."
+      },
+      {
+        "texto_opcion": "Group `system.billing.usage` by `custom_tags['cost_center']` and join `system.billing.list_prices` on SKU and price validity window",
+        "es_correcta": true,
+        "explicacion": "Correct. Each usage record carries the `custom_tags` map and a `usage_quantity` per SKU; joining `list_prices` (respecting `price_start_time`/`price_end_time`) converts DBUs to list-price cost, across clusters and warehouses alike."
+      },
+      {
+        "texto_opcion": "Group `system.compute.clusters` by its `tags['cost_center']` and multiply by uptime from `node_timeline`",
+        "es_correcta": false,
+        "explicacion": "Cluster metadata and node utilization do not record DBUs or prices, and SQL warehouse usage is not represented in these cluster tables."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "System tables",
+      "Tags",
+      "Billing"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/billing"
+    ]
+  },
+  {
+    "pregunta": "A FinOps engineer groups `system.billing.usage` by `usage_metadata.job_id` to rank jobs by cost. Several scheduled jobs known to run every hour do not appear at all. Investigation shows they run on a shared all-purpose cluster. What explains the gap, and what does Databricks recommend?",
+    "opciones": [
+      {
+        "texto_opcion": "`job_id` is populated only for job or serverless compute; move these jobs there for precise attribution",
+        "es_correcta": true,
+        "explicacion": "For all-purpose compute the usage is tied to `cluster_id`, and several workloads share the cluster, so per-job cost is approximate at best. The docs recommend dedicated job compute or serverless for accurate attribution."
+      },
+      {
+        "texto_opcion": "`job_id` is populated only when the job has a `cost_center` custom tag; add the tag to every job definition",
+        "es_correcta": false,
+        "explicacion": "Custom tags appear in `custom_tags`; they do not control whether `usage_metadata.job_id` is populated."
+      },
+      {
+        "texto_opcion": "The jobs were created in another workspace, and `system.billing.usage` only contains the current workspace's usage",
+        "es_correcta": false,
+        "explicacion": "The billable usage table is global and covers all workspaces in the account; the missing `job_id` is caused by the compute type."
+      },
+      {
+        "texto_opcion": "`job_id` is written only after the job's billing record is restated; wait for RESTATEMENT records to appear for those runs",
+        "es_correcta": false,
+        "explicacion": "Restatements correct wrong records; they do not add job IDs to all-purpose usage, which never carries `job_id`."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system.billing.usage",
+      "job cost attribution",
+      "all-purpose compute"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/jobs",
+      "https://docs.databricks.com/aws/en/admin/system-tables/billing"
+    ]
+  },
+  {
+    "pregunta": "A monthly cost report uses:\n\n```sql\nSELECT usage_metadata.job_id, SUM(usage_quantity) AS dbus\nFROM system.billing.usage\nWHERE record_type = 'ORIGINAL' AND usage_date BETWEEN :start AND :end\nGROUP BY 1\n```\n\nFinance notices the totals do not match the invoice after Databricks corrected some usage records. What is the correct fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep the filter and deduplicate on `record_id`, because corrections duplicate the original rows with the same identifier",
+        "es_correcta": false,
+        "explicacion": "Corrections are new records identified by `record_type`; deduplication does not account for the negative retraction or the corrected restatement values."
+      },
+      {
+        "texto_opcion": "Replace the filter with `record_type = 'RESTATEMENT'`, because restatements always contain the final value for every usage record",
+        "es_correcta": false,
+        "explicacion": "Most records are never corrected and exist only as ORIGINAL rows, and some corrections add only a retraction; restatements alone would drop most usage."
+      },
+      {
+        "texto_opcion": "Keep the filter and subtract the absolute value of `usage_quantity` for every row where `record_type = 'RETRACTION'`",
+        "es_correcta": false,
+        "explicacion": "Retraction quantities are already negative; the existing filter excludes them and the restatements, so the subtraction logic is both redundant and incomplete."
+      },
+      {
+        "texto_opcion": "Drop the `record_type` filter and sum `usage_quantity` over all records, so retractions offset the originals",
+        "es_correcta": true,
+        "explicacion": "A correction adds a RETRACTION record with a negative quantity and a RESTATEMENT with the corrected data; aggregating all records yields the correct totals."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system.billing.usage",
+      "corrections",
+      "record_type"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/billing"
+    ]
+  },
+  {
+    "pregunta": "An engineer converts DBUs to dollars by joining `system.billing.usage` with `system.billing.list_prices` on `sku_name` and the price validity window, using `pricing.default`. During a promotional period, the computed cost is higher than the list cost shown elsewhere. Which pricing key should the query use to reflect the effective list price?",
+    "opciones": [
+      {
+        "texto_opcion": "`usage_quantity * list_prices.discount_rate`, because list prices exclude promotions and discounts are stored separately",
+        "es_correcta": false,
+        "explicacion": "The list prices table has no discount rate column; promotional and effective prices are keys in the `pricing` struct."
+      },
+      {
+        "texto_opcion": "`pricing.default`, because it already switches to the promotional price automatically while a promotion is active",
+        "es_correcta": false,
+        "explicacion": "The `default` key always returns a single long-term price and does not apply temporary promotional rates."
+      },
+      {
+        "texto_opcion": "`pricing.effective_list.default`, which resolves list and promotional prices into the effective list price used to calculate cost",
+        "es_correcta": true,
+        "explicacion": "The pricing struct's `default` key is a single price for long-term estimates, `promotional` holds a temporary price, and `effective_list` resolves both into the price used for cost calculation."
+      },
+      {
+        "texto_opcion": "`pricing.promotional.default`, because promotional prices are populated for every SKU and override the list price",
+        "es_correcta": false,
+        "explicacion": "The promotional key represents a temporary price that applies during a promotion; using it outside that period or for SKUs without one does not give the effective list price."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system.billing.list_prices",
+      "promotional pricing",
+      "USD cost"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/pricing",
+      "https://docs.databricks.com/aws/en/admin/system-tables/jobs"
+    ]
+  },
+  {
+    "pregunta": "An engineer needs the current name of every job that still exists. Which query returns it correctly from the slowly changing dimension table `system.lakeflow.jobs`?",
+    "opciones": [
+      {
+        "texto_opcion": "Filter `WHERE delete_time IS NULL`, then rank with `ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id ORDER BY change_time DESC)` and keep `rn = 1`",
+        "es_correcta": false,
+        "explicacion": "Filtering deletions in the same query that reads the table returns each deleted job's last state before deletion instead of omitting it."
+      },
+      {
+        "texto_opcion": "Select rows `WHERE change_time = (SELECT MAX(change_time) FROM system.lakeflow.jobs)` and `delete_time IS NULL`",
+        "es_correcta": false,
+        "explicacion": "This keeps only the single most recently changed row in the whole table, not the latest row of every job."
+      },
+      {
+        "texto_opcion": "Rank with `ROW_NUMBER() OVER (PARTITION BY job_id ORDER BY change_time DESC)`, keep `rn = 1`, and then filter `delete_time IS NULL`",
+        "es_correcta": false,
+        "explicacion": "`job_id` is only unique within a workspace, so partitioning on it alone can mix jobs from different workspaces."
+      },
+      {
+        "texto_opcion": "Rank rows with `ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id ORDER BY change_time DESC)`, keep `rn = 1`, and only then filter `delete_time IS NULL`",
+        "es_correcta": true,
+        "explicacion": "Deletions are recorded as a new row with `delete_time`. Filtering after selecting the latest row removes deleted jobs, and partitioning by workspace_id handles job IDs that are only unique within a workspace."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system.lakeflow.jobs",
+      "SCD2",
+      "current state"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/jobs"
+    ]
+  },
+  {
+    "pregunta": "A dashboard reads `run_duration_seconds` from `system.lakeflow.job_run_timeline` to chart run time per job. For almost every job the value is 0, although runs take 20-40 minutes. The jobs are multi-task jobs created through the UI and bundles. What should the engineer use instead?",
+    "opciones": [
+      {
+        "texto_opcion": "Wait for the table to backfill, because duration columns are populated only after a run is older than 24 hours",
+        "es_correcta": false,
+        "explicacion": "The values are not backfilled later; they are 0 by design for these run types."
+      },
+      {
+        "texto_opcion": "Use `execution_duration_seconds` from the same table, because only setup and queue durations are zero for multi-task runs",
+        "es_correcta": false,
+        "explicacion": "All of the duration columns, including `execution_duration_seconds`, log 0 for non-legacy or multi-task job runs."
+      },
+      {
+        "texto_opcion": "Use `system.lakeflow.jobs.timeout_seconds`, which records the actual run time of the latest run of each job",
+        "es_correcta": false,
+        "explicacion": "`timeout_seconds` is the configured timeout of the job, not a measured run duration."
+      },
+      {
+        "texto_opcion": "Use per-task durations from `job_task_run_timeline`, or sum the `period_start_time` to `period_end_time` slices",
+        "es_correcta": true,
+        "explicacion": "The duration columns in `job_run_timeline` are populated only for single-task jobs created with legacy Jobs APIs; for multi-task runs they log 0, and per-task durations are in the task run timeline."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system.lakeflow.job_run_timeline",
+      "durations",
+      "multi-task jobs"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/jobs"
+    ]
+  },
+  {
+    "pregunta": "A query counts failed runs per day with `COUNT(*) FROM system.lakeflow.job_run_timeline WHERE result_state = 'FAILED'` and another counts all runs with `COUNT(*)` without a filter. Long ETL runs of 3-5 hours make the total run count much higher than the number of runs in the Jobs UI. Which correction is right?",
+    "opciones": [
+      {
+        "texto_opcion": "Count `DISTINCT run_id`, since long runs span hourly rows and only the last has `result_state`",
+        "es_correcta": true,
+        "explicacion": "The timeline tables emit up to one hour of runtime per row; long runs span several rows with the same `run_id`, and `result_state` is populated only in the row that represents the end of the run."
+      },
+      {
+        "texto_opcion": "Use `MAX(period_end_time)` per `job_id` instead, since each job only has one row per day in the timeline table",
+        "es_correcta": false,
+        "explicacion": "The table is not daily per job; it contains one row per run or per hourly slice of a run."
+      },
+      {
+        "texto_opcion": "Filter `trigger_type = 'ONETIME_RETRY'` out, because each retry generates a duplicate row for every hour of the original run",
+        "es_correcta": false,
+        "explicacion": "Retries are separate runs; excluding them does not fix the multiple hourly rows per long run."
+      },
+      {
+        "texto_opcion": "Filter `run_type = 'WORKFLOW_RUN'`, because notebook workflow runs are counted twice in the timeline table",
+        "es_correcta": false,
+        "explicacion": "WORKFLOW_RUN rows are a separate run type, not duplicates; the inflation comes from hourly slicing of long runs."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system.lakeflow.job_run_timeline",
+      "slicing",
+      "result_state"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/jobs"
+    ]
+  },
+  {
+    "pregunta": "A platform team wants to list recent job task runs that ran on all-purpose clusters instead of job compute, together with the cluster owner. Which system table approach fits?",
+    "opciones": [
+      {
+        "texto_opcion": "Explode task-run `compute_ids` and join the latest `system.compute.clusters` row, filtering cluster source",
+        "es_correcta": true,
+        "explicacion": "The documented pattern explodes the task run's `compute_ids` and joins with the SCD `clusters` table (latest row per workspace_id, cluster_id) to find jobs on all-purpose compute and read `owned_by`."
+      },
+      {
+        "texto_opcion": "Query `system.billing.usage` where `usage_metadata.job_id IS NOT NULL` and `sku_name` contains `ALL_PURPOSE`",
+        "es_correcta": false,
+        "explicacion": "`job_id` is not populated for jobs run on all-purpose compute, so this filter would return no rows for exactly the runs the team is looking for."
+      },
+      {
+        "texto_opcion": "Query `compute_ids` in `system.lakeflow.job_run_timeline`, which lists every interactive cluster and warehouse used by the run",
+        "es_correcta": false,
+        "explicacion": "In `job_run_timeline`, `compute_ids` identifies job compute for WORKFLOW_RUN types; the task run timeline is the table whose `compute_ids` includes interactive clusters and SQL warehouses."
+      },
+      {
+        "texto_opcion": "Query `system.compute.node_timeline` filtered on `driver = true`, which records the job ID that ran on each node",
+        "es_correcta": false,
+        "explicacion": "`node_timeline` holds per-minute utilization per instance; it does not record job or task IDs."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system.lakeflow.job_task_run_timeline",
+      "system.compute.clusters",
+      "all-purpose"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/jobs",
+      "https://docs.databricks.com/aws/en/admin/system-tables/compute"
+    ]
+  },
+  {
+    "pregunta": "A SQL warehouse bill doubled last month. The platform team suspects the warehouse stayed scaled out to several clusters for long periods. Which system table and event types give the most direct evidence?",
+    "opciones": [
+      {
+        "texto_opcion": "`system.compute.node_timeline`, filtering CPU utilization for the nodes of the warehouse",
+        "es_correcta": false,
+        "explicacion": "The compute tables cover classic all-purpose, jobs and pipelines compute; they do not contain records for SQL warehouses."
+      },
+      {
+        "texto_opcion": "`system.compute.clusters`, comparing `min_autoscale_workers` and `max_autoscale_workers` for the warehouse",
+        "es_correcta": false,
+        "explicacion": "The clusters table records configurations of classic compute, not SQL warehouses, and settings do not show how long scaling lasted."
+      },
+      {
+        "texto_opcion": "`system.compute.warehouse_events`, examining `SCALED_UP` and `SCALED_DOWN` events with their `cluster_count` over time",
+        "es_correcta": true,
+        "explicacion": "The warehouse events table records a row each time a warehouse starts, stops, runs and scales up or down, including the number of actively running clusters."
+      },
+      {
+        "texto_opcion": "`system.access.audit`, filtering `service_name = 'databrickssql'` for automatic scaling actions",
+        "es_correcta": false,
+        "explicacion": "Audit logs record user and service actions; scaling history with cluster counts is captured in the warehouse events table."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system.compute.warehouse_events",
+      "warehouse scaling"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/warehouse-events",
+      "https://docs.databricks.com/aws/en/admin/system-tables/compute"
+    ]
+  },
+  {
+    "pregunta": "Dashboard users complain that queries on a SQL warehouse sometimes take 2 minutes to start even though execution is fast. The team must decide whether to raise the warehouse's maximum cluster count or address cold starts. Which `system.query.history` columns separate the two causes?",
+    "opciones": [
+      {
+        "texto_opcion": "`result_fetch_duration_ms` for queueing, because the client waits for results after the warehouse frees capacity",
+        "es_correcta": false,
+        "explicacion": "Result fetch time is measured after execution finishes and does not reflect time waiting to start."
+      },
+      {
+        "texto_opcion": "`compilation_duration_ms` for queueing and `execution_duration_ms` for warehouse startup time",
+        "es_correcta": false,
+        "explicacion": "Compilation covers loading metadata and optimizing the statement, and execution covers running it; neither measures queueing or provisioning."
+      },
+      {
+        "texto_opcion": "`waiting_at_capacity_duration_ms` for queueing versus `waiting_for_compute_duration_ms` for provisioning",
+        "es_correcta": true,
+        "explicacion": "The query history schema separates queueing at capacity from waiting for compute provisioning, so high capacity waits point to scaling limits and high compute waits point to startup."
+      },
+      {
+        "texto_opcion": "`total_task_duration_ms` minus `total_duration_ms`, because the difference is the time spent in the queue",
+        "es_correcta": false,
+        "explicacion": "Total task duration sums task time across all cores and can exceed wall-clock time; the difference is not a queueing metric."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system.query.history",
+      "queueing",
+      "warehouse sizing"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/query-history"
+    ]
+  },
+  {
+    "pregunta": "A performance analyst has SELECT on `system.query.history` and can see durations and users, but `statement_text` shows `<REDACTED>` for every row. The analyst needs to read query text to tune slow queries. What grants access in the documented way?",
+    "opciones": [
+      {
+        "texto_opcion": "Grant the analyst CAN MANAGE on the SQL warehouse, because statement text is visible to warehouse managers",
+        "es_correcta": false,
+        "explicacion": "Warehouse permissions do not affect redaction in the system table, which is governed by the `databricks_pii_access` group."
+      },
+      {
+        "texto_opcion": "Add the analyst to the account-level `databricks_pii_access` group, which can read statement text",
+        "es_correcta": true,
+        "explicacion": "Because SQL statements may contain PII, `statement_text` is redacted by default and readable only by account admins and `databricks_pii_access` members."
+      },
+      {
+        "texto_opcion": "Grant the analyst MODIFY on `system.query.history`, which unmasks columns that contain SQL text",
+        "es_correcta": false,
+        "explicacion": "System tables are read-only and the masking is not controlled by table privileges; it depends on admin role or the PII access group."
+      },
+      {
+        "texto_opcion": "Have the analyst query `system.access.audit` instead, where `request_params` always contains the full SQL text",
+        "es_correcta": false,
+        "explicacion": "Audit request parameters that contain SQL definitions are also omitted unless the user is an account admin or in `databricks_pii_access`."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system.query.history",
+      "statement_text",
+      "PII"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/query-history",
+      "https://docs.databricks.com/aws/en/admin/system-tables/audit-logs"
+    ]
+  },
+  {
+    "pregunta": "A team creates materialized views from a SQL warehouse and wants to separate the cost of the background refreshes from ordinary warehouse queries in `system.billing.usage`. Which filter isolates the materialized view refresh usage?",
+    "opciones": [
+      {
+        "texto_opcion": "`billing_origin_product = 'DLT' AND usage_metadata.warehouse_id IS NOT NULL`",
+        "es_correcta": false,
+        "explicacion": "Databricks SQL materialized view refreshes are attributed to the SQL product, and `warehouse_id` identifies warehouse workloads rather than the refresh pipeline."
+      },
+      {
+        "texto_opcion": "`billing_origin_product = 'PREDICTIVE_OPTIMIZATION'` for all maintenance on the materialized views",
+        "es_correcta": false,
+        "explicacion": "Predictive optimization records cover its own maintenance operations, not the refresh pipelines that compute the materialized views."
+      },
+      {
+        "texto_opcion": "`sku_name LIKE '%SQL%' AND usage_metadata.job_id IS NOT NULL`",
+        "es_correcta": false,
+        "explicacion": "Refreshes of these materialized views are not job runs, so `job_id` would not identify them."
+      },
+      {
+        "texto_opcion": "`billing_origin_product = 'SQL' AND usage_metadata.dlt_pipeline_id IS NOT NULL`",
+        "es_correcta": true,
+        "explicacion": "A materialized view created in a SQL warehouse is refreshed by a serverless pipeline; its records carry `billing_origin_product = 'SQL'` together with a pipeline ID, unlike warehouse query usage."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system.billing.usage",
+      "billing_origin_product",
+      "materialized views"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/serverless-billing",
+      "https://docs.databricks.com/aws/en/admin/system-tables/billing"
+    ]
+  },
+  {
+    "pregunta": "A data engineering lead who is neither an account admin nor a metastore admin needs to query `system.lakeflow` and `system.billing` tables for a team dashboard. What must an admin grant?",
+    "opciones": [
+      {
+        "texto_opcion": "A Delta Sharing recipient for the `system` catalog, since system tables are delivered through sharing",
+        "es_correcta": false,
+        "explicacion": "Although the data is shared to the account via OpenSharing, user access is managed with Unity Catalog grants, not by creating recipients."
+      },
+      {
+        "texto_opcion": "The workspace admin role, because system tables are visible to all workspace admins by default",
+        "es_correcta": false,
+        "explicacion": "By default only users who are both account admins and metastore admins have access; workspace admin alone does not grant it."
+      },
+      {
+        "texto_opcion": "MODIFY on the `system` catalog so the lead can create views over the system tables",
+        "es_correcta": false,
+        "explicacion": "System tables are read-only, and MODIFY is not required to query them; the documented grants are USE CATALOG, USE SCHEMA and SELECT."
+      },
+      {
+        "texto_opcion": "USE CATALOG on `system`, USE SCHEMA on the `lakeflow` and `billing` schemas, and SELECT on those schemas",
+        "es_correcta": true,
+        "explicacion": "Access to system tables is governed by Unity Catalog; to let other users query them, an admin grants USE CATALOG on the system catalog plus USE SCHEMA and SELECT on the system schemas."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system tables",
+      "access control"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/",
+      "https://docs.databricks.com/aws/en/admin/system-tables/jobs"
+    ]
+  },
+  {
+    "pregunta": "A global company has workspaces in `us-east-1` and `eu-west-1` in one account. An engineer in a `us-east-1` workspace queries `system.lakeflow.job_run_timeline` and `system.billing.usage`. Jobs from the EU workspace appear in the billing results but not in the job run timeline. Why?",
+    "opciones": [
+      {
+        "texto_opcion": "EU job runs are delayed by up to 24 hours by the cross-region replication of the lakeflow schema",
+        "es_correcta": false,
+        "explicacion": "Regional tables are not replicated across regions; the rows are only visible from a workspace in the same region."
+      },
+      {
+        "texto_opcion": "`billing.usage` is global, but lakeflow tables only hold data for the querying workspace's region",
+        "es_correcta": true,
+        "explicacion": "The system tables reference lists `billing.usage` as global and lakeflow tables as regional; to see EU job runs, query them from a workspace in that region."
+      },
+      {
+        "texto_opcion": "The EU workspace does not have Unity Catalog enabled, so its job runs are never written to system tables",
+        "es_correcta": false,
+        "explicacion": "System tables include operational data from non-Unity Catalog workspaces; the visibility difference is regional versus global data."
+      },
+      {
+        "texto_opcion": "The engineer lacks SELECT on the EU workspace's catalog, so its rows are filtered by row-level security",
+        "es_correcta": false,
+        "explicacion": "System tables have no per-workspace row filters; the difference comes from which tables hold regional data."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system tables",
+      "regional data"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/",
+      "https://docs.databricks.com/aws/en/admin/system-tables/jobs"
+    ]
+  },
+  {
+    "pregunta": "A team streams `system.billing.usage` into its own Delta table every few hours for near-real-time cost alerts. The stream fails intermittently after Databricks deletes old records from the system table. Which configuration follows the documented guidance?",
+    "opciones": [
+      {
+        "texto_opcion": "Read with `.option(\"ignoreDeletes\", \"false\")` and restart the stream from the beginning each time it fails",
+        "es_correcta": false,
+        "explicacion": "Restarting from scratch reprocesses history and does not address the documented cause; the recommended option is `skipChangeCommits`."
+      },
+      {
+        "texto_opcion": "Read with `.option(\"maxFilesPerTrigger\", 1)` so each micro-batch only touches files that are not yet deleted",
+        "es_correcta": false,
+        "explicacion": "Rate limiting does not prevent errors caused by deletes or by files removed after the 7-day VACUUM retention."
+      },
+      {
+        "texto_opcion": "Use `.option(\"skipChangeCommits\", \"true\")` and keep the stream from lagging more than 7 days",
+        "es_correcta": true,
+        "explicacion": "The docs recommend `skipChangeCommits` so deletes in system tables do not disrupt streams, and warn that the default 7-day VACUUM retention can break a stream that lags further behind."
+      },
+      {
+        "texto_opcion": "Read with `.option(\"readChangeFeed\", \"true\")` on any Runtime version so deletes become ordinary delete rows",
+        "es_correcta": false,
+        "explicacion": "Streaming the change data feed from system tables requires Databricks Runtime 17.3 and above, and the documented fix for deletions is `skipChangeCommits`."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system tables",
+      "streaming",
+      "skipChangeCommits"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/"
+    ]
+  },
+  {
+    "pregunta": "Auditors require 3 years of job run history. An account admin sets the system tables retention period to 1,095 days today. Which statement describes the outcome?",
+    "opciones": [
+      {
+        "texto_opcion": "It applies immediately but does not backfill deleted history, and retention past 395 days incurs storage charges",
+        "es_correcta": true,
+        "explicacion": "Account admins can set 30 to 3,650 days; increases apply immediately, increasing retention does not backfill history, and the first 395 days are free."
+      },
+      {
+        "texto_opcion": "The setting applies to every system table, including those with indefinite retention and the `system.data_quality_monitoring` schema",
+        "es_correcta": false,
+        "explicacion": "Configurable retention does not apply to tables with indefinite retention or to the data classification, data quality monitoring and lakebase schemas."
+      },
+      {
+        "texto_opcion": "The new period takes effect after a seven-day grace period during which the admin can revert the change",
+        "es_correcta": false,
+        "explicacion": "The seven-day grace period applies to decreases in retention; increases apply immediately."
+      },
+      {
+        "texto_opcion": "Three years of history become available immediately, because Databricks keeps all system table data and only hides older rows",
+        "es_correcta": false,
+        "explicacion": "Increasing retention does not backfill historical data that was already deleted under the previous retention period."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system tables",
+      "retention"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/"
+    ]
+  },
+  {
+    "pregunta": "A security engineer investigates a `deleteTable` event in `system.access.audit` that was performed through an automation acting for a user. The engineer must distinguish who initiated the request from the identity whose permissions authorized it. Which fields answer this?",
+    "opciones": [
+      {
+        "texto_opcion": "`user_identity.email` for the initiator and `request_params.owner` for the authorization identity",
+        "es_correcta": false,
+        "explicacion": "`user_identity` identifies the requesting user, but the authorization identity is recorded in `identity_metadata.run_as`, not in a request parameter."
+      },
+      {
+        "texto_opcion": "`identity_metadata.run_by` for the initiator and `identity_metadata.run_as` for authorization",
+        "es_correcta": true,
+        "explicacion": "The audit table's identity_metadata struct records run_by as the initiator and run_as as the authorization identity, plus acting_resource fields when a resource such as an OAuth app acts for a user."
+      },
+      {
+        "texto_opcion": "`audit_level` for the initiator and `service_name` for the authorization identity",
+        "es_correcta": false,
+        "explicacion": "`audit_level` distinguishes workspace and account events and `service_name` names the service; neither identifies a principal."
+      },
+      {
+        "texto_opcion": "`source_ip_address` for the initiator and `user_agent` for the authorization identity",
+        "es_correcta": false,
+        "explicacion": "These columns describe where and with which client the request came from, not which identity initiated or authorized it."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "system.access.audit",
+      "identity_metadata",
+      "service principals"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/audit-logs"
+    ]
+  },
+  {
+    "pregunta": "A platform team suspects that some pipelines across the workspace are being fully recomputed too often, and that many of these full refreshes are started by people in the UI rather than by the orchestrating jobs. They need, for the last 30 days, the number of full-refresh updates per pipeline split by what started them, using a single SQL query over all pipelines.\n\nWhich query pattern provides this?",
+    "opciones": [
+      {
+        "texto_opcion": "Count rows of `system.lakeflow.job_task_run_timeline` whose task type is a pipeline task, grouped by `job_id`",
+        "es_correcta": false,
+        "explicacion": "Job task runs only show updates started by jobs; updates started from the UI or API would be missing, and the table does not record whether an update was a full refresh."
+      },
+      {
+        "texto_opcion": "Count distinct `update_id` in `pipeline_update_timeline` with `update_type = 'FULL_REFRESH'`, by `pipeline_id` and `trigger_type`",
+        "es_correcta": true,
+        "explicacion": "The jobs and pipelines system tables page documents `update_type` (FULL_REFRESH, REFRESH, VALIDATE) and `trigger_type` (for example USER_ACTION or JOB_TASK) in `pipeline_update_timeline`; updates can span hourly rows, so distinct `update_id` avoids double counting."
+      },
+      {
+        "texto_opcion": "Sum `usage_quantity` in `system.billing.usage` by `usage_metadata.dlt_pipeline_id` and `usage_type`",
+        "es_correcta": false,
+        "explicacion": "Billing records attribute cost to pipelines but carry no update type or trigger, so they cannot separate full refreshes started by users from job-started ones."
+      },
+      {
+        "texto_opcion": "Group `system.lakeflow.pipelines` by `pipeline_id` and the `settings.continuous` and `settings.development` flags",
+        "es_correcta": false,
+        "explicacion": "`pipelines` is an SCD2 table of pipeline definitions and settings; it does not contain individual updates, their type or what triggered them."
+      }
+    ],
+    "tags": [
+      "4.1",
+      "System tables",
+      "pipeline_update_timeline"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/jobs"
+    ]
+  }
+]

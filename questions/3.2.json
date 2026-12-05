@@ -1,0 +1,756 @@
+[
+  {
+    "pregunta": "JSON event payloads are stored as a STRING column, and dashboards extract ten fields with `get_json_object`, which is slow. Producers add fields every week. The team wants faster field access without maintaining a schema or restarting ingestion when fields change. Which approach fits best?",
+    "opciones": [
+      {
+        "texto_opcion": "Flatten every field into columns with Auto Loader `schemaEvolutionMode = addNewColumns` and restart the stream on changes",
+        "es_correcta": false,
+        "explicacion": "The stream stops when new columns appear, which is the restart the team wants to avoid."
+      },
+      {
+        "texto_opcion": "Store the payload as VARIANT with `parse_json(payload)` and query fields with `payload:field::type`",
+        "es_correcta": true,
+        "explicacion": "VARIANT keeps semi-structured data in an efficient binary encoding, so field access avoids reparsing JSON and tolerates new fields."
+      },
+      {
+        "texto_opcion": "Convert it to a STRUCT with `from_json`, using a schema rebuilt every week from `schema_of_json` on a sample",
+        "es_correcta": false,
+        "explicacion": "STRUCT access is fast, but someone must update the schema, and fields missing from the schema are dropped."
+      },
+      {
+        "texto_opcion": "Keep the STRING column and make `payload` a liquid clustering key so the dashboards scan fewer files",
+        "es_correcta": false,
+        "explicacion": "Clustering on a large JSON string does not avoid reparsing it in every query."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "parse_json"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/semi-structured/variant"
+    ]
+  },
+  {
+    "pregunta": "Given a VARIANT column `v` holding `{\"user\": {\"id\": 42, \"tags\": [\"a\",\"b\"]}}`, which SQL returns `42` as INT?",
+    "opciones": [
+      {
+        "texto_opcion": "`CAST(v.user.id AS INT)`, using dot notation on the VARIANT",
+        "es_correcta": false,
+        "explicacion": "Dot notation is for STRUCT fields; VARIANT paths use the `:` operator."
+      },
+      {
+        "texto_opcion": "`get_json_object(v, '$.user.id')` cast with `::int`",
+        "es_correcta": false,
+        "explicacion": "`get_json_object` works on JSON strings, not VARIANT."
+      },
+      {
+        "texto_opcion": "`schema_of_variant(v:user.id)`",
+        "es_correcta": false,
+        "explicacion": "Returns the schema of the value as a string (e.g. `BIGINT`), not the value itself."
+      },
+      {
+        "texto_opcion": "`v:user.id::int` or `variant_get(v, '$.user.id', 'int')`",
+        "es_correcta": true,
+        "explicacion": "The `:` operator extracts a VARIANT path and `::` casts the result."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "Path extraction"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/colonsign",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/variant_get",
+      "https://docs.databricks.com/aws/en/semi-structured/variant"
+    ]
+  },
+  {
+    "pregunta": "Some rows store `price` as a string such as `\"N/A\"`. Which call returns NULL instead of failing the query when the cast is impossible?",
+    "opciones": [
+      {
+        "texto_opcion": "`CAST(v:price AS DECIMAL(10,2))`",
+        "es_correcta": false,
+        "explicacion": "A regular cast also errors on values that cannot be converted."
+      },
+      {
+        "texto_opcion": "`try_variant_get(v, '$.price', 'decimal(10,2)')`",
+        "es_correcta": true,
+        "explicacion": "The `try_` variant returns NULL for values that cannot be cast."
+      },
+      {
+        "texto_opcion": "`variant_get(v, '$.price', 'decimal(10,2)')`",
+        "es_correcta": false,
+        "explicacion": "Fails when the value cannot be cast."
+      },
+      {
+        "texto_opcion": "`COALESCE(variant_get(v, '$.price', 'decimal(10,2)'), NULL)`",
+        "es_correcta": false,
+        "explicacion": "`COALESCE` does not catch cast errors; `variant_get` still fails the query."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "try_variant_get"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/try_variant_get",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/variant_get"
+    ]
+  },
+  {
+    "pregunta": "An Auto Loader stream ingests JSON whose schema changes daily. The team wants to avoid schema-evolution restarts and store each record whole as VARIANT. Which option supports this?",
+    "opciones": [
+      {
+        "texto_opcion": "`cloudFiles.inferColumnTypes = true`",
+        "es_correcta": false,
+        "explicacion": "Still produces typed columns that evolve."
+      },
+      {
+        "texto_opcion": "`cloudFiles.format = variant`",
+        "es_correcta": false,
+        "explicacion": "There is no `variant` file format."
+      },
+      {
+        "texto_opcion": "`cloudFiles.schemaEvolutionMode = rescue`",
+        "es_correcta": false,
+        "explicacion": "Rescue keeps the schema fixed and puts new fields into `_rescued_data`."
+      },
+      {
+        "texto_opcion": "`.option('singleVariantColumn', 'data')`",
+        "es_correcta": true,
+        "explicacion": "Each record is ingested into one VARIANT column, so new fields require no schema change."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "Auto Loader"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/variant"
+    ]
+  },
+  {
+    "pregunta": "A VARIANT column `v` contains an array at `$.items`. Which approach produces one row per array element?",
+    "opciones": [
+      {
+        "texto_opcion": "`SELECT item FROM t LATERAL VIEW explode(v:items) AS item`",
+        "es_correcta": false,
+        "explicacion": "`explode` expects ARRAY or MAP types, not VARIANT."
+      },
+      {
+        "texto_opcion": "`SELECT flatten(v:items::array<variant>) FROM t`",
+        "es_correcta": false,
+        "explicacion": "`flatten` merges an array of arrays into one array; it does not create rows."
+      },
+      {
+        "texto_opcion": "`SELECT e.value FROM t, LATERAL variant_explode(v:items) AS e`",
+        "es_correcta": true,
+        "explicacion": "`variant_explode` is the table-valued function that expands VARIANT arrays or objects into rows (pos, key, value)."
+      },
+      {
+        "texto_opcion": "`SELECT inline(v:items) FROM t`, expanding the VARIANT array into rows",
+        "es_correcta": false,
+        "explicacion": "`inline` expects an ARRAY of STRUCTs, not a VARIANT."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "Exploding arrays"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/variant_explode"
+    ]
+  },
+  {
+    "pregunta": "A team migrates a bronze table from a JSON STRING column `payload` to a VARIANT column `v` created with `parse_json(payload)`. After the switch, a dashboard query `SELECT v:UserId FROM events` returns NULL for every row, although the old query `SELECT payload:UserId FROM events` returned values. The JSON documents contain the key `userId`.\n\nWhat explains the difference?",
+    "opciones": [
+      {
+        "texto_opcion": "`parse_json` stores top-level keys under a `$` root, so the path must be written as `v:$.UserId`",
+        "es_correcta": false,
+        "explicacion": "Colon-path syntax on a variant is v:field; the $ root is used in variant_get path strings, and the case mismatch would remain."
+      },
+      {
+        "texto_opcion": "Variant path elements are matched case-sensitively, so `v:UserId` does not match the stored key `userId`",
+        "es_correcta": true,
+        "explicacion": "Databricks documents that variant paths are case-sensitive while JSON string paths are case-insensitive, which can break queries after migration."
+      },
+      {
+        "texto_opcion": "`parse_json` lowercases every key when it encodes the variant, so the path must be written entirely in lowercase",
+        "es_correcta": false,
+        "explicacion": "parse_json preserves key names; the issue is that variant matches paths case-sensitively."
+      },
+      {
+        "texto_opcion": "The colon operator works only on STRING columns; VARIANT columns must be queried with `get_json_object`",
+        "es_correcta": false,
+        "explicacion": "The colon operator accepts VARIANT expressions as well as JSON strings."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "Migration",
+      "Case sensitivity"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/semi-structured/variant-json-diff",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/colonsign"
+    ]
+  },
+  {
+    "pregunta": "Partner payloads stored in a VARIANT column `v` contain top-level keys named `order.id` (with a period) and `ship date` (with a space). An engineer tries ``v:`order.id` `` and gets NULL, while ``v:`ship date` `` works.\n\nWhich syntax does Databricks recommend for extracting both fields?",
+    "opciones": [
+      {
+        "texto_opcion": "`v:['order.id']` and `v:['ship date']`, using single-quoted keys inside square brackets",
+        "es_correcta": true,
+        "explicacion": "The ['<field>'] syntax escapes any special character, including periods and spaces, and Databricks recommends it for every field name containing a special character."
+      },
+      {
+        "texto_opcion": "`v:\"order.id\"` and `v:\"ship date\"`, using double-quoted identifiers after the colon",
+        "es_correcta": false,
+        "explicacion": "The documented escape is the bracket syntax with single quotes, ['<field>']."
+      },
+      {
+        "texto_opcion": "``v:`order.id` `` and ``v:`ship date` ``, after enabling ANSI mode so backticks escape periods",
+        "es_correcta": false,
+        "explicacion": "Backticks escape spaces and colons but not periods or brackets; there is no ANSI setting documented to change this."
+      },
+      {
+        "texto_opcion": "`v:order\\.id` and `v:ship\\ date`, escaping the special characters with backslashes",
+        "es_correcta": false,
+        "explicacion": "Backslash escaping is not the documented syntax for variant field names."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "Path syntax",
+      "Special characters"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/semi-structured/variant"
+    ]
+  },
+  {
+    "pregunta": "A product team asks how many events explicitly sent `\"coupon\": null` versus events that omitted the `coupon` key entirely. Events are stored in a VARIANT column `v`.\n\nWhich expression is true only for the events that explicitly sent a JSON null?",
+    "opciones": [
+      {
+        "texto_opcion": "`is_variant_null(v:coupon)`",
+        "es_correcta": true,
+        "explicacion": "is_variant_null returns true for a variant-encoded null stored in the data; a missing path yields a SQL NULL, for which it returns false."
+      },
+      {
+        "texto_opcion": "`v:coupon IS NULL`",
+        "es_correcta": false,
+        "explicacion": "IS NULL checks for a SQL NULL, which is what a missing key returns; Databricks documents is_variant_null, not IS NULL, for detecting a variant-encoded null."
+      },
+      {
+        "texto_opcion": "`v:coupon IS NOT NULL`, since a variant null is stored as a value rather than as a SQL NULL",
+        "es_correcta": false,
+        "explicacion": "A variant null is not a SQL NULL, so this predicate is true for explicit nulls but also for every event that carries a real coupon value."
+      },
+      {
+        "texto_opcion": "`try_variant_get(v, '$.coupon', 'string') IS NULL`",
+        "es_correcta": false,
+        "explicacion": "try_variant_get also returns NULL when the path is missing or the cast fails, so it cannot isolate the explicit nulls."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "Nulls",
+      "is_variant_null"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/semi-structured/variant",
+      "https://docs.databricks.com/aws/en/semi-structured/variant-json-diff"
+    ]
+  },
+  {
+    "pregunta": "A batch job converts a STRING column `raw` into VARIANT with `parse_json(raw)`. One malformed record in a 50-million-row file makes the whole job fail. The team wants valid rows to load into `silver.events` and malformed rows to be written to a quarantine table for review.\n\nWhich approach meets this requirement?",
+    "opciones": [
+      {
+        "texto_opcion": "Wrap `parse_json(raw)` in `try_cast(... AS VARIANT)` so that parsing errors are converted to NULL",
+        "es_correcta": false,
+        "explicacion": "try_cast tolerates cast errors; it does not make parse_json return NULL for malformed JSON."
+      },
+      {
+        "texto_opcion": "Compute `try_parse_json(raw)`; send rows where it is NULL but `raw` is not NULL to quarantine and load the rest",
+        "es_correcta": true,
+        "explicacion": "try_parse_json returns NULL instead of an error when parsing fails, so malformed records can be identified and routed separately."
+      },
+      {
+        "texto_opcion": "Use `try_variant_get(parse_json(raw), '$', 'variant')` so that invalid documents produce NULL",
+        "es_correcta": false,
+        "explicacion": "parse_json is evaluated first and still raises the error on malformed JSON."
+      },
+      {
+        "texto_opcion": "Use `to_variant_object(raw)` instead, which stores any string, valid JSON or not, as a VARIANT object",
+        "es_correcta": false,
+        "explicacion": "to_variant_object converts STRUCT and MAP values to VARIANT; it does not parse or validate JSON strings."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "parse_json",
+      "Bad records"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/semi-structured/variant-json-diff",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/try_parse_json"
+    ]
+  },
+  {
+    "pregunta": "An analyst runs the following on a table whose `v` column is VARIANT:\n\n```sql\nSELECT v:country AS country, count(*) AS n\nFROM bronze.events\nGROUP BY v:country\n```\n\nThe statement fails. Which rewrite fixes it while keeping one row per country?",
+    "opciones": [
+      {
+        "texto_opcion": "Replace `GROUP BY` with `SELECT DISTINCT v:country` and count in a separate subquery",
+        "es_correcta": false,
+        "explicacion": "DISTINCT is also not supported on variant values."
+      },
+      {
+        "texto_opcion": "Cast the value to a primitive type, e.g. `GROUP BY v:country::string`, and select the same expression",
+        "es_correcta": true,
+        "explicacion": "The colon operator on a variant returns VARIANT, and the VARIANT type cannot be used for grouping; casting to STRING produces a groupable column."
+      },
+      {
+        "texto_opcion": "Use `GROUP BY ALL`, which automatically converts variant expressions to their inferred schema types",
+        "es_correcta": false,
+        "explicacion": "GROUP BY ALL only expands the grouping expressions; the expression is still VARIANT and cannot be grouped."
+      },
+      {
+        "texto_opcion": "Add `ORDER BY v:country` so that Spark sorts the variant values before grouping them",
+        "es_correcta": false,
+        "explicacion": "Ordering is also unsupported for the VARIANT type."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "Limitations",
+      "Aggregation"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/semi-structured/variant",
+      "https://docs.databricks.com/aws/en/delta/variant"
+    ]
+  },
+  {
+    "pregunta": "A 20 TB table stores each event as a single VARIANT column `v`. Almost every query filters on `v:tenant_id` and `v:event_date`, and scans are slow. The team wants to apply liquid clustering on those fields while keeping the full payload flexible.\n\nWhat should they do?",
+    "opciones": [
+      {
+        "texto_opcion": "Run `ALTER TABLE ... CLUSTER BY (v:tenant_id, v:event_date)` to cluster directly on the variant paths",
+        "es_correcta": false,
+        "explicacion": "Clustering keys must be columns; variant fields cannot serve as clustering keys without being extracted."
+      },
+      {
+        "texto_opcion": "Run `ALTER TABLE ... CLUSTER BY (v)` so that liquid clustering indexes every field inside the variant",
+        "es_correcta": false,
+        "explicacion": "A VARIANT column cannot be used as a clustering key."
+      },
+      {
+        "texto_opcion": "Partition the table by `v`, because partitioning by semi-structured columns gives the same benefit as clustering",
+        "es_correcta": false,
+        "explicacion": "VARIANT columns cannot be used for partitions either."
+      },
+      {
+        "texto_opcion": "Extract `tenant_id` and `event_date` into typed columns, keep `v` as is, and cluster by the new columns",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends extracting frequently queried fields into non-variant columns, and VARIANT columns cannot be clustering keys."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "Data modeling",
+      "Liquid clustering"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/variant",
+      "https://docs.databricks.com/aws/en/semi-structured/variant"
+    ]
+  },
+  {
+    "pregunta": "Before promoting a VARIANT column to typed silver columns, an engineer profiles it:\n\n```sql\nSELECT schema_of_variant_agg(v) FROM bronze.devices\n```\n\nIn some records `reading` is an INT and in others a DOUBLE; `ts` is a TIMESTAMP in some records and a free-text STRING in others. How do these fields appear in the returned schema?",
+    "opciones": [
+      {
+        "texto_opcion": "Both fields as VARIANT, because any type conflict makes the field untyped",
+        "es_correcta": false,
+        "explicacion": "INT and DOUBLE have a least common type, DOUBLE, so reading is typed."
+      },
+      {
+        "texto_opcion": "The function raises an error, because conflicting types must be resolved with `schema_of_variant` per row first",
+        "es_correcta": false,
+        "explicacion": "schema_of_variant_agg is designed to merge differing schemas across records and does not fail on conflicts."
+      },
+      {
+        "texto_opcion": "`reading` as DOUBLE and `ts` as VARIANT",
+        "es_correcta": true,
+        "explicacion": "Schemas are merged by field name using the least common type; INT and DOUBLE become DOUBLE, and when no common type exists, as with TIMESTAMP and STRING, the type is VARIANT."
+      },
+      {
+        "texto_opcion": "`reading` as DOUBLE and `ts` as STRING",
+        "es_correcta": false,
+        "explicacion": "When no least common type exists, the function falls back to VARIANT rather than STRING."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "schema_of_variant_agg",
+      "Schema discovery"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/schema_of_variant_agg",
+      "https://docs.databricks.com/aws/en/semi-structured/variant"
+    ]
+  },
+  {
+    "pregunta": "A Delta table created in 2025 holds two years of events in a VARIANT column. The team, now on Databricks Runtime 18.1, runs `ALTER TABLE events SET TBLPROPERTIES ('delta.enableVariantShredding' = 'true')`. Queries over the last few days become faster, but queries over historical data are unchanged.\n\nWhat should the team do to get the benefit on historical data?",
+    "opciones": [
+      {
+        "texto_opcion": "Recreate the table with `CREATE OR REPLACE TABLE`, which enables shredding automatically for all files",
+        "es_correcta": false,
+        "explicacion": "CREATE OR REPLACE TABLE does not automatically enable shredding."
+      },
+      {
+        "texto_opcion": "Run `ALTER TABLE events DROP FEATURE \"variantShredding\"` and enable it again to trigger a full rewrite",
+        "es_correcta": false,
+        "explicacion": "Dropping the feature rewrites shredded data to the unshredded format, which is the opposite of the goal."
+      },
+      {
+        "texto_opcion": "Run `OPTIMIZE events` with `ZORDER BY (v)` so that the historical files are re-encoded with shredded columns",
+        "es_correcta": false,
+        "explicacion": "VARIANT columns cannot be Z-order keys, and the documented way to rewrite existing data is REORG ... APPLY (SHRED VARIANT)."
+      },
+      {
+        "texto_opcion": "Run `REORG TABLE events APPLY (SHRED VARIANT)` to rewrite the existing VARIANT data in shredded form",
+        "es_correcta": true,
+        "explicacion": "Enabling shredding only applies to data written afterwards; REORG TABLE ... APPLY (SHRED VARIANT) rewrites the existing variant data."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "Shredding",
+      "Performance"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/delta/variant-shredding"
+    ]
+  },
+  {
+    "pregunta": "A platform team is standardising VARIANT tables on Databricks Runtime 17.3 and above. Some tables are created fresh, others are rebuilt with replace semantics in nightly jobs, and the team wants to know when shredding is active by default. Which statement about variant shredding is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "Shredding stores every field of each VARIANT value as its own column, including fields of variants nested in arrays",
+        "es_correcta": false,
+        "explicacion": "Shredding stores commonly occurring fields and excludes VARIANT data stored inside arrays or maps."
+      },
+      {
+        "texto_opcion": "`CREATE TABLE` with a VARIANT column enables shredding automatically; `CREATE OR REPLACE TABLE` does not",
+        "es_correcta": true,
+        "explicacion": "From Runtime 17.3, shredding is enabled automatically by CREATE TABLE; CREATE OR REPLACE TABLE and ALTER TABLE do not enable it automatically."
+      },
+      {
+        "texto_opcion": "Shredding removes the overhead of writing VARIANT data, because the binary encoding is no longer produced",
+        "es_correcta": false,
+        "explicacion": "The docs note that shredding introduces some overhead on writes."
+      },
+      {
+        "texto_opcion": "Enabling shredding on an existing table immediately rewrites all of its existing files in the shredded format",
+        "es_correcta": false,
+        "explicacion": "Enabling shredding only affects data written afterwards; existing data must be rewritten with REORG."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "Shredding"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/delta/variant-shredding"
+    ]
+  },
+  {
+    "pregunta": "An existing Delta table `bronze.raw_events` has only STRING columns. The team wants to add a VARIANT column with `ALTER TABLE ... ADD COLUMN`. The table is also read by an external, non-Databricks Delta Lake client.\n\nWhich statement describes what is required and its impact?",
+    "opciones": [
+      {
+        "texto_opcion": "Nothing is required; any Delta table accepts VARIANT columns, and protocol versions are unaffected",
+        "es_correcta": false,
+        "explicacion": "For Delta Lake tables, VARIANT support must be enabled explicitly when not created with a VARIANT column."
+      },
+      {
+        "texto_opcion": "Set `'delta.enableVariantShredding' = 'true'`; this enables VARIANT support without changing the protocol",
+        "es_correcta": false,
+        "explicacion": "That property controls shredding, not VARIANT type support, and it does not avoid protocol changes."
+      },
+      {
+        "texto_opcion": "Set `'delta.feature.variantType' = 'supported'`; it upgrades the writer protocol and may affect the external client",
+        "es_correcta": true,
+        "explicacion": "Enabling variant on an existing Delta table uses this table property, and the docs warn that it upgrades the writer protocol, affecting external clients."
+      },
+      {
+        "texto_opcion": "Convert the table to Iceberg v2, which supports VARIANT natively without a protocol upgrade",
+        "es_correcta": false,
+        "explicacion": "Iceberg v2 tables do not support VARIANT columns; only Iceberg v3 does."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "Delta protocol",
+      "Table features"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/delta/variant",
+      "https://docs.databricks.com/aws/en/sql/language-manual/data-types/variant-type"
+    ]
+  },
+  {
+    "pregunta": "An Auto Loader stream ingests JSON files into a single VARIANT column using `singleVariantColumn` in the default PERMISSIVE mode. Occasionally a source system emits a single record larger than the VARIANT size limit. The team also wants to configure `rescuedDataColumn` to catch unexpected fields.\n\nWhat happens with this configuration?",
+    "opciones": [
+      {
+        "texto_opcion": "Oversized records are split into several VARIANT rows, and the rescued data column stores the overflow",
+        "es_correcta": false,
+        "explicacion": "Records are never split; they are handled like corrupt records."
+      },
+      {
+        "texto_opcion": "The stream fails on the first oversized record and must be restarted with schema evolution mode `addNewColumns`",
+        "es_correcta": false,
+        "explicacion": "In PERMISSIVE mode the record is captured as corrupt; schema evolution does not apply to single-variant ingestion."
+      },
+      {
+        "texto_opcion": "Oversized records go to the corrupt record column, and `rescuedDataColumn` is not supported in this mode",
+        "es_correcta": true,
+        "explicacion": "Variant treats oversized records like corrupt records in PERMISSIVE mode; with a single VARIANT column there is no schema evolution and rescued data is not supported."
+      },
+      {
+        "texto_opcion": "Overly large records are truncated to the size limit and stored, and unexpected fields go to the rescued data column",
+        "es_correcta": false,
+        "explicacion": "Records are not truncated, and rescuedDataColumn is not supported with singleVariantColumn."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "Auto Loader",
+      "Corrupt records"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/variant"
+    ]
+  },
+  {
+    "pregunta": "A streaming job reads JSON messages from Kafka. Producers add fields frequently, and the team wants the bronze table to store each message payload as VARIANT so that the stream is not affected by schema changes.\n\n```python\n(spark.readStream.format(\"kafka\")\n   .option(\"subscribe\", \"orders\").load()\n   .select(col(\"key\").cast(\"string\"), ______)\n   .writeStream.option(\"checkpointLocation\", cp).toTable(\"bronze.orders\"))\n```\n\nWhich expression completes the code?",
+    "opciones": [
+      {
+        "texto_opcion": "`col(\"value\").cast(\"variant\")`, which decodes the binary payload as JSON automatically",
+        "es_correcta": false,
+        "explicacion": "Casting the binary value does not parse it as JSON; parse_json is the documented way to create VARIANT from JSON text."
+      },
+      {
+        "texto_opcion": "`parse_json(col(\"value\").cast(\"string\"))`",
+        "es_correcta": true,
+        "explicacion": "The Kafka value is binary; casting it to string and calling parse_json encodes the payload as VARIANT, as in the documented Kafka example."
+      },
+      {
+        "texto_opcion": "`from_json(col(\"value\").cast(\"string\"), schema_of_variant(col(\"value\")))`",
+        "es_correcta": false,
+        "explicacion": "schema_of_variant requires a VARIANT input and from_json with a fixed schema reintroduces the schema dependency."
+      },
+      {
+        "texto_opcion": "`parse_json(col(\"value\"))` without a cast, because parse_json accepts the binary Kafka value directly",
+        "es_correcta": false,
+        "explicacion": "parse_json takes a JSON string; the documented pattern casts the binary value to string first."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "Kafka",
+      "Structured Streaming"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/variant"
+    ]
+  },
+  {
+    "pregunta": "A VARIANT column `raw` contains a nested object at `$.store.bicycle` with keys `price` (number) and `color` (string). Downstream consumers read the silver table from BI tools that cannot handle VARIANT. A silver transformation needs it as a typed `STRUCT<price DOUBLE, color STRING>` column in Databricks SQL.\n\nWhich expression produces the typed struct?",
+    "opciones": [
+      {
+        "texto_opcion": "`raw:store.bicycle::STRUCT<price DOUBLE, color STRING>`",
+        "es_correcta": true,
+        "explicacion": "Variant values can be cast to complex types with cast or the :: operator, as shown in the variant casting examples."
+      },
+      {
+        "texto_opcion": "`variant_get(raw, 'store.bicycle', 'STRUCT')` with a generic STRUCT type argument",
+        "es_correcta": false,
+        "explicacion": "The path must be a JSON path such as $.store.bicycle and the type must be a full type definition."
+      },
+      {
+        "texto_opcion": "`to_variant_object(raw:store.bicycle)` followed by `AS STRUCT<price DOUBLE, color STRING>`",
+        "es_correcta": false,
+        "explicacion": "to_variant_object converts STRUCT or MAP values into VARIANT, the opposite direction."
+      },
+      {
+        "texto_opcion": "`from_json(raw:store.bicycle, 'price DOUBLE, color STRING')`",
+        "es_correcta": false,
+        "explicacion": "from_json parses JSON strings; the documented way to convert a VARIANT to a typed struct is cast or ::."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "Casting",
+      "STRUCT"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/semi-structured/variant",
+      "https://docs.databricks.com/aws/en/sql/language-manual/data-types/variant-type"
+    ]
+  },
+  {
+    "pregunta": "A silver table has a STRUCT column `attributes` whose fields differ by product line and keep changing. The team wants to store it in the gold layer as VARIANT so that new attributes do not require schema changes.\n\nWhich expression converts the STRUCT column into a VARIANT object?",
+    "opciones": [
+      {
+        "texto_opcion": "`schema_of_variant(attributes)`",
+        "es_correcta": false,
+        "explicacion": "schema_of_variant returns a schema description string for a VARIANT input; it does not convert values."
+      },
+      {
+        "texto_opcion": "`to_variant_object(attributes)`",
+        "es_correcta": true,
+        "explicacion": "The VARIANT type documentation states that STRUCT and MAP values are stored as VARIANT using to_variant_object."
+      },
+      {
+        "texto_opcion": "`parse_json(attributes)`",
+        "es_correcta": false,
+        "explicacion": "parse_json takes a JSON string, not a STRUCT value."
+      },
+      {
+        "texto_opcion": "`try_variant_get(attributes, '$', 'variant')`",
+        "es_correcta": false,
+        "explicacion": "try_variant_get extracts from a VARIANT expression; the input here is a STRUCT."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "to_variant_object",
+      "STRUCT"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/data-types/variant-type",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/to_variant_object"
+    ]
+  },
+  {
+    "pregunta": "An order report flattens the VARIANT array `v:items` into one row per item:\n\n```sql\nSELECT o.order_id, i.value\nFROM orders o, LATERAL variant_explode(o.v:items) AS i\n```\n\nFinance notices that orders with an empty `items` array or no `items` key disappear from the report. They must still appear once, with NULL item values. What is the fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Change the comma join to `LEFT ANTI JOIN LATERAL variant_explode(...)` so unmatched orders are kept",
+        "es_correcta": false,
+        "explicacion": "An anti join returns only orders with no items and drops the item columns."
+      },
+      {
+        "texto_opcion": "Add `WHERE i.value IS NULL OR i.value IS NOT NULL` so that NULL items are not filtered out",
+        "es_correcta": false,
+        "explicacion": "The rows are never generated, so a WHERE clause cannot bring them back."
+      },
+      {
+        "texto_opcion": "Replace `variant_explode` with `variant_explode_outer`",
+        "es_correcta": true,
+        "explicacion": "variant_explode_outer produces a single row of NULLs when the input is NULL or an empty array or object, so those orders are kept."
+      },
+      {
+        "texto_opcion": "Wrap the argument as `coalesce(o.v:items, parse_json('[]'))` so that missing arrays become empty arrays",
+        "es_correcta": false,
+        "explicacion": "An empty array still produces no rows with variant_explode."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "variant_explode_outer"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/variant_explode_outer",
+      "https://docs.databricks.com/aws/en/semi-structured/variant"
+    ]
+  },
+  {
+    "pregunta": "A legacy system lands CSV lines in a STRING column `csv_string`. The team wants each line stored as one VARIANT object in `bronze.legacy (v VARIANT)` on Databricks Runtime 17.3. A first attempt, `FROM_CSV(csv_string, 'v variant')`, stores only the first field of each line.\n\nWhich statement fixes this?",
+    "opciones": [
+      {
+        "texto_opcion": "`SELECT FROM_CSV(csv_string, 'v variant', map('header', 'true')).v` in the INSERT",
+        "es_correcta": false,
+        "explicacion": "The header option does not combine fields into one VARIANT; singleVariantColumn is required."
+      },
+      {
+        "texto_opcion": "`SELECT CAST(csv_string AS VARIANT)` in the INSERT, without parsing the fields",
+        "es_correcta": false,
+        "explicacion": "Casting a string to VARIANT stores a single string scalar, not an object with the CSV fields."
+      },
+      {
+        "texto_opcion": "`SELECT FROM_CSV(csv_string, 'v variant', map('singleVariantColumn', 'v')).v` in the INSERT",
+        "es_correcta": true,
+        "explicacion": "Setting singleVariantColumn to the VARIANT field name makes each row a single VARIANT object; without it, from_csv reads only the first field."
+      },
+      {
+        "texto_opcion": "`SELECT parse_json(csv_string)` in the INSERT, treating each CSV line as JSON",
+        "es_correcta": false,
+        "explicacion": "parse_json expects JSON text; CSV lines are not valid JSON and would fail to parse."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "CSV",
+      "from_csv"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/variant"
+    ]
+  },
+  {
+    "pregunta": "A data engineer collects a few parsed records to the driver to build a test fixture:\n\n```python\nfrom pyspark.sql.functions import parse_json, col\nrows = (spark.createDataFrame([('{\"name\": \"Alice\", \"age\": 25}',)], [\"json\"])\n        .select(parse_json(col(\"json\")).alias(\"v\"))\n        .collect())\n```\n\nShe now needs the Python integer `25` from the first row to use in an assertion. Which expression returns it?",
+    "opciones": [
+      {
+        "texto_opcion": "`rows[0].v.toPython()[\"age\"]`",
+        "es_correcta": true,
+        "explicacion": "Collected VARIANT values arrive in Python as `VariantVal` objects; the VARIANT documentation shows `toPython()` converting an object to a dictionary, so indexing `\"age\"` returns `25`."
+      },
+      {
+        "texto_opcion": "`rows[0].v.toJson()[\"age\"]`",
+        "es_correcta": false,
+        "explicacion": "`toJson()` returns the variant as a JSON string such as `{\"age\":25,\"name\":\"Alice\"}`; a string cannot be indexed by the key `\"age\"`."
+      },
+      {
+        "texto_opcion": "`rows[0][\"v:age\"]`",
+        "es_correcta": false,
+        "explicacion": "The colon path syntax is a SQL expression evaluated by Spark; the collected Row only has a field named `v`, not a field called `v:age`."
+      },
+      {
+        "texto_opcion": "`rows[0].v.age`",
+        "es_correcta": false,
+        "explicacion": "`rows[0].v` is a `VariantVal`, not a Row, so its keys are not exposed as attributes; the documented conversions are `toPython()` and `toJson()`."
+      }
+    ],
+    "tags": [
+      "3.2",
+      "VARIANT",
+      "PySpark",
+      "VariantVal"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/semi-structured/variant"
+    ]
+  }
+]

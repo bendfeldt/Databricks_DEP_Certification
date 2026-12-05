@@ -1,0 +1,742 @@
+[
+  {
+    "pregunta": "A team needs to compare per-task run durations of a nightly job over the last 8 months to show a quarter-over-quarter trend, using SQL and without building their own run-history archive.\n\nWhich source supports this?",
+    "opciones": [
+      {
+        "texto_opcion": "`system.query.history`, filtered on the job's `compute.job_id` and grouped by statement and week",
+        "es_correcta": false,
+        "explicacion": "Query history records SQL statements on warehouses and serverless compute, not task-level runs of notebook or pipeline tasks."
+      },
+      {
+        "texto_opcion": "`system.lakeflow.job_task_run_timeline`, joined to `system.lakeflow.job_tasks` for task metadata",
+        "es_correcta": true,
+        "explicacion": "Correct. The Lakeflow jobs system tables retain job and task run records for about a year (395 days), long enough for an 8-month trend, and are queryable with SQL."
+      },
+      {
+        "texto_opcion": "The job's runs matrix view in the Jobs UI, scrolled back to the first run eight months ago",
+        "es_correcta": false,
+        "explicacion": "The UI is backed by the same 60-day run history, so older runs are not available, and it offers no SQL access."
+      },
+      {
+        "texto_opcion": "The Jobs API `runs/list` with `start_time_from` set to 8 months ago and `expand_tasks=true`",
+        "es_correcta": false,
+        "explicacion": "The Jobs UI and API only keep run history for 60 days, so runs from 8 months ago are no longer returned."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "Jobs UI",
+      "Run history",
+      "System tables"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/jobs"
+    ]
+  },
+  {
+    "pregunta": "In the Jobs UI, which view helps spot a task that has gradually become slower or more flaky across recent runs?",
+    "opciones": [
+      {
+        "texto_opcion": "The admin console's audit log, filtered on the `jobs` service and the job's ID",
+        "es_correcta": false,
+        "explicacion": "Not a per-task performance view."
+      },
+      {
+        "texto_opcion": "The job's run history matrix, showing each task's status and duration across runs",
+        "es_correcta": true,
+        "explicacion": "The run history grid makes per-task trends and failures visible."
+      },
+      {
+        "texto_opcion": "The notebook revision history for each task's notebook, comparing versions used in recent runs",
+        "es_correcta": false,
+        "explicacion": "Shows code versions, not run durations or failures."
+      },
+      {
+        "texto_opcion": "The cluster event log of the job cluster used by the most recent run",
+        "es_correcta": false,
+        "explicacion": "Shows events for one cluster only."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "Jobs UI",
+      "Matrix view"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/monitor"
+    ]
+  },
+  {
+    "pregunta": "Which Jobs API endpoint returns the error message or the `dbutils.notebook.exit` value of a specific task run?",
+    "opciones": [
+      {
+        "texto_opcion": "`jobs/runs/get` with the parent job run's `run_id`",
+        "es_correcta": false,
+        "explicacion": "Returns run metadata and task states, not the task output or notebook exit value."
+      },
+      {
+        "texto_opcion": "`jobs/runs/get-output` with the task's `run_id`",
+        "es_correcta": true,
+        "explicacion": "Returns the task output, including the error, error trace, and notebook exit value."
+      },
+      {
+        "texto_opcion": "`jobs/runs/list` with `expand_tasks=true`",
+        "es_correcta": false,
+        "explicacion": "Lists runs and their task states, without task outputs."
+      },
+      {
+        "texto_opcion": "`jobs/reset` with the job's `job_id`",
+        "es_correcta": false,
+        "explicacion": "Overwrites job settings."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "Jobs API",
+      "Run details"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/api/workspace/jobs/getrunoutput"
+    ]
+  },
+  {
+    "pregunta": "A job usually takes 20 minutes. If it takes more than 45 minutes, on-call must be notified, but the run should continue. What should be configured?",
+    "opciones": [
+      {
+        "texto_opcion": "A `health` rule `RUN_DURATION_SECONDS > 2700` with `on_duration_warning_threshold_exceeded` notifications",
+        "es_correcta": true,
+        "explicacion": "Duration warnings notify without stopping the run."
+      },
+      {
+        "texto_opcion": "`max_concurrent_runs = 1` plus `on_start` and `on_failure` email notifications sent to the on-call distribution group",
+        "es_correcta": false,
+        "explicacion": "Controls concurrency; the run neither fails nor triggers a duration alert."
+      },
+      {
+        "texto_opcion": "`max_retries = 1` with `retry_on_timeout = true` on the task",
+        "es_correcta": false,
+        "explicacion": "No timeout or failure occurs, so retries never trigger."
+      },
+      {
+        "texto_opcion": "`timeout_seconds = 2700` with `on_failure` notifications to the on-call group",
+        "es_correcta": false,
+        "explicacion": "A timeout cancels the run, which the requirement forbids."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "Jobs",
+      "Notifications",
+      "Duration thresholds"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/configure-job",
+      "https://docs.databricks.com/aws/en/jobs/notifications",
+      "https://docs.databricks.com/api/workspace/jobs/getrunoutput"
+    ]
+  },
+  {
+    "pregunta": "A Structured Streaming job on Auto Loader is falling behind. Which metric directly shows the backlog of unprocessed input?",
+    "opciones": [
+      {
+        "texto_opcion": "Auto Loader's `numFilesOutstanding` / `numBytesOutstanding` in the streaming query progress",
+        "es_correcta": true,
+        "explicacion": "Backlog metrics show how much data is waiting, which reveals whether the stream keeps up."
+      },
+      {
+        "texto_opcion": "`stateOperators[0].numRowsTotal` and `memoryUsedBytes` in the streaming query progress",
+        "es_correcta": false,
+        "explicacion": "State store size, not input backlog."
+      },
+      {
+        "texto_opcion": "Driver CPU usage from the cluster's metrics page",
+        "es_correcta": false,
+        "explicacion": "Indirect."
+      },
+      {
+        "texto_opcion": "`numInputRows` and `processedRowsPerSecond` of the last batch",
+        "es_correcta": false,
+        "explicacion": "Show processed volume and throughput, not remaining backlog."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "Streaming",
+      "Monitoring"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production",
+      "https://docs.databricks.com/aws/en/structured-streaming/stream-monitoring"
+    ]
+  },
+  {
+    "pregunta": "A data engineer who is not a workspace admin opens Jobs & Pipelines > Runs to see how many of her team's job runs failed in the last 48 hours and which error types were most frequent. The runs list appears, but the Finished runs count graph is missing. The filter at the top is set to All.\n\nWhat should she do to see the graph?",
+    "opciones": [
+      {
+        "texto_opcion": "Open each job's Runs tab, because the graph is only drawn in the per-job matrix view",
+        "es_correcta": false,
+        "explicacion": "The Finished runs count graph and the Top 5 error types table belong to the workspace-wide Runs tab; the per-job page shows matrix and list views instead."
+      },
+      {
+        "texto_opcion": "Ask a workspace admin to enable the unified Jobs & pipelines list preview",
+        "es_correcta": false,
+        "explicacion": "The unified list preview affects the list experience, but the documented conditions for the graph are the Jobs or Pipelines type filter and, for non-admins, Run as me."
+      },
+      {
+        "texto_opcion": "Set the type filter to Jobs and, as a non-admin, select me in the Run as filter",
+        "es_correcta": true,
+        "explicacion": "The Finished runs count graph appears only when you filter to Jobs or Pipelines, not when All is selected; it is shown to admins for all runs, while non-admins must click Run as and select me."
+      },
+      {
+        "texto_opcion": "Query `system.lakeflow.job_run_timeline`, because the graph is only available to account admins",
+        "es_correcta": false,
+        "explicacion": "System tables are an alternative data source, but the graph is available in the UI to non-admins once they set the documented filters."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "Jobs UI",
+      "Runs tab",
+      "Finished runs graph"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/monitor"
+    ]
+  },
+  {
+    "pregunta": "A job has tasks `ingest -> [clean_a, clean_b] -> publish`. `clean_b` is optional and `publish` has Run if = At least one succeeded. Last night `clean_b` failed, `publish` succeeded, and the job run showed **Succeeded with failures**. The job-level Failure notification to the data team was not sent, and the team wants to be told whenever `clean_b` fails.\n\nWhat is the most appropriate change?",
+    "opciones": [
+      {
+        "texto_opcion": "Add the data team to the job's Duration warning notification, which is sent when any task of the run ends in an unsuccessful state",
+        "es_correcta": false,
+        "explicacion": "Duration warning notifications are sent when a run exceeds the configured duration threshold, not when a task fails."
+      },
+      {
+        "texto_opcion": "Change Run if on `publish` to All succeeded so that the job run becomes Failed and the job-level Failure notification fires",
+        "es_correcta": false,
+        "explicacion": "This would stop `publish` from running whenever the optional task fails, changing the pipeline's behaviour just to get a message."
+      },
+      {
+        "texto_opcion": "Enable Mute notifications for skipped runs on the job, which also releases notifications that were held for partially failed runs",
+        "es_correcta": false,
+        "explicacion": "Muting options only reduce notifications for skipped or canceled runs; they never add failure notifications."
+      },
+      {
+        "texto_opcion": "Add a Failure notification on the `clean_b` task, because the job run counts as successful when all leaf tasks succeed",
+        "es_correcta": true,
+        "explicacion": "Run status is based on leaf tasks: Succeeded with failures means some tasks failed but all leaf tasks succeeded, and such a run is treated as successful, so job Failure notifications are not sent. Task notifications are configured per task and fire for that task's failure."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "run status",
+      "Succeeded with failures",
+      "notifications"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/monitor",
+      "https://docs.databricks.com/aws/en/jobs/notifications"
+    ]
+  },
+  {
+    "pregunta": "A job scheduled every 15 minutes usually finishes in 10 minutes but now often takes 25. When the engineer hovers over the run's Duration on the job run details page, the breakdown shows Queued = 14 minutes, Waiting for resources = 1 minute, Library installation = 0, and Running = 10 minutes.\n\nWhich conclusion and action fit this breakdown?",
+    "opciones": [
+      {
+        "texto_opcion": "The job installs too many packages; define a workspace base environment so that the environment is cached between runs",
+        "es_correcta": false,
+        "explicacion": "Library installation time is zero in the breakdown, so environment caching would not reduce the delay."
+      },
+      {
+        "texto_opcion": "The code is slower than before; open the Spark UI event timeline to find long stages and idle gaps in recent runs",
+        "es_correcta": false,
+        "explicacion": "The Running phase is unchanged at 10 minutes; the extra time is spent in the queue, before execution starts."
+      },
+      {
+        "texto_opcion": "Compute is slow to start; switch the serverless job to performance-optimized mode",
+        "es_correcta": false,
+        "explicacion": "Startup latency appears in the Waiting for resources phase, which is only 1 minute here."
+      },
+      {
+        "texto_opcion": "Runs wait on concurrency limits such as the previous run still running; raise max concurrent runs or stagger",
+        "es_correcta": true,
+        "explicacion": "The Queued phase means the job or task waits to start because of concurrency limits: the job's maximum concurrent runs or the workspace concurrent run limit. The documented actions are to increase the job's max concurrent runs and to review schedules to reduce overlap."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "run breakdown",
+      "queued phase"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/diagnose-job-performance"
+    ]
+  },
+  {
+    "pregunta": "A serverless job that runs every 30 minutes has a business requirement to complete as soon as possible after it is triggered. The task run breakdown repeatedly shows about 5 minutes in Waiting for resources, while Running takes only 2 minutes. The job uses the default serverless performance setting.\n\nWhat should the team change?",
+    "opciones": [
+      {
+        "texto_opcion": "Switch the job's serverless performance mode from standard to performance-optimized to cut startup latency",
+        "es_correcta": true,
+        "explicacion": "For serverless jobs, the Waiting for resources phase reflects standard performance mode's typical startup latency of 4 to 6 minutes; the documented action is to switch to performance-optimized mode to reduce startup time."
+      },
+      {
+        "texto_opcion": "Enable flexible node types so that Databricks falls back to a compatible instance type when capacity is short",
+        "es_correcta": false,
+        "explicacion": "Flexible node types address classic compute quota and capacity issues, not serverless standard-mode startup latency."
+      },
+      {
+        "texto_opcion": "Increase the job's maximum concurrent runs so that the next run can begin while the previous run is still waiting",
+        "es_correcta": false,
+        "explicacion": "Concurrency limits explain time in the Queued phase; this run spends its time waiting for compute, not in the queue."
+      },
+      {
+        "texto_opcion": "Configure an instance pool with idle instances so that the job attaches to warm VMs at each trigger",
+        "es_correcta": false,
+        "explicacion": "Instance pools are the documented remedy for slow VM launch on classic compute; serverless jobs do not use instance pools."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "run breakdown",
+      "serverless performance mode"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/diagnose-job-performance"
+    ]
+  },
+  {
+    "pregunta": "A serverless job that took 12 minutes last week now takes 40 minutes. The engineer wants to find, without opening Spark UI, whether the slowdown comes from more data or from an inefficient query introduced by a recent code change, and to compare the slow run with a previous fast run.\n\nWhich approach does the Jobs UI support?",
+    "opciones": [
+      {
+        "texto_opcion": "Enable the query metrics option on the job's compute, which then reports rows read for classic and serverless runs",
+        "es_correcta": false,
+        "explicacion": "These query metrics and insights apply to serverless Lakeflow Jobs only; classic compute runs do not show them and there is no such option."
+      },
+      {
+        "texto_opcion": "Open both runs in Timeline view and compare rows read/written, query counts and lightbulb insights per task",
+        "es_correcta": true,
+        "explicacion": "For serverless jobs the run UI shows rows read and written, total query count and performance insights per task and per run; the docs recommend comparing a slow and a fast run side by side on these metrics and opening a query with a lightbulb for its insights or query profile."
+      },
+      {
+        "texto_opcion": "Open the Metrics tab of each task run and compare the backlog bytes and backlog files charts between the two runs",
+        "es_correcta": false,
+        "explicacion": "Backlog metrics are streaming observability metrics for streaming sources; they do not reveal query-level inefficiencies in a batch job."
+      },
+      {
+        "texto_opcion": "Open both runs in the matrix view and compare the color and height of each task bar to locate the queries that changed between runs",
+        "es_correcta": false,
+        "explicacion": "The matrix shows task status and duration across runs; it does not show rows processed or the individual queries with performance insights."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "serverless query metrics",
+      "performance insights"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/diagnose-job-performance"
+    ]
+  },
+  {
+    "pregunta": "A job task runs an Auto Loader stream into a bronze table on serverless compute. The SRE team asks for a job threshold that warns when the stream is more than 15 minutes behind, expressed in seconds of backlog. In Duration and streaming backlog thresholds, the engineer cannot find a backlog-seconds metric for this task.\n\nWhy, and what can they configure instead?",
+    "opciones": [
+      {
+        "texto_opcion": "Backlog seconds is hidden until `spark.sql.streaming.metricsEnabled` is set; set the flag to `true` to make the metric appear",
+        "es_correcta": false,
+        "explicacion": "That flag enables metric collection for sources that don't collect by default; it does not add a metric that the source does not support."
+      },
+      {
+        "texto_opcion": "Auto Loader exposes backlog bytes and backlog files, not backlog seconds; set the threshold on one of those metrics",
+        "es_correcta": true,
+        "explicacion": "The streaming observability table lists the metrics per source: Auto Loader supports backlog bytes and backlog files; backlog seconds is available for Kinesis, and backlog records for Kafka and Pub/Sub. The UI displays only the metrics a source supports."
+      },
+      {
+        "texto_opcion": "Backlog thresholds work only for pipeline tasks; move the Auto Loader logic into a Lakeflow pipeline and set the threshold there",
+        "es_correcta": false,
+        "explicacion": "The opposite is documented: streaming backlog thresholds and notifications are not supported for pipeline tasks."
+      },
+      {
+        "texto_opcion": "Backlog metrics are available only for Kafka and Kinesis; use a Run duration threshold on the task instead",
+        "es_correcta": false,
+        "explicacion": "Auto Loader is a supported source for streaming observability, with backlog bytes and backlog files metrics."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "streaming metrics",
+      "Auto Loader",
+      "thresholds"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/diagnose-job-performance",
+      "https://docs.databricks.com/aws/en/jobs/configure-job"
+    ]
+  },
+  {
+    "pregunta": "A notebook task starts a Kafka Structured Streaming query and ends with `query.awaitTermination()`. The job has a Streaming backlog threshold on backlog records with an email notification. Backlog clearly rose above the threshold for an hour during an incident, but no notification arrived, and the Metrics tab shows no data for the task.\n\nWhat is the most likely cause?",
+    "opciones": [
+      {
+        "texto_opcion": "Kafka sources do not support backlog records; only backlog seconds can be monitored for a Kafka stream",
+        "es_correcta": false,
+        "explicacion": "Kafka supports backlog bytes and backlog records per the streaming observability table; backlog seconds is a Kinesis metric."
+      },
+      {
+        "texto_opcion": "Backlog notifications are sent only when the backlog exceeds the threshold for 30 minutes in a row with no drop",
+        "es_correcta": false,
+        "explicacion": "The docs evaluate the average backlog over a 10-minute period; 30 minutes is the wait between repeated messages while backlog stays high."
+      },
+      {
+        "texto_opcion": "The Jobs service cannot track the active streaming query when the notebook uses `awaitTermination()`",
+        "es_correcta": true,
+        "explicacion": "The notifications docs state that streaming backlog notifications require that the Jobs service can track the active streaming query, and say not to use `awaitTermination()` in jobs."
+      },
+      {
+        "texto_opcion": "Streaming backlog notifications are delivered only to system destinations such as Slack, not to email addresses",
+        "es_correcta": false,
+        "explicacion": "Notifications for job events, including Streaming backlog, can be sent to email addresses or system destinations."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "streaming backlog notifications",
+      "troubleshooting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/notifications",
+      "https://docs.databricks.com/aws/en/jobs/diagnose-job-performance"
+    ]
+  },
+  {
+    "pregunta": "A platform lead wants a quick way to find jobs in a workspace whose latest successful runs took far longer than usual, without defining per-job thresholds. A new job created three days ago has two successful runs, the second taking five times longer than the first, but its Health column shows no duration warning.\n\nWhich statement is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "Health appears only for jobs that use data quality monitoring at the schema level, so the lead must enable it first",
+        "es_correcta": false,
+        "explicacion": "Data quality is an optional criterion evaluated when schema-level monitoring is enabled; the other criteria, including duration anomaly, do not depend on it."
+      },
+      {
+        "texto_opcion": "Health is calculated once a day, so the second run will be flagged the next morning in the Health column",
+        "es_correcta": false,
+        "explicacion": "Health criteria are evaluated at the end of each run (data quality asynchronously after the run); the missing warning is due to the minimum run count."
+      },
+      {
+        "texto_opcion": "The automated duration anomaly check needs at least three successful runs before it can flag a run",
+        "es_correcta": true,
+        "explicacion": "Job health includes an automated Duration anomaly warning when run duration is more than two standard deviations from the mean of the last 25 successful runs, and it requires at least three successful runs."
+      },
+      {
+        "texto_opcion": "Duration anomalies are reported only after a Run duration warning threshold is set on the job",
+        "es_correcta": false,
+        "explicacion": "User-defined thresholds are a separate Metric threshold criterion; the Duration anomaly is an automated warning that needs no threshold."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "job health",
+      "duration anomaly"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/jobs-health"
+    ]
+  },
+  {
+    "pregunta": "A team owns 120 jobs and 40 pipelines. They want to start each day with a list of the jobs that need attention, ordered by severity. One job failed on its last run after all retries; another has failed 14 of its last 25 runs but succeeded last night.\n\nUsing the Health filter on Jobs & Pipelines, how are these two jobs reported?",
+    "opciones": [
+      {
+        "texto_opcion": "The first job is Unhealthy; the second shows Warning, since >50% failures in the last 25 runs is a warning",
+        "es_correcta": true,
+        "explicacion": "Last run status (failed after all retries) is an Unhealthy criterion, while Failure rate (more than 50% of the last 25 runs failed) is a Warning criterion. The score reflects the most severe flagged criterion."
+      },
+      {
+        "texto_opcion": "Both jobs show Warning, and the 40 pipelines are listed with them, because health applies to both jobs and pipelines",
+        "es_correcta": false,
+        "explicacion": "Last run failure is Unhealthy, and job health does not apply to pipelines: their Health column is blank and they are excluded from the filter."
+      },
+      {
+        "texto_opcion": "Both jobs are Unhealthy, because any failure in the last 25 runs makes a job Unhealthy",
+        "es_correcta": false,
+        "explicacion": "Only a failed last run is Unhealthy; failure rate yields Warning, and no rule requires 25 successes."
+      },
+      {
+        "texto_opcion": "The first job is Unhealthy and the second Healthy, because only the latest run status counts",
+        "es_correcta": false,
+        "explicacion": "Health combines several criteria, including failure rate over the last 25 runs, so the second job is in Warning."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "job health",
+      "health filter"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/jobs-health"
+    ]
+  },
+  {
+    "pregunta": "A monitoring script must fetch only **finished** runs of job `5501` that started since midnight UTC (epoch ms `1764806400000`), with task details, to count failed tasks. The engineer writes:\n\n```bash\ndatabricks jobs list-runs --job-id 5501 ________ -o json\n```\n\nWhich flags complete the command?",
+    "opciones": [
+      {
+        "texto_opcion": "`--active-only --start-time-from 1764806400000 --expand-tasks`",
+        "es_correcta": false,
+        "explicacion": "`--active-only` returns only active runs, the opposite of finished runs."
+      },
+      {
+        "texto_opcion": "`--completed-only --start-time-from 1764806400000 --expand-tasks`",
+        "es_correcta": true,
+        "explicacion": "`list-runs` supports `--completed-only` to exclude active runs, `--start-time-from` for runs that started at or after a time, and `--expand-tasks` to include task and cluster details."
+      },
+      {
+        "texto_opcion": "`--completed-only --start-time-to 1764806400000 --expand-tasks`",
+        "es_correcta": false,
+        "explicacion": "`--start-time-to` returns runs that started at or before the timestamp, i.e. before midnight rather than since."
+      },
+      {
+        "texto_opcion": "`--completed-only --start-time-from 1764806400000 --run-type JOB_RUN`",
+        "es_correcta": false,
+        "explicacion": "The run type filter is valid, but without `--expand-tasks` the response omits task details needed to count failed tasks."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "Jobs CLI",
+      "list-runs"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands"
+    ]
+  },
+  {
+    "pregunta": "A multi-task job run failed at 02:00. An engineer fixed a notebook and repaired the run at 09:00; the repair succeeded at 09:20. Management asks why the Runs tab shows a duration of about 7 hours 20 minutes for that run, and the engineer also sees a cluster named `etl_cluster_v1` in the repair run.\n\nWhich explanation is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "Duration is shown in the job owner's time zone, and the `_v1` suffix shows that the repair used the cluster settings stored with the original run",
+        "es_correcta": false,
+        "explicacion": "Time zones do not affect elapsed duration, and repairs use current job and task settings."
+      },
+      {
+        "texto_opcion": "Duration includes queue time for the repair, and the `_v1` cluster is a copy of the original run's settings kept for auditing",
+        "es_correcta": false,
+        "explicacion": "The `_v1` cluster uses the current settings of the job cluster, which may differ from the original run's, and duration is the full span from first start to last repair end."
+      },
+      {
+        "texto_opcion": "Duration runs from the first start to the end of the last repair, and repairs on a shared job cluster create a `_v1` cluster",
+        "es_correcta": true,
+        "explicacion": "The repair docs state that the Duration in the Runs tab includes the time from the first run start until the latest repair finished, and that if tasks share a job cluster, the repair creates a new job cluster (for example `my_job_cluster_v1`) with the current settings."
+      },
+      {
+        "texto_opcion": "The repair re-ran every task from the beginning, including successful ones, and `_v1` indicates the first retry of the task",
+        "es_correcta": false,
+        "explicacion": "Repair re-runs only unsuccessful tasks and their dependents; successful tasks are not re-run."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "repair run",
+      "duration",
+      "job clusters"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/repair-job-failures"
+    ]
+  },
+  {
+    "pregunta": "Internal audit requires that the rendered output of a monthly reconciliation notebook task, including its cell outputs, be retained for one year. The job's runs are visible in the Runs tab today, but the team knows run details are not kept indefinitely.\n\nWhat should they do?",
+    "opciones": [
+      {
+        "texto_opcion": "Set the job's `cluster_log_conf` to S3, which stores rendered notebook cell outputs in addition to the driver and worker logs",
+        "es_correcta": false,
+        "explicacion": "Log delivery exports cluster logs; the documented way to persist rendered notebook results is the HTML export."
+      },
+      {
+        "texto_opcion": "Export each notebook run to HTML (or with `jobs export-run`) before 60 days and store the files for a year",
+        "es_correcta": true,
+        "explicacion": "Databricks keeps job run history for up to 60 days and recommends exporting results before they expire; notebook runs can be exported as rendered HTML from the run details, and the CLI `export-run` command exports run views."
+      },
+      {
+        "texto_opcion": "Call `jobs get-run-output` once a year, because output stays available as long as the job definition is not deleted",
+        "es_correcta": false,
+        "explicacion": "Runs are automatically removed after 60 days, and `get-run-output` returns only the first 5 MB of output."
+      },
+      {
+        "texto_opcion": "Query `system.lakeflow.job_task_run_timeline`, which keeps each task run's notebook output for 395 days",
+        "es_correcta": false,
+        "explicacion": "The system table keeps run metadata such as times, states and parameters for 395 days; it does not store rendered notebook outputs."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "run history retention",
+      "export"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/monitor",
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands"
+    ]
+  },
+  {
+    "pregunta": "A team counts failed runs per job per day with this query and notices that some long-running jobs appear several times with a NULL outcome in addition to their real result:\n\n```sql\nSELECT job_id, to_date(period_start_time) AS d, result_state, COUNT(*) AS n\nFROM system.lakeflow.job_run_timeline\nGROUP BY ALL\n```\n\nWhich change gives one outcome per run, following the reference?",
+    "opciones": [
+      {
+        "texto_opcion": "Filter on `termination_code = 'SUCCESS'` instead of `result_state`, because the termination code is filled in on every hourly row",
+        "es_correcta": false,
+        "explicacion": "Like `result_state`, `termination_code` is populated only on the row that represents the end of the run."
+      },
+      {
+        "texto_opcion": "Filter `result_state IS NOT NULL` and count `DISTINCT run_id`, since only the final hourly slice has the result",
+        "es_correcta": true,
+        "explicacion": "Runs longer than an hour are sliced into multiple rows; `result_state` is populated only on the row that represents the end of the run, and the reference's sample queries use `result_state IS NOT NULL` with `COUNT(DISTINCT run_id)`."
+      },
+      {
+        "texto_opcion": "Join to `system.lakeflow.job_task_run_timeline` and take the task outcome, because job rows do not carry a result state",
+        "es_correcta": false,
+        "explicacion": "Job run rows do carry `result_state`, on the final row of each run."
+      },
+      {
+        "texto_opcion": "Group on `period_end_time` instead, because NULL outcomes come from runs that crossed midnight",
+        "es_correcta": false,
+        "explicacion": "Switching the date column does not remove the extra hourly rows whose outcome is NULL."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "system.lakeflow",
+      "timeline slicing"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/system-tables/jobs"
+    ]
+  },
+  {
+    "pregunta": "A `For each` task iterates over 300 country codes and runs a nested notebook for each. Last night the job run shows the `For each` task as failed. The engineer needs to see quickly which iterations failed and inspect the output of each of them.\n\nHow is this done in the Jobs UI?",
+    "opciones": [
+      {
+        "texto_opcion": "Open the matrix view, where each iteration has its own row, and hover over the red cells",
+        "es_correcta": false,
+        "explicacion": "The matrix shows one cell per task per run; iterations are listed in the `For each` task's run details table."
+      },
+      {
+        "texto_opcion": "Open the `For each` task, select Only failed iterations, then click an iteration's start or end time",
+        "es_correcta": true,
+        "explicacion": "For a `For each` task, run details are shown as a table of the nested task's iterations; you can click Only failed iterations to filter, and click an iteration's Start time or End time to view its output."
+      },
+      {
+        "texto_opcion": "Use Repair run with Only failed iterations, which reruns them and shows each one in the timeline view",
+        "es_correcta": false,
+        "explicacion": "Repair reruns unsuccessful tasks; filtering iterations is a run details view option, not a repair option, and the goal is to inspect output, not rerun."
+      },
+      {
+        "texto_opcion": "Call `jobs get-run-output` with the `For each` task run ID, which returns all iteration outputs in a single response",
+        "es_correcta": false,
+        "explicacion": "`get-run-output` returns the output of a single task run, limited to the first 5 MB; it is not the UI method for inspecting each failed iteration."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "For each task",
+      "run history"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/monitor"
+    ]
+  },
+  {
+    "pregunta": "A monitoring script calls Jobs API 2.2 `GET /api/2.2/jobs/runs/get?run_id=...` for a nightly job with 140 tasks and computes per-task durations from the `tasks` array. The report always lists exactly 100 tasks, so failures in some later tasks are never reported. The script does not inspect any other field of the response.\n\nWhat change makes the report complete?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `limit=200` to the `runs/get` request so that the response returns up to 200 task runs in the `tasks` array",
+        "es_correcta": false,
+        "explicacion": "`runs/get` caps arrays such as `tasks` at 100 elements per response; the documented way to get the rest is to pass `next_page_token` back as `page_token`, not a larger page size."
+      },
+      {
+        "texto_opcion": "Add `expand_tasks=true` to the `runs/get` request so that all task runs are returned in a single response",
+        "es_correcta": false,
+        "explicacion": "`expand_tasks` applies to the list endpoints, which omit tasks by default; even there only the first 100 elements are accessible, and single-run requests must be paged with tokens."
+      },
+      {
+        "texto_opcion": "Call `jobs/runs/list` with `expand_tasks=true` and read every task from the run objects it returns",
+        "es_correcta": false,
+        "explicacion": "List responses with `expand_tasks` expose only the first 100 elements and set `has_more` in the object; the docs direct you to the single-run request to get the rest."
+      },
+      {
+        "texto_opcion": "Re-request with the returned `next_page_token` as `page_token` until no token comes back, merging the `tasks` arrays",
+        "es_correcta": true,
+        "explicacion": "The Jobs API 2.2 update notes state that arrays such as `tasks` and `job_clusters` are limited to 100 elements per response, that a `next_page_token` is returned when more exist, and that it is passed as the `page_token` query parameter."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "Jobs API",
+      "pagination"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/reference/jobs-api-2-2-updates"
+    ]
+  },
+  {
+    "pregunta": "A job run with 12 tasks failed; an engineer repaired it twice before it succeeded. A reporting script reads the run with Jobs API 2.2 `jobs/runs/get` and counts task runs whose `state` shows a failure. Because the response includes the original attempts as well as the task runs from both repairs, the report shows failures that were already fixed.\n\nWhich change returns only the task runs that reflect the run's current outcome?",
+    "opciones": [
+      {
+        "texto_opcion": "Pass `include_history=false` so that the repair history entries are stripped from the run object before it is returned",
+        "es_correcta": false,
+        "explicacion": "The documented parameter for removing superseded retries and repairs from `runs/get` in 2.2 is `only_latest`; repair history is a different part of the response."
+      },
+      {
+        "texto_opcion": "Add the query parameter `only_latest=true`, which omits task runs that were superseded by a retry or a repair",
+        "es_correcta": true,
+        "explicacion": "The Jobs API 2.2 update notes add `only_latest` to `runs/get`; when true, runs superseded by a retry or a repair are omitted from the response."
+      },
+      {
+        "texto_opcion": "Call `jobs/runs/get-output` for the parent run, which reports only the final attempt of each task in the run",
+        "es_correcta": false,
+        "explicacion": "`runs/get-output` returns output or error for a single task run identified by its run ID; it does not filter superseded attempts for a multi-task run."
+      },
+      {
+        "texto_opcion": "Filter the `tasks` array client-side to keep the entry with the lowest `attempt_number` for each `task_key`",
+        "es_correcta": false,
+        "explicacion": "Keeping the lowest attempt number would keep the original failed attempts, the opposite of what is needed; `only_latest=true` does the filtering on the server."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "Jobs API",
+      "repair",
+      "only_latest"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/reference/jobs-api-2-2-updates"
+    ]
+  },
+  {
+    "pregunta": "A job has a `For each` task `load_country` that runs a nested notebook task for 300 countries. An on-call script must list the countries whose nested task run failed in last night's run, using Jobs API 2.2 `jobs/runs/get`. The engineer's first attempt calls it with the job run's ID, reads the `tasks` array and finds a single entry for `load_country` with no per-country detail.\n\nHow does the script get the per-iteration task runs?",
+    "opciones": [
+      {
+        "texto_opcion": "Call `runs/get` with the `load_country` task run's `run_id` and page through its `iterations` array",
+        "es_correcta": true,
+        "explicacion": "The Jobs API 2.2 update notes state that when `run_id` refers to a For each task run, the response includes an `iterations` field listing the nested task runs, and that pagination applies to `iterations` instead of `tasks` (more than 100 entries here)."
+      },
+      {
+        "texto_opcion": "Call `runs/get` on the job run with `expand_tasks=true`, which expands nested iterations into `tasks` entries",
+        "es_correcta": false,
+        "explicacion": "`expand_tasks` is a list-endpoint option for including tasks and job clusters; nested iteration details are exposed in the `iterations` array of `runs/get`."
+      },
+      {
+        "texto_opcion": "In the `repair_history` array, where each iteration of the nested task is recorded as a separate repair attempt",
+        "es_correcta": false,
+        "explicacion": "Repair history records repairs of the run; iterations of a For each task are reported in the `iterations` array, not as repairs."
+      },
+      {
+        "texto_opcion": "Only in the `system.lakeflow.job_task_run_timeline` table, since the Jobs API does not expose nested iteration runs",
+        "es_correcta": false,
+        "explicacion": "Jobs API 2.2 explicitly exposes nested task runs of a For each task through the `iterations` array."
+      }
+    ],
+    "tags": [
+      "4.5",
+      "Jobs API",
+      "For each"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/reference/jobs-api-2-2-updates"
+    ]
+  }
+]

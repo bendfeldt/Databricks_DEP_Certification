@@ -1,0 +1,754 @@
+[
+  {
+    "pregunta": "A team must build 40 ingestion-to-Gold tables with data quality rules, automatic dependency ordering, managed checkpoints and minimal operational code. Which choice is most appropriate?",
+    "opciones": [
+      {
+        "texto_opcion": "SQL warehouse scheduled queries",
+        "es_correcta": false,
+        "explicacion": "Scheduled queries do not provide incremental streaming semantics and lineage-aware orchestration."
+      },
+      {
+        "texto_opcion": "Spark Declarative Pipelines (Lakeflow Pipelines)",
+        "es_correcta": true,
+        "explicacion": "Declarative pipelines infer the dependency graph, manage checkpoints, retries and infrastructure, and provide built-in expectations, reducing operational code."
+      },
+      {
+        "texto_opcion": "40 separate Structured Streaming notebooks orchestrated with a job",
+        "es_correcta": false,
+        "explicacion": "Workable, but each stream needs its own checkpoint management, quality logic and ordering, which adds operational burden."
+      },
+      {
+        "texto_opcion": "A single `foreachBatch` stream writing to all 40 tables",
+        "es_correcta": false,
+        "explicacion": "This couples everything into one fragile stream."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Structured Streaming",
+      "Spark Declarative Pipelines"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts/"
+    ]
+  },
+  {
+    "pregunta": "Which requirement most strongly favours writing plain Spark Structured Streaming code instead of a declarative pipeline?",
+    "opciones": [
+      {
+        "texto_opcion": "Incremental file ingestion with Auto Loader and schema evolution into Delta tables",
+        "es_correcta": false,
+        "explicacion": "Works in both."
+      },
+      {
+        "texto_opcion": "Data quality rules that drop or quarantine rows failing validation checks",
+        "es_correcta": false,
+        "explicacion": "Expectations (warn, drop, fail) are built into declarative pipelines."
+      },
+      {
+        "texto_opcion": "Automatic dependency ordering and orchestration between many downstream tables in one pipeline",
+        "es_correcta": false,
+        "explicacion": "That is a strength of declarative pipelines."
+      },
+      {
+        "texto_opcion": "Owning each query's checkpoint location, trigger and restart behaviour directly in Spark code run by a job, rather than pipeline-managed flows",
+        "es_correcta": true,
+        "explicacion": "Pipelines manage orchestration, checkpoints and retries for you, in contrast to Structured Streaming code orchestrated manually with Lakeflow Jobs. Plain Structured Streaming fits when you want to control those details yourself, at the cost of more code to operate. Note that `transformWithState` and ForEachBatch sinks are now also available inside Lakeflow pipelines, so they alone no longer require leaving the declarative model."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Structured Streaming",
+      "Custom sinks"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts/",
+      "https://docs.databricks.com/aws/en/ldp/for-each-batch",
+      "https://docs.databricks.com/aws/en/stateful-applications/"
+    ]
+  },
+  {
+    "pregunta": "A team migrates hand-written Structured Streaming jobs to a declarative pipeline. Which operational task do they no longer manage themselves?",
+    "opciones": [
+      {
+        "texto_opcion": "Specifying and maintaining checkpoint locations for each streaming flow",
+        "es_correcta": true,
+        "explicacion": "Declarative pipelines manage checkpoints for streaming tables and flows automatically."
+      },
+      {
+        "texto_opcion": "Choosing and writing the transformation logic for each table",
+        "es_correcta": false,
+        "explicacion": "Logic is always yours."
+      },
+      {
+        "texto_opcion": "Granting `SELECT` on output tables to downstream groups in Unity Catalog",
+        "es_correcta": false,
+        "explicacion": "Governance is still managed in Unity Catalog."
+      },
+      {
+        "texto_opcion": "Deciding which source paths or Kafka topics each flow reads from",
+        "es_correcta": false,
+        "explicacion": "You still specify sources."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Structured Streaming",
+      "Operations"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/for-each-batch",
+      "https://docs.databricks.com/aws/en/ldp/concepts/"
+    ]
+  },
+  {
+    "pregunta": "A team runs a hand-written Structured Streaming job that uses `transformWithState` in Python to raise an alert when a device misses its heartbeat. They want managed checkpoints, automatic orchestration with downstream tables and pipeline-level monitoring, but an architect argues the job must stay outside Lakeflow pipelines because of the custom state logic.\n\nWhich statement is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "The job must stay in Structured Streaming, because pipelines only support built-in stateful operators such as windowed aggregations and joins",
+        "es_correcta": false,
+        "explicacion": "Databricks documents using the `transformWithState` operator within Lakeflow pipelines to implement arbitrary stateful logic in Python."
+      },
+      {
+        "texto_opcion": "Rewrite the logic as a materialized view that compares each device's latest heartbeat with `current_timestamp()` on every refresh",
+        "es_correcta": false,
+        "explicacion": "A time function in the SELECT list forces a full recompute on each refresh, and a batch view does not provide per-key timers or low-latency alerts."
+      },
+      {
+        "texto_opcion": "Rewrite the logic with AUTO CDC using `SEQUENCE BY` on the heartbeat time so that missing heartbeats are detected per key",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC applies change events to SCD targets; it is not a general framework for custom per-key state or timers."
+      },
+      {
+        "texto_opcion": "Move it into a pipeline flow that calls `transformWithState` on the streaming DataFrame and writes to a table or sink",
+        "es_correcta": true,
+        "explicacion": "`transformWithState` can be invoked in a Lakeflow pipeline flow, so the team keeps its stateful processor while the pipeline manages checkpoints, orchestration and monitoring."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Structured Streaming vs pipelines",
+      "transformWithState"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/stateful-applications/",
+      "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables"
+    ]
+  },
+  {
+    "pregunta": "A team is moving a hand-written Structured Streaming job into a Lakeflow pipeline. The job reads clickstream events from Delta, cleans them, and publishes them to an external Kafka topic for a fraud service. Records that break a validity rule must be dropped before they reach Kafka, and drop counts must show up in pipeline data quality metrics.\n\nWhich pipeline design is valid?",
+    "opciones": [
+      {
+        "texto_opcion": "`CREATE SINK fraud_kafka USING kafka ...` in a SQL source file, then `CREATE FLOW ... AS INSERT INTO fraud_kafka SELECT ... WHERE valid`",
+        "es_correcta": false,
+        "explicacion": "Sinks are only available in Python. SQL is not supported for sinks."
+      },
+      {
+        "texto_opcion": "A `@dp.table` with `@dp.expect_or_drop` that cleans the data, then an `@dp.append_flow` that streams it into a Kafka sink created with `dp.create_sink`",
+        "es_correcta": true,
+        "explicacion": "Apply expectations to a pipeline dataset upstream, so drop metrics are recorded, then use an append flow to write the clean stream to the Kafka sink."
+      },
+      {
+        "texto_opcion": "`dp.create_sink('fraud_kafka', 'kafka', {...})` and an `@dp.append_flow(target='fraud_kafka')` decorated with `@dp.expect_or_drop('valid', ...)`",
+        "es_correcta": false,
+        "explicacion": "Pipeline expectations are not supported on sinks, so the flow that writes to the Kafka sink cannot enforce the rule."
+      },
+      {
+        "texto_opcion": "Keep Structured Streaming, because Lakeflow pipelines can only write to Unity Catalog streaming tables and materialized views, not to external message buses",
+        "es_correcta": false,
+        "explicacion": "Pipelines support Kafka, Event Hubs, Delta, custom Python and ForEachBatch sinks through append flows."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Spark Declarative Pipelines",
+      "Sinks",
+      "Kafka",
+      "Expectations"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts/sinks"
+    ]
+  },
+  {
+    "pregunta": "A transformation reshapes sensor readings with `df.groupBy(\"device\").pivot(\"metric\").agg(avg(\"value\"))`; the set of metrics changes weekly, so the output columns are derived from the data. The team is deciding whether to define this step as a materialized view in their Lakeflow pipeline or to run it as Spark code in a notebook task of a Lakeflow job.\n\nWhich choice is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "Run it as Spark code in a job task; pipelines don't support `pivot()`, which needs eager input loading for its schema",
+        "es_correcta": true,
+        "explicacion": "The pipelines limitations list `pivot()` as unsupported because computing its output schema requires eagerly loading input data."
+      },
+      {
+        "texto_opcion": "Define it as a streaming table, since streaming tables infer pivot columns incrementally from each micro-batch",
+        "es_correcta": false,
+        "explicacion": "Streaming tables are pipeline datasets too and have the same limitation."
+      },
+      {
+        "texto_opcion": "Define it as a materialized view; each MV refresh recomputes the pivot columns whenever the weekly metric list changes",
+        "es_correcta": false,
+        "explicacion": "The limitation applies to pipeline datasets in general; MVs cannot use `pivot()`."
+      },
+      {
+        "texto_opcion": "Define it as a temporary view in the pipeline, because views are evaluated lazily and can use `pivot()`",
+        "es_correcta": false,
+        "explicacion": "Views are pipeline datasets as well, so the same `pivot()` restriction applies."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Pipelines limitations",
+      "pivot"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/limitations"
+    ]
+  },
+  {
+    "pregunta": "A fraud team needs sub-second end-to-end latency from a Kafka input topic to a Kafka output topic and wants to build it as a Lakeflow pipeline. The team already runs the pipeline on serverless compute and has no other latency-critical flows in it. Which configuration enables real-time mode in the pipeline?",
+    "opciones": [
+      {
+        "texto_opcion": "Continuous mode and a streaming table defined with `@dp.table` whose query calls `.trigger(realTime=\"5 minutes\")`",
+        "es_correcta": false,
+        "explicacion": "Pipelines set the trigger per flow from the mode and configuration; real-time mode needs the pipeline config and an update flow to a sink."
+      },
+      {
+        "texto_opcion": "Continuous mode, `spark.databricks.streaming.realTimeMode.enabled = true`, and a RealTime `@dp.update_flow` to a sink",
+        "es_correcta": true,
+        "explicacion": "Real-time mode in pipelines requires continuous mode, enabling it at the pipeline level, and a real-time update flow writing to a sink with `pipelines.trigger` set to RealTime."
+      },
+      {
+        "texto_opcion": "Continuous mode with a `@dp.foreach_batch_sink`, because ForEachBatch sinks process each record as it arrives",
+        "es_correcta": false,
+        "explicacion": "ForEachBatch processes micro-batches; real-time mode is configured with the real-time config and an update flow."
+      },
+      {
+        "texto_opcion": "Triggered mode with `pipelines.trigger.interval` set to `100 milliseconds` on a streaming table that writes to Kafka",
+        "es_correcta": false,
+        "explicacion": "Triggered pipelines use AvailableNow and stop; the trigger interval applies to continuous pipelines only and does not enable real-time mode."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Real-time mode",
+      "Pipelines"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/real-time"
+    ]
+  },
+  {
+    "pregunta": "A company runs pipelines on Databricks but wants transformation code portable to another Apache Spark Declarative Pipelines (SDP) runtime. An architect reviews each pipeline feature the team uses today before approving the design. Which pipeline feature can they use WITHOUT breaking that portability?",
+    "opciones": [
+      {
+        "texto_opcion": "Expectations with `@dp.expect_or_drop` to enforce row-level data quality rules",
+        "es_correcta": false,
+        "explicacion": "Data quality expectations are a Lakeflow pipelines production feature and are not part of SDP."
+      },
+      {
+        "texto_opcion": "Continuous pipeline mode to keep tables fresh as data arrives",
+        "es_correcta": false,
+        "explicacion": "Continuous mode is listed among the Lakeflow features not present in SDP."
+      },
+      {
+        "texto_opcion": "`@dp.foreach_batch_sink` to merge each micro-batch into an external table",
+        "es_correcta": false,
+        "explicacion": "Update flows and `foreachBatch` sinks are listed as Lakeflow additions on top of SDP."
+      },
+      {
+        "texto_opcion": "Append flows that write multiple streaming sources into one streaming table",
+        "es_correcta": true,
+        "explicacion": "Streaming tables, materialized views, temporary views, append flows and Delta/Kafka/Event Hubs sinks are shared SDP capabilities."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Spark Declarative Pipelines",
+      "Portability"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts/spark-declarative-pipelines"
+    ]
+  },
+  {
+    "pregunta": "A pipeline uses `@dp.foreach_batch_sink` to write each micro-batch to an external Delta table with idempotent writes:\n\n```python\ndf.write.format(\"delta\").mode(\"append\") \\\n  .option(\"txnVersion\", batch_id).option(\"txnAppId\", app_id) \\\n  .saveAsTable(\"ops.ext.events_copy\")\n```\n\nAfter a full refresh of the pipeline, no new rows appear in `ops.ext.events_copy`, although the flow reports processed batches. What is the cause and fix?",
+    "opciones": [
+      {
+        "texto_opcion": "The full refresh truncated `ops.ext.events_copy` and the sink is waiting for a new checkpoint; run a second full refresh",
+        "es_correcta": false,
+        "explicacion": "The pipeline cannot track or clean data written by a ForEachBatch sink; nothing was truncated, and another full refresh restarts batch IDs again."
+      },
+      {
+        "texto_opcion": "ForEachBatch sinks don't support full refresh; recreate the pipeline so the sink gets a new identity",
+        "es_correcta": false,
+        "explicacion": "Full refresh is supported; the checkpoint is reset and you manage downstream data and transaction IDs."
+      },
+      {
+        "texto_opcion": "`batch_id` restarted at 0, so Delta skips already-seen versions for that `txnAppId`; change `app_id` and clean the target",
+        "es_correcta": true,
+        "explicacion": "On full refresh the flow checkpoint resets and batch IDs restart from 0; with batch_id as `txnVersion` you must use a different `txnAppId`. The pipeline does not clean the external target."
+      },
+      {
+        "texto_opcion": "`txnVersion` must be a timestamp; replace `batch_id` with `current_timestamp()` to make writes idempotent",
+        "es_correcta": false,
+        "explicacion": "The documented pattern uses `batch_id` as `txnVersion`; a timestamp would make every retry look new and break idempotency."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Pipelines",
+      "ForEachBatch sink",
+      "Full refresh"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/for-each-batch"
+    ]
+  },
+  {
+    "pregunta": "A pipeline's `@dp.foreach_batch_sink` function writes each micro-batch to three different tables. Monitoring shows that the source is read three times per micro-batch, tripling cost. The three writes must stay in the same function so they share one checkpoint. What should the engineer change in the sink function?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `pipelines.trigger.interval` to a longer value so that fewer micro-batches are read",
+        "es_correcta": false,
+        "explicacion": "Fewer batches reduce frequency, but each batch is still read once per write."
+      },
+      {
+        "texto_opcion": "Wrap the three writes in `dbutils.notebook.run` calls so that they run in parallel threads",
+        "es_correcta": false,
+        "explicacion": "Docs advise keeping the function concise without threading or `dbutils`; parallel calls would still re-read the input."
+      },
+      {
+        "texto_opcion": "Define three separate `@dp.append_flow` functions that target the same ForEachBatch sink",
+        "es_correcta": false,
+        "explicacion": "Each flow has its own checkpoint and reads its source independently, so this does not avoid multiple reads."
+      },
+      {
+        "texto_opcion": "Call `df.persist()` (or `df.cache()`) at the start of the function before the three writes",
+        "es_correcta": true,
+        "explicacion": "To write to multiple destinations without multiple reads, include `df.persist` or `df.cache` in the ForEachBatch function; without it each write re-reads the data."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Pipelines",
+      "ForEachBatch sink",
+      "Multiple destinations"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/for-each-batch"
+    ]
+  },
+  {
+    "pregunta": "A team replaces a Structured Streaming job that ingests a Kafka topic with a Lakeflow pipeline. They also hold a three-year Parquet archive of the same events that must be loaded into the same Bronze streaming table exactly one time; ongoing Kafka ingestion must continue in later updates without reloading the archive.\n\nWhich pipeline design is documented for this?",
+    "opciones": [
+      {
+        "texto_opcion": "Union the Kafka stream with a batch read of the archive inside the default flow of the Bronze streaming table",
+        "es_correcta": false,
+        "explicacion": "A streaming table's flows read streaming sources; mixing a batch read into the streaming query would not give a load that runs one time while the stream continues."
+      },
+      {
+        "texto_opcion": "A streaming append flow from Kafka plus a second append flow marked `once` that reads the archive into the same table",
+        "es_correcta": true,
+        "explicacion": "Any number of append flows can write to one streaming table, and the ONCE flag makes a flow a batch query that inserts its data one time unless the target is fully refreshed; Databricks suggests modelling backfills as their own one-time flow."
+      },
+      {
+        "texto_opcion": "A materialized view over the archive and a streaming table over Kafka, combined later by a view that unions both datasets",
+        "es_correcta": false,
+        "explicacion": "This builds separate datasets instead of loading the archive into the Bronze streaming table, and recomputing the archive MV adds cost that a one-time load avoids."
+      },
+      {
+        "texto_opcion": "Load the archive with an AUTO CDC FROM SNAPSHOT flow, because a historical archive must be treated as a snapshot of the topic",
+        "es_correcta": false,
+        "explicacion": "Snapshot CDC compares consecutive snapshots of a table to derive changes; an append-only event archive is loaded with a once append flow."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Structured Streaming vs pipelines",
+      "Append flows",
+      "Backfill"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts/flows",
+      "https://docs.databricks.com/aws/en/ldp/concepts/how-to-use-pipelines"
+    ]
+  },
+  {
+    "pregunta": "A team running Structured Streaming jobs writes custom code to count and drop invalid records, then logs counts to a table. They want a declarative way to drop invalid rows, fail an update on critical violations, and get per-dataset quality metrics without custom logging.\n\nWhich feature should drive the move to a Lakeflow pipeline?",
+    "opciones": [
+      {
+        "texto_opcion": "AUTO CDC with `ignore_null_updates`, which discards incomplete records before they are written",
+        "es_correcta": false,
+        "explicacion": "`ignore_null_updates` keeps target values when updates contain nulls; it is not a data quality rule."
+      },
+      {
+        "texto_opcion": "Structured Streaming `foreachBatch` inside the pipeline, which reports dropped rows to the event log",
+        "es_correcta": false,
+        "explicacion": "ForEachBatch runs custom code; the pipeline cannot track what it writes, so it does not provide declarative quality metrics."
+      },
+      {
+        "texto_opcion": "Sinks with the `delta` format, which reject rows that violate table constraints and log them",
+        "es_correcta": false,
+        "explicacion": "Pipeline expectations are not supported on sinks; sinks write records to external targets."
+      },
+      {
+        "texto_opcion": "Expectations such as `@dp.expect_or_drop` and `@dp.expect_or_fail`, recorded as dataset metrics",
+        "es_correcta": true,
+        "explicacion": "Expectations validate data in pipelines with warn, drop or fail actions; dropped records are counted with the dataset metrics."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Pipelines",
+      "Expectations",
+      "Data quality"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/expectations",
+      "https://docs.databricks.com/aws/en/ldp/ldp-sinks"
+    ]
+  },
+  {
+    "pregunta": "Three regional Kafka topics must land in one Bronze streaming table, and a fourth region will be added next quarter without reprocessing the existing ones. The team also wants each region's progress tracked independently. Which pipeline code pattern is designed for this?",
+    "opciones": [
+      {
+        "texto_opcion": "A materialized view that unions the three topics, adding the fourth topic to the union later",
+        "es_correcta": false,
+        "explicacion": "MVs should not be defined over Kafka, and changing the union triggers recomputation over sources without full history."
+      },
+      {
+        "texto_opcion": "One `@dp.table(name=\"bronze\")` per region, all with the same name, so the pipeline merges the definitions",
+        "es_correcta": false,
+        "explicacion": "Datasets can be defined only once; repeating the same table name is invalid."
+      },
+      {
+        "texto_opcion": "`dp.create_streaming_table(\"bronze\")` plus one `@dp.append_flow(target=\"bronze\")` function per region",
+        "es_correcta": true,
+        "explicacion": "Pipeline datasets can be defined once; streaming tables with append flows are the exception, letting several streaming sources write to one table, each with its own checkpoint."
+      },
+      {
+        "texto_opcion": "One `create_auto_cdc_flow` per topic, because only AUTO CDC flows can share a target table",
+        "es_correcta": false,
+        "explicacion": "Append flows can share a streaming table target; AUTO CDC is for change feeds, not plain event appends."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Pipelines",
+      "Append flows",
+      "Multiple sources"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/limitations",
+      "https://docs.databricks.com/aws/en/ldp/concepts/flows"
+    ]
+  },
+  {
+    "pregunta": "An always-on Structured Streaming job on classic compute ingests files with Auto Loader. Data arrives a few times per hour, yet the cloud storage bill shows a very high number of API requests. The code calls `writeStream...toTable()` with no `.trigger()`. The business accepts 5-minute latency.\n\nWhich change addresses the cost while keeping the stream running?",
+    "opciones": [
+      {
+        "texto_opcion": "Set `.trigger(processingTime=\"5 minutes\")` so the query checks the source only once every five minutes",
+        "es_correcta": true,
+        "explicacion": "The default trigger is processingTime 0: micro-batches start immediately and the query keeps polling when no data arrives, generating many storage API calls. A time-based interval reduces this."
+      },
+      {
+        "texto_opcion": "Set `maxFilesPerTrigger` to 1 so each micro-batch lists only one file from the source",
+        "es_correcta": false,
+        "explicacion": "Rate limits change batch size, not how often an idle query polls the source."
+      },
+      {
+        "texto_opcion": "Remove the `checkpointLocation`, since checkpoint writes cause most of the storage requests",
+        "es_correcta": false,
+        "explicacion": "Removing the checkpoint loses fault tolerance and exactly-once semantics; the polling comes from the default trigger."
+      },
+      {
+        "texto_opcion": "Set `.trigger(continuous=\"5 minutes\")` to switch to continuous processing with long checkpoint intervals",
+        "es_correcta": false,
+        "explicacion": "Continuous processing is experimental and not supported on Databricks; use real-time mode for low latency."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Structured Streaming",
+      "Default trigger",
+      "Cost"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/triggers"
+    ]
+  },
+  {
+    "pregunta": "A team migrating to a Lakeflow pipeline assumes that because pipelines manage checkpoints and state, they no longer need to think about state. Their streaming table computes 10-minute event-time window counts from an unbounded Kafka stream without a watermark, and updates slowly run out of memory.\n\nWhich statement is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "The memory growth is caused by the checkpoint; schedule a nightly full refresh to clear accumulated state",
+        "es_correcta": false,
+        "explicacion": "Full refresh would reprocess from Kafka (subject to retention) and does not bound state growth during normal operation."
+      },
+      {
+        "texto_opcion": "Pipelines don't support stateful aggregations in streaming tables; move the aggregation into a materialized view over Kafka",
+        "es_correcta": false,
+        "explicacion": "Stateful streaming with watermarks is supported, and MVs should not be defined over Kafka."
+      },
+      {
+        "texto_opcion": "Streaming tables expect bounded streams; add a watermark to bound state and keep the aggregation incremental",
+        "es_correcta": true,
+        "explicacion": "Pipelines manage checkpoints, but an unbounded stream without a watermark can fail from memory pressure, and aggregations need watermarks to stay incremental."
+      },
+      {
+        "texto_opcion": "Pipelines add a default 10-minute watermark to windowed aggregations, so the issue is undersized compute; enable autoscaling",
+        "es_correcta": false,
+        "explicacion": "No automatic watermark is documented; the docs say you must use watermarks for incremental aggregations."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Pipelines",
+      "Watermarks",
+      "Stateful processing"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/stateful-processing",
+      "https://docs.databricks.com/aws/en/ldp/concepts/streaming-tables"
+    ]
+  },
+  {
+    "pregunta": "A pipeline streams curated events into an external Delta table through `dp.create_sink(format=\"delta\")` and an append flow. After a logic bug, the team runs a full refresh of the pipeline, expecting the external table to be rebuilt. Consumers then see duplicate rows. Why?",
+    "opciones": [
+      {
+        "texto_opcion": "Full refresh doesn't clean up data already written to sinks, so reprocessed rows are appended again",
+        "es_correcta": true,
+        "explicacion": "Running a full refresh does not clean up previously computed results in sinks; reprocessed data is appended and existing data is not altered."
+      },
+      {
+        "texto_opcion": "Expectations on the sink rejected the deduplication step during reprocessing",
+        "es_correcta": false,
+        "explicacion": "Pipeline expectations are not supported on sinks."
+      },
+      {
+        "texto_opcion": "Full refresh only resets materialized views; sinks keep their checkpoint and re-send the last micro-batch",
+        "es_correcta": false,
+        "explicacion": "Full refresh resets streaming flow checkpoints, including flows to sinks, which is why all source data is written again."
+      },
+      {
+        "texto_opcion": "Delta sinks always write with merge semantics keyed on the first column, which fails when keys repeat",
+        "es_correcta": false,
+        "explicacion": "Sinks are written by append or update flows; there is no implicit key-based merge."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Pipelines",
+      "Sinks",
+      "Full refresh"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/ldp-sinks",
+      "https://docs.databricks.com/aws/en/ldp/concepts/refresh"
+    ]
+  },
+  {
+    "pregunta": "An operations team supports 30 hand-written Structured Streaming jobs, each with its own retry policy, restart logic and dependency ordering in Lakeflow Jobs. They plan to consolidate them into one Lakeflow pipeline started from a job. Which operational behaviour do they gain?",
+    "opciones": [
+      {
+        "texto_opcion": "Pipelines remove the need for checkpoints by recomputing each streaming table from its source on every update",
+        "es_correcta": false,
+        "explicacion": "Pipelines manage checkpoints per flow; streaming tables process only new data rather than recomputing."
+      },
+      {
+        "texto_opcion": "Pipelines make full refreshes unnecessary, even after incompatible schema changes or stateful logic changes",
+        "es_correcta": false,
+        "explicacion": "Incompatible schema or stateful changes can still require a full refresh of streaming tables."
+      },
+      {
+        "texto_opcion": "Flows run in dependency order, and transient failures are retried from the Spark task, to the flow, to the pipeline",
+        "es_correcta": true,
+        "explicacion": "Pipelines run flows in dependency order with maximum parallelism and retry transient failures at increasing scopes: Spark task, then flow, then the entire pipeline."
+      },
+      {
+        "texto_opcion": "Every pipeline update, including updates started interactively from the editor, retries failures automatically",
+        "es_correcta": false,
+        "explicacion": "Updates started from the UI or editor for non-continuous pipelines disable automatic retries so errors appear immediately."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Structured Streaming vs pipelines",
+      "Failure handling"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts",
+      "https://docs.databricks.com/aws/en/ldp/concepts/how-to-use-pipelines"
+    ]
+  },
+  {
+    "pregunta": "A team has a complex streaming workload: custom per-key state handling with `transformWithState`, fine-grained control of micro-batch logic, and manual performance tuning that their senior engineers maintain. They ask whether to rewrite it as a Lakeflow pipeline. Which guidance from Databricks applies BEST?",
+    "opciones": [
+      {
+        "texto_opcion": "Rewrite it with materialized views, which replace custom state handling with incremental refresh",
+        "es_correcta": false,
+        "explicacion": "MVs use batch semantics and refresh in seconds or minutes; they don't provide custom per-key streaming state."
+      },
+      {
+        "texto_opcion": "Keep Spark code orchestrated by Lakeflow Jobs: procedural processing fits when fine-grained control and manual tuning are required",
+        "es_correcta": true,
+        "explicacion": "Procedural processing (Spark plus Lakeflow Jobs) is recommended when fine-grained control over execution, complex business rules or manual tuning are needed; declarative pipelines trade that control for simplicity."
+      },
+      {
+        "texto_opcion": "Rewrite it with AUTO CDC, which handles arbitrary per-key state through `SEQUENCE BY`",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC applies CDC events to SCD targets; it is not a general stateful processing framework."
+      },
+      {
+        "texto_opcion": "Rewrite it as a pipeline, because Databricks recommends pipelines for every streaming workload, including custom stateful logic",
+        "es_correcta": false,
+        "explicacion": "Pipelines are recommended for most new ETL workloads, but the guidance keeps Spark notebooks and jobs for complex logic best expressed directly in Spark."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Structured Streaming vs pipelines",
+      "Custom logic"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-engineering/procedural-vs-declarative",
+      "https://docs.databricks.com/aws/en/data-engineering/choose-etl-approach"
+    ]
+  },
+  {
+    "pregunta": "A Structured Streaming job implements SCD Type 2 for a customer dimension with `foreachBatch` and a hand-written `MERGE`. Out-of-order CDC events regularly corrupt history, and the code is hard to maintain. The source feed has an operation column and a monotonically increasing sequence number.\n\nWhich approach BEST meets the need with the least custom code?",
+    "opciones": [
+      {
+        "texto_opcion": "Write the dimension as a materialized view that selects the row with the highest sequence number per key",
+        "es_correcta": false,
+        "explicacion": "That gives the latest state (Type 1 behaviour), not SCD Type 2 history with start and end versions."
+      },
+      {
+        "texto_opcion": "Use a ForEachBatch sink in a pipeline, which applies AUTO CDC semantics to each micro-batch automatically",
+        "es_correcta": false,
+        "explicacion": "The ForEachBatch sink is not intended for AUTO CDC semantics; it runs your custom code."
+      },
+      {
+        "texto_opcion": "Keep `foreachBatch` and add a watermark on the sequence number so that late events are dropped before the MERGE",
+        "es_correcta": false,
+        "explicacion": "A watermark discards late data instead of ordering it correctly, and the custom SCD logic remains to maintain."
+      },
+      {
+        "texto_opcion": "Move this step to a Lakeflow pipeline using AUTO CDC with `SEQUENCE BY` the sequence number and `STORED AS SCD TYPE 2`",
+        "es_correcta": true,
+        "explicacion": "AUTO CDC handles SCD Type 1 and Type 2 without manual code for out-of-order events, using the sequence column to order changes per key."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Structured Streaming vs pipelines",
+      "SCD Type 2"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/concepts",
+      "https://docs.databricks.com/aws/en/ldp/for-each-batch"
+    ]
+  },
+  {
+    "pregunta": "A team needs continuous ingestion from Kafka with latency of a few seconds on serverless compute. A Structured Streaming notebook in a serverless job is limited to `Trigger.AvailableNow`. The team does not want to manage classic clusters. Which option does Databricks document for continuous, low-latency streaming on serverless?",
+    "opciones": [
+      {
+        "texto_opcion": "A serverless Lakeflow pipeline in continuous mode, preferably run by a continuous job",
+        "es_correcta": true,
+        "explicacion": "Serverless trigger restrictions do not apply to pipeline processing modes; for continuous streaming on serverless, use a serverless pipeline in continuous mode, run by a continuous job."
+      },
+      {
+        "texto_opcion": "A serverless notebook job with the default trigger, which serverless converts to a continuous micro-batch loop",
+        "es_correcta": false,
+        "explicacion": "Without a trigger the query uses ProcessingTime 0, which serverless jobs reject."
+      },
+      {
+        "texto_opcion": "A serverless notebook job using `Trigger.Once()`, which keeps the query alive between batches",
+        "es_correcta": false,
+        "explicacion": "`Trigger.Once` is a deprecated bounded trigger; it processes available data and stops."
+      },
+      {
+        "texto_opcion": "A standalone streaming table with `TRIGGER ON UPDATE`, run by a continuous job",
+        "es_correcta": false,
+        "explicacion": "Standalone streaming tables always run triggered refreshes, with a minimum interval of one minute; continuous execution applies only to Lakeflow pipelines."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "Structured Streaming vs pipelines",
+      "Serverless continuous"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/triggers",
+      "https://docs.databricks.com/aws/en/ldp/concepts/pipeline-mode",
+      "https://docs.databricks.com/aws/en/sql/mv-st/schedule-refreshes"
+    ]
+  },
+  {
+    "pregunta": "A team is replacing a hand-written Structured Streaming job, which they never restart from a new checkpoint, with a Lakeflow pipeline. A Bronze streaming table ingests a Kafka topic with 7-day retention and holds 3 years of history. An auditor points out that anyone with pipeline permissions could start a full refresh of the Bronze table from the UI. Downstream Silver tables must still support full refreshes after logic changes.\n\nWhat is the best safeguard?",
+    "opciones": [
+      {
+        "texto_opcion": "Use **Reset streaming flow checkpoints** instead of full refresh, since it keeps the 3 years of data and only reads new offsets",
+        "es_correcta": false,
+        "explicacion": "Resetting checkpoints keeps existing data but then reprocesses all available source records; it is an alternative operation, not a safeguard that prevents someone from running a full refresh."
+      },
+      {
+        "texto_opcion": "Set the table property `pipelines.reset.allowed` to `false` on the Bronze streaming table only",
+        "es_correcta": true,
+        "explicacion": "A full refresh clears a streaming table's data and checkpoints and reprocesses the source, which drops records no longer in the source, such as Kafka records past retention. Setting `pipelines.reset.allowed` to `false` blocks full refreshes on that table."
+      },
+      {
+        "texto_opcion": "Convert the Bronze table to a materialized view, because materialized views keep their history when a full refresh recomputes them",
+        "es_correcta": false,
+        "explicacion": "A full refresh recomputes a materialized view from the current source, so records already expired from Kafka would still be lost; Kafka ingestion is a streaming-table use case."
+      },
+      {
+        "texto_opcion": "Run the pipeline only from a job, because job-triggered updates use incremental refresh and cannot perform a full refresh",
+        "es_correcta": false,
+        "explicacion": "Jobs can start pipeline updates with full refresh; job-triggered updates differ in retry and cluster behavior, not in refresh semantics."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "full refresh",
+      "Kafka retention",
+      "pipelines.reset.allowed"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/updates"
+    ]
+  },
+  {
+    "pregunta": "After migrating from Structured Streaming jobs with retry policies, a team runs its triggered Lakeflow pipeline every night by having an operator click **Run now** in the pipeline editor. Two problems appear: a cluster-start failure is not retried and the update simply fails, and the pipeline cluster stays up for two hours after each update finishes, increasing costs.\n\nWhat is the best change?",
+    "opciones": [
+      {
+        "texto_opcion": "Use **Refresh failed tables** after each failure, which also enables automatic retries for later updates started with Run now",
+        "es_correcta": false,
+        "explicacion": "Refresh failed tables reruns only failed tables and their downstream dependencies for one update; it does not change the run behavior of later updates."
+      },
+      {
+        "texto_opcion": "Switch the pipeline to continuous mode, which runs the update once per night and retries failures before shutting down",
+        "es_correcta": false,
+        "explicacion": "Continuous pipelines do use automatic retry and restart, but they run continuously instead of once per night, which does not fit a nightly batch."
+      },
+      {
+        "texto_opcion": "Trigger the pipeline from a scheduled job, which uses automatic retry and restart and shuts the cluster down right after the update",
+        "es_correcta": true,
+        "explicacion": "Run now and ad hoc updates of non-continuous pipelines reuse the cluster (kept for two hours by default) and disable retries; job-triggered and API-triggered updates retry specific errors such as a cluster failing to start and shut the cluster down immediately."
+      },
+      {
+        "texto_opcion": "Keep using Run now and set `pipelines.clusterShutdown.delay` to `0`, since retries are already enabled for every triggered update",
+        "es_correcta": false,
+        "explicacion": "Lowering the shutdown delay addresses only the idle cluster; Run now updates of triggered pipelines disable pipeline retries, so the cluster-start failure would still not be retried."
+      }
+    ],
+    "tags": [
+      "1.8",
+      "run behavior",
+      "retries",
+      "cluster reuse"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/updates"
+    ]
+  }
+]

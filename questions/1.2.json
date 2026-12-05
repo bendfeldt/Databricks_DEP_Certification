@@ -1,0 +1,749 @@
+[
+  {
+    "pregunta": "A job is migrated from classic job compute to serverless. On classic compute, `great_expectations` was installed by a cluster-scoped init script. The first serverless run fails with `ModuleNotFoundError: No module named 'great_expectations'`. What is the correct fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `great_expectations` to the job's `spark_conf` under `spark.jars.packages`, so it is resolved when the session starts",
+        "es_correcta": false,
+        "explicacion": "`spark.jars.packages` resolves JVM (Maven) packages, not Python modules, and serverless supports only a limited set of Spark configs."
+      },
+      {
+        "texto_opcion": "Upload the package to a Unity Catalog volume and install it as a compute-scoped library from the job's Libraries tab",
+        "es_correcta": false,
+        "explicacion": "Compute-scoped libraries are not supported for serverless notebook tasks; dependencies go in the environment instead."
+      },
+      {
+        "texto_opcion": "Add a pinned `great_expectations==<version>` to the task's serverless environment (`environments[].spec.dependencies`)",
+        "es_correcta": true,
+        "explicacion": "Serverless tasks install Python dependencies from their environment specification; pinning keeps runs reproducible."
+      },
+      {
+        "texto_opcion": "Keep the init script and reference it from a `job_clusters` entry in the job, so serverless runs it before the task starts",
+        "es_correcta": false,
+        "explicacion": "Serverless compute does not support compute-scoped init scripts, and a `job_clusters` entry would put the task back on classic compute."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Serverless",
+      "Dependencies"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
+  },
+  {
+    "pregunta": "After adding `pandas==1.3.5` to a task's dependencies, the job fails with an error originating in a library that ships with the runtime and requires a newer pandas. What is the best practice to resolve this?",
+    "opciones": [
+      {
+        "texto_opcion": "Run `%pip uninstall -y pandas` at the top of the notebook and then `%pip install pandas==1.3.5`",
+        "es_correcta": false,
+        "explicacion": "Libraries included in Databricks Runtime can't be uninstalled with `%pip`, and modifying core packages can break features; reinstalling 1.3.5 also brings back the same version conflict."
+      },
+      {
+        "texto_opcion": "Retry the job, because pip's dependency resolution is non-deterministic between job runs",
+        "es_correcta": false,
+        "explicacion": "The conflict is deterministic and will recur."
+      },
+      {
+        "texto_opcion": "Pin every package in the environment to the oldest version available on PyPI",
+        "es_correcta": false,
+        "explicacion": "Downgrading everything creates more conflicts."
+      },
+      {
+        "texto_opcion": "Relax the pin to fit the environment's pre-installed pandas, or update code for that version",
+        "es_correcta": true,
+        "explicacion": "Overriding packages bundled with the runtime/serverless environment version is a common source of conflicts; align your pins with the environment version or choose a newer environment version."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Dependencies",
+      "Version conflicts"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/libraries/notebooks-python-libraries",
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
+  },
+  {
+    "pregunta": "CI builds an internal wheel `utils-1.4.0-py3-none-any.whl`. Serverless jobs and Lakeflow pipelines in three workspaces attached to the same Unity Catalog metastore must install it by path, and security requires access to the file to be governed and audited centrally. Where should the wheel be stored?",
+    "opciones": [
+      {
+        "texto_opcion": "In a Unity Catalog volume such as `/Volumes/platform/libs/wheels/`, with `READ VOLUME` granted to the consuming groups",
+        "es_correcta": true,
+        "explicacion": "Serverless environments and pipeline environments can install wheels from UC volume paths, and volume access is governed and audited by Unity Catalog across all attached workspaces."
+      },
+      {
+        "texto_opcion": "In the DBFS root under `dbfs:/FileStore/wheels/`, referenced from each job and pipeline by its `dbfs:/` path",
+        "es_correcta": false,
+        "explicacion": "The DBFS root is not governed by Unity Catalog and is not a recommended location for libraries."
+      },
+      {
+        "texto_opcion": "Committed to the bundle's Git repository and referenced from `/Workspace/Repos/<user>/project/dist/` in each environment",
+        "es_correcta": false,
+        "explicacion": "Binaries in Git are an anti-pattern, the path is tied to one user's Git folder, and access is not governed by Unity Catalog."
+      },
+      {
+        "texto_opcion": "In `/Workspace/Shared/libs/` of each workspace, uploaded by CI three times and protected with folder-level workspace permissions",
+        "es_correcta": false,
+        "explicacion": "Workspace files can hold wheels, but they are per workspace, so the file is duplicated and not governed centrally by Unity Catalog."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Wheels",
+      "Unity Catalog volumes"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
+  },
+  {
+    "pregunta": "A serverless Lakeflow pipeline imports `phonenumbers` in several Python source files. Today the first source file runs `%pip install phonenumbers` followed by `dbutils.library.restartPython()`, and updates fail intermittently. What should the engineer do?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep the `%pip install` with a pinned version but drop the `restartPython()` call, so each update installs the package at runtime",
+        "es_correcta": false,
+        "explicacion": "Databricks recommends declaring dependencies in Environment settings rather than installing at runtime; a runtime install also re-runs on every update."
+      },
+      {
+        "texto_opcion": "Remove the runtime install and declare a pinned `phonenumbers==8.13.*` in the pipeline's Environment settings as a dependency",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends declaring all pipeline Python dependencies in the Environment settings; pipelines do not support restarting Python with `restartPython()`, and declared dependencies can be cached across runs."
+      },
+      {
+        "texto_opcion": "Add `phonenumbers` as a Maven library in the pipeline's `libraries` settings, so it is distributed to the driver and all workers",
+        "es_correcta": false,
+        "explicacion": "`phonenumbers` is a Python package; pipelines support only SQL and Python, and Databricks warns that installing JVM libraries causes unpredictable behavior."
+      },
+      {
+        "texto_opcion": "Move the install into a cluster-scoped init script on the pipeline compute, so the package exists before any source file is evaluated",
+        "es_correcta": false,
+        "explicacion": "Serverless pipelines do not support init scripts, and Databricks recommends Environment settings over init scripts even on classic compute."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Lakeflow Pipelines",
+      "Dependencies"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/developer/external-dependencies"
+    ]
+  },
+  {
+    "pregunta": "A serverless job installs an internal dependency from a `.tar.gz` source archive stored in a Unity Catalog volume. The installation fails while compiling a C extension, so the task never starts. Which fix is the most robust?",
+    "opciones": [
+      {
+        "texto_opcion": "Switch the job from performance-optimized to standard mode so environment setup gets more time before the task times out",
+        "es_correcta": false,
+        "explicacion": "Performance mode affects startup speed and cost, not whether a compiler is available to build the archive."
+      },
+      {
+        "texto_opcion": "Add `--no-binary :all:` to the requirements so pip consistently builds every dependency from source in the same way",
+        "es_correcta": false,
+        "explicacion": "This forces even more source builds and makes the compilation problem worse."
+      },
+      {
+        "texto_opcion": "Build a pure-Python wheel in CI (or both `x86_64` and `aarch64` wheels) for the environment's Python version and install it",
+        "es_correcta": true,
+        "explicacion": "A pre-built wheel installs without compiling anything. Serverless does not guarantee a CPU architecture, so use `py3-none-any` or ship both architecture variants."
+      },
+      {
+        "texto_opcion": "Add `gcc` and `build-essential` to the task's environment dependency list, so the compiler is installed before pip builds the archive",
+        "es_correcta": false,
+        "explicacion": "Environment dependencies are pip requirements; OS packages such as compilers cannot be installed through them."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Source archives",
+      "Installation failures"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
+  },
+  {
+    "pregunta": "A bundle-deployed job works in `dev` but fails in `prod` because a library version differs. The library is listed without a version in the task definition. What prevents this class of problem?",
+    "opciones": [
+      {
+        "texto_opcion": "Pin exact versions (or ship a wheel with pinned requirements) so all targets match",
+        "es_correcta": true,
+        "explicacion": "Unpinned dependencies resolve to whatever is latest at install time, which differs between deploys. Pinning makes environments reproducible."
+      },
+      {
+        "texto_opcion": "Run prod tasks on an all-purpose cluster with the same Databricks Runtime as dev",
+        "es_correcta": false,
+        "explicacion": "Using the same compute type or runtime does not pin the version of an unpinned PyPI library."
+      },
+      {
+        "texto_opcion": "Run `databricks bundle validate -t prod` after each deploy to catch the drift",
+        "es_correcta": false,
+        "explicacion": "Validation checks configuration syntax, not runtime package resolution."
+      },
+      {
+        "texto_opcion": "Deploy prod with `databricks bundle deploy -t prod --force` so libraries are reinstalled fresh",
+        "es_correcta": false,
+        "explicacion": "`--force` overrides validations such as Git branch checks (locks are overridden by `--force-lock`); neither affects dependency versions."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Declarative Automation Bundles",
+      "Dependencies"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/best-practices",
+      "https://docs.databricks.com/aws/en/dev-tools/bundles/library-dependencies"
+    ]
+  },
+  {
+    "pregunta": "A team fixes a bug in its internal package, rebuilds `acme_utils-2.3.0-py3-none-any.whl` in CI, and overwrites the file at the same Unity Catalog volume path. Several serverless jobs list that path as a dependency in their environment. The next scheduled runs succeed but still produce the old, buggy output. The task logs show no installation errors.\n\nWhat is the most likely cause, and what is the fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Serverless jobs pin each wheel to the volume file's version at job creation time; recreate the job environment so it re-reads the volume path",
+        "es_correcta": false,
+        "explicacion": "Jobs do not take a snapshot of the volume file when the job is created. The problem is that the cached environment keys on the package version, and that has not changed."
+      },
+      {
+        "texto_opcion": "The volume needs `READ VOLUME` granted again after every overwrite; regrant it to the job's run-as principal so the new file is downloaded",
+        "es_correcta": false,
+        "explicacion": "Overwriting a file does not change grants on the volume. A permission problem would cause an installation failure, not stale code."
+      },
+      {
+        "texto_opcion": "The job's environment version is out of date; upgrade the task's environment version so that dependencies are always reinstalled on the next run",
+        "es_correcta": false,
+        "explicacion": "Changing the environment version does not address the cause. The cached virtual environment still resolves the same package version to the old build."
+      },
+      {
+        "texto_opcion": "The serverless environment cache still holds version 2.3.0; publish the fix under a new version (for example 2.3.1) and reference it",
+        "es_correcta": true,
+        "explicacion": "The docs say that when you change the implementation of a custom Python package used in a serverless job, you must also update its version number for jobs to pick up the new implementation."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Serverless",
+      "Dependencies",
+      "Wheels",
+      "Troubleshooting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
+  },
+  {
+    "pregunta": "A company blocks public PyPI. All Python packages must come from an internal, authenticated Artifactory index. Dozens of serverless notebooks, serverless jobs and Lakeflow pipelines need packages from it. Security does not allow repository credentials in job, pipeline or bundle definitions, and installs from code at runtime are not allowed.\n\nWhich approach meets all of these constraints?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `--index-url https://user:token@artifactory/simple` as the first line of each task's and pipeline's environment dependencies",
+        "es_correcta": false,
+        "explicacion": "Putting the index URL in the dependency spec works technically, but it places credentials in job and pipeline definitions, which the policy forbids."
+      },
+      {
+        "texto_opcion": "Add a first notebook cell that sets `os.environ['PIP_INDEX_URL']` from a Databricks secret before the workload imports anything",
+        "es_correcta": false,
+        "explicacion": "Serverless resolves and installs dependencies before notebook or task code runs, so environment variables set at runtime have no effect on installation."
+      },
+      {
+        "texto_opcion": "Configure a cluster-scoped init script that writes `/etc/pip.conf` with the index URL and a token read from a secret scope",
+        "es_correcta": false,
+        "explicacion": "Serverless compute, including serverless pipelines, does not support init scripts."
+      },
+      {
+        "texto_opcion": "Have a workspace admin configure Artifactory as the default Python package repository, backed by Databricks secrets",
+        "es_correcta": true,
+        "explicacion": "Default package repositories apply to notebooks, jobs and Lakeflow pipelines. Users can then install packages without setting index-url or extra-index-url, and credentials stay in secrets."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Serverless",
+      "Lakeflow Pipelines",
+      "Private repositories",
+      "Dependencies"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/workspace-settings/default-package-repositories"
+    ]
+  },
+  {
+    "pregunta": "A team stores two internal wheels in a Unity Catalog volume. The `setup.py` of `acme_core` declares:\n\n```python\ninstall_requires=[\n    \"mydep @ file:///Volumes/platform/libs/wheels/mydep-1.0.0-py3-none-any.whl\",\n]\n```\n\nInstalling `acme_core` as a compute-scoped library on a standard access mode cluster fails, although the volume grants `READ VOLUME` to the job owner and `mydep` installs on its own. What is the recommended fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Grant `READ VOLUME` on the volume to the cluster's service credential so pip can resolve the `file://` URL",
+        "es_correcta": false,
+        "explicacion": "The failure is not a permission problem; compute-scoped wheels are documented as unable to declare dependencies that point to files in volumes or workspace files."
+      },
+      {
+        "texto_opcion": "Move both wheels to the DBFS root and change the URL to `file:///dbfs/...` so pip can read it from local disk",
+        "es_correcta": false,
+        "explicacion": "Library storage in the DBFS root is deprecated and disabled by default on Databricks Runtime 15.1 and above, and it does not lift the restriction on file-based dependencies."
+      },
+      {
+        "texto_opcion": "Publish `mydep` to a package repository and declare it by package name and version in the `install_requires` list",
+        "es_correcta": true,
+        "explicacion": "The libraries page states that a compute-scoped wheel's dependencies cannot point to other files in workspace files or volumes; such a `file://` dependency fails, and the fix is to publish it to a repository and depend on it by name."
+      },
+      {
+        "texto_opcion": "Install `acme_core` with an init script that runs `pip install --no-deps` and then copies `mydep` into site-packages",
+        "es_correcta": false,
+        "explicacion": "Databricks does not recommend installing libraries with init scripts, and bypassing dependency resolution leaves the environment inconsistent instead of fixing the declaration."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Libraries",
+      "Wheel dependencies",
+      "Volumes"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/libraries"
+    ]
+  },
+  {
+    "pregunta": "A data engineer adds a community package to a serverless notebook's Environment side pane. The package declares `pyspark` as a dependency. After clicking **Apply**, the session stops with an error, and reopening the notebook does not help because the environment is cached. What should the engineer do?",
+    "opciones": [
+      {
+        "texto_opcion": "Start a new session from the compute selector, because a new session rebuilds the virtual environment from scratch",
+        "es_correcta": false,
+        "explicacion": "The docs note that starting a new session does not clear the entire environment cache; the offending package must be removed and the environment reset."
+      },
+      {
+        "texto_opcion": "Keep the package and pin `pyspark` to the Spark version shown in the environment version release notes",
+        "es_correcta": false,
+        "explicacion": "Any library that installs PySpark breaks serverless notebooks regardless of its version; serverless uses Spark Connect with its own client."
+      },
+      {
+        "texto_opcion": "Remove the package, click **Reset to defaults** to clear the cached environment, then use a PySpark-free option",
+        "es_correcta": true,
+        "explicacion": "The serverless docs warn not to install PySpark or any library that installs PySpark as a dependency; doing so stops the session, and the fix is to remove the library and reset the environment."
+      },
+      {
+        "texto_opcion": "Move the install to a `%pip install` cell followed by `dbutils.library.restartPython()` at the top of the notebook",
+        "es_correcta": false,
+        "explicacion": "Installing the same package with `%pip` still installs PySpark into the notebook environment, which is exactly what breaks the session."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Serverless",
+      "Notebook environment",
+      "PySpark"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
+  },
+  {
+    "pregunta": "A serverless job depends on an internal wheel `fastgeo-2.1.0-cp312-cp312-manylinux_2_28_x86_64.whl` stored in a volume. The job succeeds on most days, but some runs fail during environment setup with an installation error for this wheel, even though the code and configuration have not changed. What explains the intermittent failure and how should it be fixed?",
+    "opciones": [
+      {
+        "texto_opcion": "The wheel was compiled for Python 3.12, but some runs use Python 3.11; rebuild it as a `py3-none-any` source distribution",
+        "es_correcta": false,
+        "explicacion": "A job without a pinned version keeps the version chosen at creation; and a source distribution is not a wheel and would require compilation during install."
+      },
+      {
+        "texto_opcion": "Serverless does not guarantee a CPU architecture; ship an `aarch64` wheel too and constrain each with a `platform_machine` marker",
+        "es_correcta": true,
+        "explicacion": "Serverless can run on `aarch64` or `x86_64` and the architecture can change between runs; a native wheel only installs on the architecture it was built for, so provide both variants with markers or use a pure-Python wheel."
+      },
+      {
+        "texto_opcion": "Volumes throttle concurrent reads of large files; copy the wheel to workspace files so that installation reads are local to the task",
+        "es_correcta": false,
+        "explicacion": "Workspace files and volumes are both supported wheel locations; moving the file does not change the wheel's architecture tag."
+      },
+      {
+        "texto_opcion": "The serverless environment cache expires after 24 hours; pin `environment_version` in the job so the cache is reused across days",
+        "es_correcta": false,
+        "explicacion": "Pinning the environment version controls the Python version and preinstalled libraries; it does not make an x86_64-only binary wheel installable on aarch64 hosts."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Serverless",
+      "CPU architecture",
+      "Native wheels"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
+  },
+  {
+    "pregunta": "A company's serverless workloads must install packages from its internal PyPI mirror `https://pypi.corp/simple` instead of public PyPI. An engineer adds this as the first cell of a serverless notebook used by a job task:\n\n```python\nimport os\nos.environ[\"PIP_INDEX_URL\"] = \"https://pypi.corp/simple\"\n```\n\nThe task's environment lists `corp-utils==3.2.0`, which exists only on the mirror, and runs keep failing with a package-not-found error before the first cell runs. What is the correct approach?",
+    "opciones": [
+      {
+        "texto_opcion": "Run `dbutils.library.restartPython()` right after setting the variable so that the next dependency installation picks it up",
+        "es_correcta": false,
+        "explicacion": "Dependencies are resolved and installed before the notebook code runs, so code in a cell cannot change how they are fetched."
+      },
+      {
+        "texto_opcion": "Move the cell into a cluster-scoped init script attached to the job so the variables are exported before dependency installation",
+        "es_correcta": false,
+        "explicacion": "Serverless compute does not support compute-scoped init scripts, so this configuration cannot be applied to the task."
+      },
+      {
+        "texto_opcion": "Put `--index-url` in the task's dependency spec, or have an admin set the mirror as the default package repository",
+        "es_correcta": true,
+        "explicacion": "Serverless installs dependencies before any code runs and does not support compute-scoped environment variables, so variables set at runtime have no effect on installation; specify `--index-url` (or `--extra-index-url`) in the dependency spec, or have an admin configure a default package repository."
+      },
+      {
+        "texto_opcion": "Define `PIP_INDEX_URL` as a compute environment variable (`spark_env_vars`) for the task so it exists before dependency installation",
+        "es_correcta": false,
+        "explicacion": "Serverless compute does not support compute-scoped environment variables, so the index URL cannot be supplied this way for dependency installation."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Serverless",
+      "Private repository",
+      "Index URL"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies",
+      "https://docs.databricks.com/aws/en/admin/workspace-settings/default-package-repositories"
+    ]
+  },
+  {
+    "pregunta": "A team migrates a Spark job to a Lakeflow pipeline on classic compute. The job used a Maven library (a Scala UDF JAR) and a cluster-scoped init script that installs `pyarrow-hotfix`. The engineer plans to keep the same init script and add a line that downloads the JAR into the cluster classpath. What is the correct assessment?",
+    "opciones": [
+      {
+        "texto_opcion": "Pipelines support only SQL and Python, so the JAR must be replaced; Python libraries belong in the pipeline's Environment settings",
+        "es_correcta": true,
+        "explicacion": "The pipeline dependency docs state that JVM libraries are not supported and must not be installed with an init script, and recommend Environment settings over init scripts for Python libraries."
+      },
+      {
+        "texto_opcion": "The init script should be kept, but the JAR must be stored in a Unity Catalog volume and added to the Maven allowlist",
+        "es_correcta": false,
+        "explicacion": "The allowlist applies to standard access mode clusters; it does not make JVM libraries supported in pipelines."
+      },
+      {
+        "texto_opcion": "The JAR should be attached as a pipeline `libraries` entry of type `jar` instead of being loaded by the init script",
+        "es_correcta": false,
+        "explicacion": "Pipelines cannot use JVM libraries at all; there is no supported way to attach a JAR to a Lakeflow pipeline."
+      },
+      {
+        "texto_opcion": "The plan works on classic compute because init scripts are supported there, and JVM libraries are only blocked on serverless pipelines",
+        "es_correcta": false,
+        "explicacion": "Classic pipelines do support init scripts, but JVM libraries are unsupported in all pipelines and installing them causes unpredictable behaviour."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Lakeflow Pipelines",
+      "JVM libraries",
+      "Init scripts"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/developer/external-dependencies"
+    ]
+  },
+  {
+    "pregunta": "An external orchestrator calls the Jobs API `runs/submit` endpoint each night to run a Python script task on serverless compute. The submitted payload contains no environment configuration. After several months, a run fails because a preinstalled library changed version, although nothing in the orchestrator changed. How should the team make these runs repeatable?",
+    "opciones": [
+      {
+        "texto_opcion": "Pin every package that the script imports with `==` in a requirements file, which also fixes the Python version of the run",
+        "es_correcta": false,
+        "explicacion": "Pinning dependencies helps reproducibility, but the Python version and preinstalled set come from the environment version, which still changes for one-time runs."
+      },
+      {
+        "texto_opcion": "Create the job once with `jobs/create`; jobs created without an environment always follow the newest environment version",
+        "es_correcta": false,
+        "explicacion": "A job created without a version uses the latest version at creation and keeps it for future runs, which is the opposite of following the newest version."
+      },
+      {
+        "texto_opcion": "Submit an `environments` entry with a fixed `spec.environment_version` and reference it from the task's `environment_key`",
+        "es_correcta": true,
+        "explicacion": "One-time runs without a configured environment version use the latest version available when each run starts, so repeated submissions can drift; the docs recommend setting `environments[].spec.environment_version` and referencing it with `environment_key`."
+      },
+      {
+        "texto_opcion": "Use a workspace base environment marked as default, which `runs/submit` payloads inherit when no environment is given",
+        "es_correcta": false,
+        "explicacion": "The default base environment applies to new serverless notebooks; it is not documented as being inherited by submitted job runs without an environment."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Serverless",
+      "Environment version",
+      "runs/submit"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
+  },
+  {
+    "pregunta": "A job has a serverless notebook task. An engineer adds the dependency in the job definition like this:\n\n```yaml\n- task_key: score\n  notebook_task:\n    notebook_path: ../src/score.ipynb\n  libraries:\n    - pypi:\n        package: xgboost==2.1.1\n```\n\nThe task fails when the job runs. What is the correct way to provide `xgboost` to this task?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `environment_key` to the task while keeping the `libraries` block, so that the libraries install into that environment",
+        "es_correcta": false,
+        "explicacion": "A job environment's dependencies belong in the environment `spec`; the unsupported task `libraries` block would still be present."
+      },
+      {
+        "texto_opcion": "Remove the task `libraries` block and add `xgboost==2.1.1` to the notebook's own Environment dependencies instead",
+        "es_correcta": true,
+        "explicacion": "Serverless jobs do not support task libraries for notebook tasks; dependencies come from the notebook's environment, or from a job-level environment that overrides it."
+      },
+      {
+        "texto_opcion": "Change the library type from `pypi` to `whl` and point it at a wheel of `xgboost` uploaded to a Unity Catalog volume",
+        "es_correcta": false,
+        "explicacion": "The problem is not the library source; task-level `libraries` are not supported for notebook tasks on serverless compute."
+      },
+      {
+        "texto_opcion": "Install `xgboost` as a compute-scoped library through the job's cluster policy so that every task can import it",
+        "es_correcta": false,
+        "explicacion": "Serverless compute supports neither compute policies nor compute-scoped libraries."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Serverless",
+      "Notebook task",
+      "Task libraries"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/limitations",
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
+  },
+  {
+    "pregunta": "A workspace admin maintains a workspace base environment `etl-std`, set as the default for serverless notebooks used by 40 data engineers. To fix a CVE, the admin edits the environment's YAML specification and changes `requests==2.31.0` to `requests==2.32.3`. A week later, a scan shows that notebooks newly attached to serverless compute still import `requests` 2.31.0. What did the admin miss?",
+    "opciones": [
+      {
+        "texto_opcion": "The YAML file must be stored in a Unity Catalog volume, because edits to workspace files are not picked up by base environments",
+        "es_correcta": false,
+        "explicacion": "The specification can be stored in a workspace folder or a Unity Catalog volume; either way, the base environment must be refreshed after an edit."
+      },
+      {
+        "texto_opcion": "The YAML may only pin packages that are not preinstalled in the environment version, so a pin on `requests` is silently ignored",
+        "es_correcta": false,
+        "explicacion": "No such restriction is documented; the specification lists dependencies like any environment, and the edit takes effect once the base environment is refreshed."
+      },
+      {
+        "texto_opcion": "After editing the YAML, the base environment must be refreshed from the base environments page so new sessions pick up the change",
+        "es_correcta": true,
+        "explicacion": "The base environment docs state that after updating the YAML specification you must refresh the base environment so notebooks and jobs pick up the latest configuration."
+      },
+      {
+        "texto_opcion": "Each notebook must be redeployed with `databricks bundle deploy`, because a base environment is copied into a notebook when it becomes the default",
+        "es_correcta": false,
+        "explicacion": "Notebooks reference the base environment rather than holding a copy; the missing step is refreshing the base environment after the YAML edit."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Serverless",
+      "Base environments",
+      "Refresh"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/workspace-settings/base-environment"
+    ]
+  },
+  {
+    "pregunta": "A notebook in a Git folder runs `import requests` and fails with `AttributeError: module 'requests' has no attribute 'get'`. The same code works in a copy of the notebook outside the Git folder on the same cluster. The repository has a top-level `requests.py` file that wraps internal REST helpers. What explains the behaviour?",
+    "opciones": [
+      {
+        "texto_opcion": "In Git folders, the working directory and repo root precede installed libraries, so `requests.py` shadows the package",
+        "es_correcta": true,
+        "explicacion": "Python library precedence puts the current working directory and Git folder root first for Git folders, while notebooks outside Git folders add the working directory after installed libraries."
+      },
+      {
+        "texto_opcion": "The cluster has a compute-scoped `requests` library that takes precedence over the version that ships with the Databricks Runtime",
+        "es_correcta": false,
+        "explicacion": "A compute-scoped `requests` would still be the real package with a `get` function; the error shows that a different module named `requests` was imported."
+      },
+      {
+        "texto_opcion": "Git folders block imports of PyPI packages unless they are declared in a `requirements.txt` at the repository root",
+        "es_correcta": false,
+        "explicacion": "There is no such restriction; Git folders affect import precedence by putting local paths ahead of installed libraries."
+      },
+      {
+        "texto_opcion": "Notebook-scoped libraries installed with `%pip` in the other notebook leaked into the Git folder notebook's environment",
+        "es_correcta": false,
+        "explicacion": "Notebook-scoped libraries are isolated to the notebook that installs them; they do not affect other notebooks on the same cluster."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Libraries",
+      "Import precedence",
+      "Git folders"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/libraries"
+    ]
+  },
+  {
+    "pregunta": "A workspace admin configures an internal Nexus index as the default Python package repository, because public PyPI is now blocked by the firewall. Most serverless jobs work, but one team's job still fails to install packages. Its environment specification contains:\n\n```yaml\ndependencies:\n  - --index-url https://pypi.org/simple\n  - pydantic==2.8.2\n```\n\nWhy does this job fail while the others succeed?",
+    "opciones": [
+      {
+        "texto_opcion": "Pinned versions such as `pydantic==2.8.2` bypass the default repository, so the job should use an unpinned dependency instead",
+        "es_correcta": false,
+        "explicacion": "Version pinning does not change which index is used; the explicit `--index-url` line does."
+      },
+      {
+        "texto_opcion": "Default package repositories apply to notebooks only, so every serverless job must declare the Nexus URL explicitly in its environment",
+        "es_correcta": false,
+        "explicacion": "Default Python repositories apply to notebooks, jobs, Lakeflow pipelines and Apps; the other jobs work for that reason."
+      },
+      {
+        "texto_opcion": "An index URL set in the job's own dependency spec overrides the workspace default, so the job still targets public PyPI",
+        "es_correcta": true,
+        "explicacion": "The default repository docs state that `index-url` or `extra-index-url` values specified in code or in a notebook take precedence over the workspace defaults."
+      },
+      {
+        "texto_opcion": "The default repository applies only after the admin restarts the serverless compute pool, which this team's job has not used yet",
+        "es_correcta": false,
+        "explicacion": "For serverless jobs, repository setting changes apply when the job is rerun; there is no compute pool to restart."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Default package repositories",
+      "index-url precedence"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/admin/workspace-settings/default-package-repositories"
+    ]
+  },
+  {
+    "pregunta": "A classic job cluster installs two Maven libraries. One brings a transitive dependency on an older `com.fasterxml.jackson.core:jackson-databind` that conflicts with the version that ships with the runtime, and tasks fail with `NoSuchMethodError` when the library loads. The team cannot change either library's source. What is the documented way to resolve the conflict when installing the library?",
+    "opciones": [
+      {
+        "texto_opcion": "Move the Maven libraries into the serverless job environment's `dependencies` list, which isolates JVM dependencies per task",
+        "es_correcta": false,
+        "explicacion": "Serverless environment `dependencies` are Python requirements; this does not resolve a JVM classpath conflict on the classic cluster."
+      },
+      {
+        "texto_opcion": "Add the conflicting `groupId:artifactId` to the library's Maven exclusions so the transitive dependency is not resolved",
+        "es_correcta": true,
+        "explicacion": "The libraries docs explain that Maven picks the closest-to-root version and that load order can cause failures; the workaround is to use the Exclusions field to exclude the conflicting library."
+      },
+      {
+        "texto_opcion": "Reorder the two libraries in the cluster's library list so that the library with the newer dependency always installs first",
+        "es_correcta": false,
+        "explicacion": "The docs note that installation order affects the dependency tree, but they direct you to exclusions to resolve conflicts rather than relying on ordering."
+      },
+      {
+        "texto_opcion": "Set `spark.databricks.driver.disableDefaultMavenCentralResolver` to `true` so Maven stops resolving transitive dependencies",
+        "es_correcta": false,
+        "explicacion": "That setting disables the Maven Central resolver when using an internal repository; it does not exclude a specific conflicting artifact."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Libraries",
+      "Maven",
+      "Dependency conflicts"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/libraries/package-repositories"
+    ]
+  },
+  {
+    "pregunta": "On a classic cluster running Databricks Runtime 16.4 LTS, a notebook already imported `scikit-learn` in an earlier cell. The engineer then runs `%pip install scikit-learn==1.5.2` to upgrade it, and the next cell still reports the old `sklearn.__version__`. No error is shown. What is the most likely reason and fix?",
+    "opciones": [
+      {
+        "texto_opcion": "The install silently failed because `%pip` needs `--force-reinstall` for packages that ship with the runtime",
+        "es_correcta": false,
+        "explicacion": "There is no such requirement; the package was installed, but the already-imported module stays loaded until Python restarts."
+      },
+      {
+        "texto_opcion": "Built-in libraries cannot be upgraded with `%pip`; install the new version as a compute-scoped library instead",
+        "es_correcta": false,
+        "explicacion": "Notebook-scoped libraries have higher precedence than both compute-scoped and runtime libraries, so `%pip` can override a built-in version."
+      },
+      {
+        "texto_opcion": "`%pip` does not restart Python automatically; call `dbutils.library.restartPython()` and re-import the package",
+        "es_correcta": true,
+        "explicacion": "The notebook-scoped library docs state that `%pip` commands do not restart the Python process, and that you may need `dbutils.library.restartPython()` to see new or updated packages."
+      },
+      {
+        "texto_opcion": "`%pip` installs are cluster-wide and only take effect after the cluster restarts; restart the cluster from the compute page",
+        "es_correcta": false,
+        "explicacion": "`%pip` installs notebook-scoped libraries; they do not require a cluster restart, only a restart of the notebook's Python process."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "Notebook-scoped libraries",
+      "restartPython"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/libraries/notebooks-python-libraries",
+      "https://docs.databricks.com/aws/en/libraries"
+    ]
+  },
+  {
+    "pregunta": "A team moves a job from a dedicated access cluster to a Unity Catalog cluster in standard access mode on Databricks Runtime 15.4 LTS so that several users can share it. The cluster installs the Maven library `com.acme.geo:geo-utils:3.1.0`. On the new cluster the library is not allowed to install, although the same coordinates worked on the dedicated cluster. The team will upgrade to `3.2.0` next month and does not want another allowlist change for it, while security wants the narrowest entry that meets this need.\n\nWhat is the best fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Grant the job owner `READ VOLUME` on the volume that holds the cluster's libraries so the Maven artifact can be resolved",
+        "es_correcta": false,
+        "explicacion": "READ VOLUME is needed for JARs or init scripts stored in volumes, but this library comes from Maven coordinates; it must be allowlisted to run on standard access compute."
+      },
+      {
+        "texto_opcion": "Install the library from a cluster-scoped init script with a Maven download command, since init scripts are exempt from the allowlist",
+        "es_correcta": false,
+        "explicacion": "The allowlist controls both libraries and init scripts on standard access mode compute, so an init script would also need to be allowlisted."
+      },
+      {
+        "texto_opcion": "A user with `MANAGE ALLOWLIST` on the metastore adds only the group ID `com.acme.geo` to the allowlist so that any version works",
+        "es_correcta": false,
+        "explicacion": "Allowlisting the group ID covers every artifact in the group, which is broader than needed; Databricks recommends specific coordinates, and `groupId:artifactId` already covers all versions of this library."
+      },
+      {
+        "texto_opcion": "A user with `MANAGE ALLOWLIST` on the metastore adds the coordinates `com.acme.geo:geo-utils` without a version to the allowlist",
+        "es_correcta": true,
+        "explicacion": "The Unity Catalog allowlist controls which libraries and init scripts run on standard access mode compute, starts empty and cannot be disabled. Maven entries use groupId:artifactId:version, and omitting the version covers all versions; modifying it requires the MANAGE ALLOWLIST privilege."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "standard access mode",
+      "allowlist",
+      "Maven"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/allowlist"
+    ]
+  },
+  {
+    "pregunta": "A team keeps 14 pinned packages in `requirements.txt` in its repository, synced to `/Workspace/Shared/etl/requirements.txt`. Their job runs a **Python script** task on serverless compute. An engineer configures the task like this, and the dependencies are never installed:\n\n```yaml\n- task_key: transform\n  spark_python_task:\n    python_file: /Workspace/Shared/etl/transform.py\n  libraries:\n    - requirements: requirements.txt\n```\n\nWhich configuration correctly installs the pinned packages?",
+    "opciones": [
+      {
+        "texto_opcion": "Reference the file in the task's serverless environment dependencies as `-r /Workspace/Shared/etl/requirements.txt`",
+        "es_correcta": true,
+        "explicacion": "The serverless dependencies page lists a requirements file reference, `-r /Workspace/path/to/requirements.txt`, as a valid job dependency, using an absolute workspace file or volume path; serverless tasks declare dependencies in their environment."
+      },
+      {
+        "texto_opcion": "Add a compute policy to the job that installs the libraries listed in the requirements file on every serverless run",
+        "es_correcta": false,
+        "explicacion": "Serverless compute does not support compute policies or init scripts, so the dependencies must be declared in the serverless environment."
+      },
+      {
+        "texto_opcion": "Keep the `libraries` block but change the value to the absolute path `/Workspace/Shared/etl/requirements.txt`",
+        "es_correcta": false,
+        "explicacion": "Serverless tasks get their dependencies from the environment specification rather than task `libraries`; the fix is to declare the requirements file in the environment's dependencies."
+      },
+      {
+        "texto_opcion": "Add `os.system(\"pip install -r requirements.txt\")` as the first line of `transform.py` so packages install before any import",
+        "es_correcta": false,
+        "explicacion": "On serverless, dependencies are declared in the environment and installed before code runs; shelling out to pip with a relative path from task code bypasses the environment and is not the documented approach."
+      }
+    ],
+    "tags": [
+      "1.2",
+      "serverless",
+      "requirements file",
+      "Python script task"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+    ]
+  }
+]

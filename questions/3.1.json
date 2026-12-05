@@ -1,0 +1,754 @@
+[
+  {
+    "pregunta": "For each `customer_id`, keep only the most recent row by `updated_at`. Which PySpark is correct and scalable?",
+    "opciones": [
+      {
+        "texto_opcion": "`df.orderBy(F.col('updated_at').desc()).dropDuplicates(['customer_id'])`",
+        "es_correcta": false,
+        "explicacion": "`dropDuplicates` does not guarantee which row is kept after a sort in a distributed plan."
+      },
+      {
+        "texto_opcion": "`w = Window.partitionBy('customer_id').orderBy(F.col('updated_at').desc())` then `df.withColumn('rn', F.row_number().over(w)).filter('rn = 1').drop('rn')`",
+        "es_correcta": true,
+        "explicacion": "`row_number` over a partitioned, descending window picks exactly one latest row per key while keeping all columns."
+      },
+      {
+        "texto_opcion": "`df.orderBy(F.desc('updated_at')).groupBy('customer_id').agg(F.first('updated_at'), F.first('amount'))`",
+        "es_correcta": false,
+        "explicacion": "`first` after a sort is not deterministic in a distributed aggregation, and every column must be listed by hand."
+      },
+      {
+        "texto_opcion": "`df.groupBy('customer_id').agg(F.max('updated_at').alias('updated_at'))`",
+        "es_correcta": false,
+        "explicacion": "Returns only the key and max timestamp, losing the other columns."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Window functions",
+      "Latest record"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/row_number",
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-window-functions"
+    ]
+  },
+  {
+    "pregunta": "Scores 90, 90, 85 within a partition ordered descending. What do `rank()` and `dense_rank()` return?",
+    "opciones": [
+      {
+        "texto_opcion": "rank: 1, 2, 3; dense_rank: 1, 1, 2",
+        "es_correcta": false,
+        "explicacion": "`rank` gives ties the same value."
+      },
+      {
+        "texto_opcion": "rank: 1, 1, 2; dense_rank: 1, 1, 3",
+        "es_correcta": false,
+        "explicacion": "These are swapped."
+      },
+      {
+        "texto_opcion": "Both: 1, 2, 3",
+        "es_correcta": false,
+        "explicacion": "That is `row_number`."
+      },
+      {
+        "texto_opcion": "rank: 1, 1, 3; dense_rank: 1, 1, 2",
+        "es_correcta": true,
+        "explicacion": "`rank` leaves a gap after ties; `dense_rank` does not. `row_number` would be 1, 2, 3."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Window functions",
+      "rank vs dense_rank"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/rank",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/dense_rank"
+    ]
+  },
+  {
+    "pregunta": "Which SQL computes a 7-day rolling sum of `amount` per store, including the current day, assuming one row per store per day?",
+    "opciones": [
+      {
+        "texto_opcion": "`SUM(amount) OVER (PARTITION BY store_id ORDER BY sale_date ROWS BETWEEN 7 PRECEDING AND CURRENT ROW)`",
+        "es_correcta": false,
+        "explicacion": "The frame covers 8 rows (7 preceding plus the current one), i.e. 8 days."
+      },
+      {
+        "texto_opcion": "`SUM(amount) OVER (PARTITION BY store_id)` with `WHERE sale_date >= current_date() - 6`",
+        "es_correcta": false,
+        "explicacion": "Sums the entire filtered partition for the last 7 days relative to today, not a rolling window per row."
+      },
+      {
+        "texto_opcion": "`SUM(amount) OVER (ORDER BY sale_date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)`",
+        "es_correcta": false,
+        "explicacion": "Not partitioned by store, so rows from different stores are mixed in the frame."
+      },
+      {
+        "texto_opcion": "`SUM(amount) OVER (PARTITION BY store_id ORDER BY sale_date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)`",
+        "es_correcta": true,
+        "explicacion": "The frame covers the current row plus the 6 preceding rows (7 days with one row per day)."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Window functions",
+      "Running totals"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-window-functions"
+    ]
+  },
+  {
+    "pregunta": "A 4 TB fact table is joined to a 30 MB dimension table on `product_id`. The dimension is larger than the configured auto-broadcast threshold, and the query plan shows a SortMergeJoin with a multi-terabyte shuffle. Which change most directly removes the large shuffle?",
+    "opciones": [
+      {
+        "texto_opcion": "Repartition both tables by `product_id` into four times `spark.sql.shuffle.partitions` partitions before joining",
+        "es_correcta": false,
+        "explicacion": "Repartitioning is itself a full shuffle of the fact table, so it adds work rather than removing it."
+      },
+      {
+        "texto_opcion": "Enable `spark.sql.adaptive.skewJoin.enabled` so AQE splits the largest shuffle partitions at runtime",
+        "es_correcta": false,
+        "explicacion": "Skew join handling balances partition sizes but keeps the sort-merge join and its shuffle."
+      },
+      {
+        "texto_opcion": "Add a `SHUFFLE_HASH` hint on the fact table so the join builds a hash table and skips the expensive sort step",
+        "es_correcta": false,
+        "explicacion": "A shuffle hash join still shuffles both sides, including the 4 TB fact table."
+      },
+      {
+        "texto_opcion": "Add a `BROADCAST` hint on the dimension (or use `F.broadcast(dim)`) so it is sent to every executor",
+        "es_correcta": true,
+        "explicacion": "Broadcasting the small side lets the fact table be joined in place without shuffling it."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Joins",
+      "Broadcast"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-hints"
+    ]
+  },
+  {
+    "pregunta": "Which expression returns one row per `region` with one column per `quarter` containing total revenue?",
+    "opciones": [
+      {
+        "texto_opcion": "`df.groupBy('region', 'quarter').agg(F.sum('revenue').alias('total_revenue'))`",
+        "es_correcta": false,
+        "explicacion": "Totals are correct but the result has one row per region/quarter (long format), not one column per quarter."
+      },
+      {
+        "texto_opcion": "`df.groupBy('region').agg(F.collect_list('quarter'), F.sum('revenue'))`",
+        "es_correcta": false,
+        "explicacion": "Returns an array of quarters and a single total per region, not one column per quarter."
+      },
+      {
+        "texto_opcion": "`df.groupBy('region').pivot('quarter', ['Q1','Q2','Q3','Q4']).sum('revenue')`",
+        "es_correcta": true,
+        "explicacion": "`pivot` turns distinct values into columns; listing the values avoids an extra job to compute them."
+      },
+      {
+        "texto_opcion": "`df.groupBy('quarter').pivot('region', ['EMEA','AMER','APAC']).sum('revenue')`",
+        "es_correcta": false,
+        "explicacion": "That produces one row per quarter with region columns, the opposite shape."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Aggregations",
+      "Pivot"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-pivot"
+    ]
+  },
+  {
+    "pregunta": "A finance team computes a running balance per account:\n\n```sql\nSELECT account_id, txn_ts, amount,\n       SUM(amount) OVER (PARTITION BY account_id ORDER BY txn_ts) AS balance\nFROM txns\n```\n\nAuditors notice that when two transactions share the same `txn_ts`, both rows show the same balance, already including both amounts. They want the balance to increase one transaction at a time, ordered by `txn_ts` and then `txn_id`. Which change achieves this?",
+    "opciones": [
+      {
+        "texto_opcion": "Replace `SUM` with `ROW_NUMBER()` ordered by `txn_ts`, and multiply it by `amount` to build the balance",
+        "es_correcta": false,
+        "explicacion": "ROW_NUMBER returns a position, not a cumulative sum of amounts; the result would be meaningless as a balance."
+      },
+      {
+        "texto_opcion": "Keep `ORDER BY txn_ts` and add `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` explicitly",
+        "es_correcta": false,
+        "explicacion": "This is the same as the default frame; RANGE still treats rows with equal txn_ts as peers and gives them the same total."
+      },
+      {
+        "texto_opcion": "Remove `ORDER BY` from the window so that Spark processes the rows in file order one at a time",
+        "es_correcta": false,
+        "explicacion": "Without ORDER BY, the frame becomes the whole partition, so every row would show the total for the account."
+      },
+      {
+        "texto_opcion": "Order by `txn_ts, txn_id` and add `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` to the window",
+        "es_correcta": true,
+        "explicacion": "With ORDER BY and no explicit frame, the default is a growing RANGE frame, which groups rows with equal ORDER BY values; a ROWS frame with a unique tiebreaker adds one row at a time."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Window functions",
+      "Window frame",
+      "Running total"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-window-functions-frame",
+      "https://docs.databricks.com/aws/en/pyspark/reference/classes/window"
+    ]
+  },
+  {
+    "pregunta": "A silver table receives several versions of each order. An analyst writes the following query to keep only the latest version of each `order_id` and it fails:\n\n```sql\nSELECT * FROM orders_raw\nWHERE ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC) = 1\n```\n\nWhich rewrite returns the latest row per order in a single SELECT?",
+    "opciones": [
+      {
+        "texto_opcion": "Move the condition to `HAVING ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC) = 1`",
+        "es_correcta": false,
+        "explicacion": "HAVING filters groups produced by GROUP BY; window functions are not allowed there and the query still fails."
+      },
+      {
+        "texto_opcion": "Use `QUALIFY MAX(updated_at) OVER (PARTITION BY order_id) = updated_at AND COUNT(*) = 1`",
+        "es_correcta": false,
+        "explicacion": "Expressions in QUALIFY cannot contain aggregate functions, so the COUNT(*) part makes the statement invalid."
+      },
+      {
+        "texto_opcion": "Replace the filter with `GROUP BY order_id` and select `ROW_NUMBER() OVER (ORDER BY updated_at DESC)`",
+        "es_correcta": false,
+        "explicacion": "Grouping by order_id while selecting non-aggregated columns does not return the latest row and the window is evaluated after aggregation."
+      },
+      {
+        "texto_opcion": "Move the condition to `QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC) = 1`",
+        "es_correcta": true,
+        "explicacion": "QUALIFY filters the results of window functions and can contain the window function itself, so it keeps exactly one row per order."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Window functions",
+      "QUALIFY",
+      "Deduplication"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-qualify",
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-window-functions"
+    ]
+  },
+  {
+    "pregunta": "A data engineer needs, for each store, the sum of sales over the current day and the previous six days, where `day_num` is an integer day index and some days are missing:\n\n```python\nw = (Window.partitionBy(\"store_id\")\n           .orderBy(\"store_id\", \"day_num\")\n           .rangeBetween(-6, 0))\ndf.withColumn(\"sales_7d\", F.sum(\"sales\").over(w))\n```\n\nThe job fails during analysis. What is the cause and fix?",
+    "opciones": [
+      {
+        "texto_opcion": "`rangeBetween` accepts only `Window.unboundedPreceding` and `Window.currentRow`; use `rowsBetween(-6, 0)`",
+        "es_correcta": false,
+        "explicacion": "rangeBetween accepts integer offsets such as -6; and rowsBetween would count rows, which is wrong when days are missing."
+      },
+      {
+        "texto_opcion": "A range frame with numeric offsets needs exactly one ORDER BY expression; order only by `day_num`",
+        "es_correcta": true,
+        "explicacion": "Range-based boundaries shift the value of the ORDER BY expression, so they require exactly one numeric ORDER BY expression unless the offsets are unbounded."
+      },
+      {
+        "texto_opcion": "Range frames cannot be combined with `partitionBy`; remove the partitioning and filter by store afterwards",
+        "es_correcta": false,
+        "explicacion": "Partitioned windows with range frames are supported, as shown in the Window class examples."
+      },
+      {
+        "texto_opcion": "The offsets are reversed; a range frame must be written as `rangeBetween(0, -6)` for past rows",
+        "es_correcta": false,
+        "explicacion": "Both boundaries are inclusive offsets from start to end; -6 to 0 is the correct order for the previous six days and the current day."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "PySpark",
+      "Window",
+      "rangeBetween"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/pyspark/reference/classes/window/rangeBetween",
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-window-functions-frame"
+    ]
+  },
+  {
+    "pregunta": "IoT readings arrive every minute, but the `firmware_version` column is populated only when it changes and is NULL otherwise. Analysts need every row to carry the most recent non-null firmware version for that device, as of that row's timestamp.\n\nWhich expression produces this forward fill?",
+    "opciones": [
+      {
+        "texto_opcion": "`lag(firmware_version, 1) OVER (PARTITION BY device_id ORDER BY ts)` without any null-handling clause",
+        "es_correcta": false,
+        "explicacion": "lag returns the value exactly one row back, which is NULL whenever the previous row also lacked a value."
+      },
+      {
+        "texto_opcion": "`last_value(firmware_version) OVER (PARTITION BY device_id ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)`",
+        "es_correcta": false,
+        "explicacion": "The default is RESPECT NULLS, so rows with NULL firmware_version would return NULL instead of the last known value."
+      },
+      {
+        "texto_opcion": "`last_value(firmware_version) IGNORE NULLS OVER (PARTITION BY device_id ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)`",
+        "es_correcta": true,
+        "explicacion": "With IGNORE NULLS, last_value skips NULL inputs, and the frame up to the current row returns the latest non-null value seen so far."
+      },
+      {
+        "texto_opcion": "`first_value(firmware_version) IGNORE NULLS OVER (PARTITION BY device_id ORDER BY ts DESC)`",
+        "es_correcta": false,
+        "explicacion": "Ordering descending with the default frame returns the first non-null value from the newest rows, which looks into the future rather than the past."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Window functions",
+      "IGNORE NULLS",
+      "Forward fill"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/last_value",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/lag",
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-window-functions-frame"
+    ]
+  },
+  {
+    "pregunta": "A report must show each product's daily revenue and its change versus the previous day. For a product's first day, the change should be calculated against 0 rather than shown as NULL.\n\n```sql\nSELECT product_id, sale_date, revenue,\n       revenue - ______ AS delta\nFROM daily_revenue\n```\n\nWhich expression completes the query?",
+    "opciones": [
+      {
+        "texto_opcion": "`first_value(revenue) OVER (PARTITION BY product_id ORDER BY sale_date)`",
+        "es_correcta": false,
+        "explicacion": "first_value returns the product's first-day revenue for every row, not the previous day's value."
+      },
+      {
+        "texto_opcion": "`lag(revenue) OVER (PARTITION BY product_id ORDER BY sale_date ROWS 1 PRECEDING)`",
+        "es_correcta": false,
+        "explicacion": "lag does not need a frame, and without a default it returns NULL for the first row."
+      },
+      {
+        "texto_opcion": "`lag(revenue, 1, 0) OVER (PARTITION BY product_id ORDER BY sale_date)`",
+        "es_correcta": true,
+        "explicacion": "lag returns the value from the preceding row; when no row exists at the offset, the specified default (0) is used instead of NULL."
+      },
+      {
+        "texto_opcion": "`lead(revenue, 1, 0) OVER (PARTITION BY product_id ORDER BY sale_date)`",
+        "es_correcta": false,
+        "explicacion": "lead returns the following row's value, so the delta would compare with the next day instead of the previous day."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Window functions",
+      "lag"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/lag"
+    ]
+  },
+  {
+    "pregunta": "A sales dashboard needs, from one query, totals per (`region`, `product`), subtotals per `region`, and a grand total. Totals per `product` alone across all regions must NOT appear, because product managers already have a separate report for that.\n\nWhich GROUP BY clause produces exactly these levels?",
+    "opciones": [
+      {
+        "texto_opcion": "`GROUP BY ROLLUP(region, product)`",
+        "es_correcta": true,
+        "explicacion": "ROLLUP(region, product) is equivalent to GROUPING SETS((region, product), (region), ()), which gives the detail rows, regional subtotals and grand total only."
+      },
+      {
+        "texto_opcion": "`GROUP BY CUBE(region, product)`",
+        "es_correcta": false,
+        "explicacion": "CUBE also produces the (product) grouping set, which the requirement excludes."
+      },
+      {
+        "texto_opcion": "`GROUP BY GROUPING SETS((region, product), (product), ())`",
+        "es_correcta": false,
+        "explicacion": "This produces product-only totals instead of regional subtotals."
+      },
+      {
+        "texto_opcion": "`GROUP BY ALL` with `region` and `product` in the SELECT list",
+        "es_correcta": false,
+        "explicacion": "GROUP BY ALL groups by all non-aggregated SELECT expressions; it produces only the (region, product) level."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Aggregations",
+      "ROLLUP",
+      "GROUPING SETS"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-groupby"
+    ]
+  },
+  {
+    "pregunta": "A query uses `GROUP BY CUBE(channel, country)`. The `country` column itself contains NULLs for some online orders, so analysts cannot tell whether a NULL in the output means \"unknown country\" or \"subtotal across all countries\".\n\nWhich addition lets them distinguish the two cases reliably?",
+    "opciones": [
+      {
+        "texto_opcion": "Add `country IS NOT NULL` in a `FILTER (WHERE ...)` clause on every aggregate function",
+        "es_correcta": false,
+        "explicacion": "FILTER only changes which rows feed the aggregate; it does not identify subtotal rows and drops the unknown-country data."
+      },
+      {
+        "texto_opcion": "Wrap the column as `coalesce(country, 'ALL')` in the SELECT list so subtotal rows are labelled",
+        "es_correcta": false,
+        "explicacion": "coalesce also replaces the real NULL countries with 'ALL', so the ambiguity remains."
+      },
+      {
+        "texto_opcion": "Replace `CUBE` with `GROUP BY channel, country WITH ROLLUP`, which never produces NULL subtotal keys",
+        "es_correcta": false,
+        "explicacion": "ROLLUP also marks subtotal levels with NULL keys, and it removes the country-only grouping sets."
+      },
+      {
+        "texto_opcion": "Select `grouping_id(channel, country)`; its `country` bit is 1 only on subtotal rows across countries",
+        "es_correcta": true,
+        "explicacion": "grouping_id assigns each grouping column a bit that is set to 1 when the row is a subtotal for that column, independent of NULLs in the data."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Aggregations",
+      "CUBE",
+      "grouping_id"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/grouping_id",
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-groupby"
+    ]
+  },
+  {
+    "pregunta": "An `order_events` table holds every status change of each order (`order_id`, `status`, `event_ts`), about 3 billion rows. A downstream job needs only the current status per order. A reviewer suggests replacing the existing window-and-filter query with a simple aggregate.\n\nWhich query returns the status of the latest event per order with a single aggregation?",
+    "opciones": [
+      {
+        "texto_opcion": "`SELECT order_id, max(status) FROM order_events GROUP BY order_id`",
+        "es_correcta": false,
+        "explicacion": "max(status) returns the alphabetically greatest status, not the status of the latest event."
+      },
+      {
+        "texto_opcion": "`SELECT order_id, max_by(status, event_ts) FROM order_events GROUP BY order_id`",
+        "es_correcta": true,
+        "explicacion": "max_by returns the value of the first expression associated with the largest value of the second expression in each group."
+      },
+      {
+        "texto_opcion": "`SELECT order_id, last_value(status) FROM order_events GROUP BY order_id`",
+        "es_correcta": false,
+        "explicacion": "last_value as an aggregate returns the last value seen, which is non-deterministic and not tied to event_ts."
+      },
+      {
+        "texto_opcion": "`SELECT order_id, max_by(event_ts, status) FROM order_events GROUP BY order_id`",
+        "es_correcta": false,
+        "explicacion": "The arguments are reversed; this returns the event_ts of the row with the greatest status value."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Aggregations",
+      "max_by"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/max_by",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/last_value"
+    ]
+  },
+  {
+    "pregunta": "A KPI query scans a 2 TB `sessions` table three times, once per metric, using three subqueries with different WHERE clauses: total sessions, mobile sessions, and the revenue from converted sessions. The team wants the same three numbers per day from a single pass over the table.\n\nWhich SELECT list achieves this?",
+    "opciones": [
+      {
+        "texto_opcion": "`count(*), count(device = 'mobile'), sum(revenue) WHERE converted` with `GROUP BY day`",
+        "es_correcta": false,
+        "explicacion": "count of a boolean counts all non-null results, true or false, and a WHERE clause cannot be attached to an individual aggregate."
+      },
+      {
+        "texto_opcion": "`count(*), count_if(device = 'mobile'), sum(revenue) FILTER (WHERE converted)` with `GROUP BY day`",
+        "es_correcta": true,
+        "explicacion": "count_if counts true values of a boolean expression, and the FILTER clause passes only matching rows to its aggregate, so all metrics come from one scan."
+      },
+      {
+        "texto_opcion": "`count(*), count_if(device = 'mobile'), sum(revenue)` with `GROUP BY day HAVING converted`",
+        "es_correcta": false,
+        "explicacion": "HAVING filters groups after aggregation and cannot restrict the input rows of one aggregate only."
+      },
+      {
+        "texto_opcion": "`count(*) OVER (PARTITION BY day)`, `count_if(...) OVER (...)` and `sum(revenue) OVER (...)` without GROUP BY",
+        "es_correcta": false,
+        "explicacion": "Window aggregates return a value for every input row instead of one row per day, which multiplies the output."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Aggregations",
+      "FILTER clause",
+      "count_if"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/count_if",
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-groupby"
+    ]
+  },
+  {
+    "pregunta": "A data quality job must list customers in `customers_df` that have no rows in `orders_df`, joining on `customer_id`. The output must contain only the columns of `customers_df`, and customers must not be repeated once per matching order.\n\nWhich PySpark expression meets these requirements?",
+    "opciones": [
+      {
+        "texto_opcion": "`customers_df.exceptAll(orders_df.select(\"customer_id\"))`",
+        "es_correcta": false,
+        "explicacion": "exceptAll compares whole rows with the same column count, so the full customer rows cannot be compared with a single-column DataFrame."
+      },
+      {
+        "texto_opcion": "`customers_df.join(orders_df, \"customer_id\", \"left_anti\")`",
+        "es_correcta": true,
+        "explicacion": "A left anti join returns the rows of the left side that have no match on the right, with only the left side's columns."
+      },
+      {
+        "texto_opcion": "`customers_df.join(orders_df, \"customer_id\", \"left_semi\")`",
+        "es_correcta": false,
+        "explicacion": "A left semi join returns left rows that do have a match, which is the opposite of the requirement."
+      },
+      {
+        "texto_opcion": "`customers_df.join(orders_df, \"customer_id\", \"left\").filter(\"customer_id IS NULL\")`",
+        "es_correcta": false,
+        "explicacion": "Using the column-name join, customer_id comes from the left side and is never NULL for customers, so the filter removes every row."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Joins",
+      "Anti join",
+      "PySpark"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-join",
+      "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/join"
+    ]
+  },
+  {
+    "pregunta": "A 40 MB `dim_store` table is joined to a large `fact_sales` table with `dim_store LEFT OUTER JOIN fact_sales`. AQE is enabled, and the team raised `spark.databricks.adaptive.autoBroadcastJoinThreshold` to 100 MB, yet the Spark UI still shows a sort merge join and `dim_store` is never broadcast.\n\nWhat is the most likely explanation?",
+    "opciones": [
+      {
+        "texto_opcion": "AQE requires that the `dim_store` table have up-to-date column statistics before it can broadcast it",
+        "es_correcta": false,
+        "explicacion": "AQE uses runtime statistics collected at exchanges; it does not depend on stored table statistics."
+      },
+      {
+        "texto_opcion": "AQE is disabled on queries that contain an outer join, so no runtime re-optimization takes place",
+        "es_correcta": false,
+        "explicacion": "AQE applies to non-streaming queries with at least one exchange, which this query has."
+      },
+      {
+        "texto_opcion": "AQE only converts joins whose small side is below the static 10 MB threshold, ignoring the adaptive setting",
+        "es_correcta": false,
+        "explicacion": "The adaptive threshold (default 30 MB) is the one AQE uses for runtime switching; the blocker here is the join type."
+      },
+      {
+        "texto_opcion": "AQE cannot broadcast the left side of a LEFT OUTER JOIN, so `dim_store` is not eligible to be the broadcast side",
+        "es_correcta": true,
+        "explicacion": "The AQE FAQ lists this exact case: some join types cannot broadcast one side, for example the left side of a LEFT OUTER JOIN."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Joins",
+      "AQE",
+      "Broadcast"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/aqe"
+    ]
+  },
+  {
+    "pregunta": "A nightly job runs a `FULL OUTER JOIN` between two large tables on `customer_id`. One key accounts for 30% of the rows, and the Spark UI shows a single straggler task in the join stage. AQE and `spark.sql.adaptive.skewJoin.enabled` are at their defaults, the skewed partition is 9 GB and the median partition is 200 MB.\n\nWhy does AQE not split the skewed partition?",
+    "opciones": [
+      {
+        "texto_opcion": "Skew handling requires an explicit `/*+ SKEW('table') */` hint, because AQE only coalesces small partitions",
+        "es_correcta": false,
+        "explicacion": "Skew join handling is one of AQE's features and runs automatically; Databricks recommends it over the retired skew hint."
+      },
+      {
+        "texto_opcion": "AQE handles skew only in broadcast hash joins, and this join is a sort merge join",
+        "es_correcta": false,
+        "explicacion": "AQE handles skew only in shuffle-based joins (sort merge and shuffle hash) and never in broadcast joins."
+      },
+      {
+        "texto_opcion": "The partition does not exceed both thresholds, five times the median and 256 MB, so it is not treated as skewed",
+        "es_correcta": false,
+        "explicacion": "9 GB is far above both 5 x 200 MB and 256 MB, so the size conditions are met."
+      },
+      {
+        "texto_opcion": "AQE does not optimize skew for full outer joins on either side, even when a partition meets the size thresholds",
+        "es_correcta": true,
+        "explicacion": "The AQE documentation's skew table shows FULL OUTER as not optimized on the left or right side."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Joins",
+      "Data skew",
+      "AQE"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/aqe",
+      "https://docs.databricks.com/aws/en/optimizations/skew-join"
+    ]
+  },
+  {
+    "pregunta": "On a classic cluster, a query attributes 2 billion click events to user sessions:\n\n```sql\nSELECT e.*, s.session_id\nFROM events e JOIN sessions s\n  ON e.user_id = s.user_id\n AND e.event_ts >= s.start_ts AND e.event_ts < s.end_ts\n```\n\n`user_id` is a BIGINT. The join is extremely slow, and the profile suggests binning is being applied to `user_id` rather than to the timestamp range. Which change follows Databricks guidance?",
+    "opciones": [
+      {
+        "texto_opcion": "Add a `/*+ BROADCAST(events) */` hint so the large events table is sent to every executor",
+        "es_correcta": false,
+        "explicacion": "Broadcasting a 2-billion-row table is not viable, and it does not address the inefficient range condition."
+      },
+      {
+        "texto_opcion": "Convert the join to a `FULL OUTER JOIN` so that the range join optimization can be applied to both sides",
+        "es_correcta": false,
+        "explicacion": "Range join optimization supports INNER and specific LEFT/RIGHT OUTER joins only, not full outer joins."
+      },
+      {
+        "texto_opcion": "Cast both `user_id` columns to STRING in the equality and add a `RANGE_JOIN` hint with a suitable bin size",
+        "es_correcta": true,
+        "explicacion": "Numeric equality columns may be treated as range-join candidates; casting them to STRING excludes them so the range join optimization applies to the timestamp condition."
+      },
+      {
+        "texto_opcion": "Rewrite the timestamp condition as `e.event_ts BETWEEN s.start_ts AND s.end_ts` to disable binning entirely",
+        "es_correcta": false,
+        "explicacion": "BETWEEN is also a point-in-interval form; it changes the boundary semantics without fixing the binning of user_id."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Joins",
+      "Range join"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/range-join"
+    ]
+  },
+  {
+    "pregunta": "Two regional DataFrames must be appended into one. `emea_df` has columns `(order_id, amount, currency)`; `apac_df` has `(currency, order_id, amount, channel)`. A previous attempt with `union` silently put currency codes into the `order_id` column.\n\nWhich call combines them correctly and keeps `channel`, filling it with NULL for EMEA rows?",
+    "opciones": [
+      {
+        "texto_opcion": "`emea_df.join(apac_df, \"order_id\", \"full_outer\")` so that every column from both sides is preserved",
+        "es_correcta": false,
+        "explicacion": "A join matches rows side by side and duplicates the common columns; it does not append rows."
+      },
+      {
+        "texto_opcion": "`emea_df.unionByName(apac_df, allowMissingColumns=True)`",
+        "es_correcta": true,
+        "explicacion": "unionByName resolves columns by name rather than position, and allowMissingColumns=True fills columns missing on one side with NULL."
+      },
+      {
+        "texto_opcion": "`emea_df.union(apac_df.select(emea_df.columns))` to align the column order before appending",
+        "es_correcta": false,
+        "explicacion": "This aligns order but drops channel, which must be kept."
+      },
+      {
+        "texto_opcion": "`emea_df.unionByName(apac_df)` with the default arguments",
+        "es_correcta": false,
+        "explicacion": "With allowMissingColumns=False (the default), the differing column sets cause the union to fail."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "PySpark",
+      "unionByName",
+      "Schema drift"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/unionByName"
+    ]
+  },
+  {
+    "pregunta": "A product dashboard shows daily distinct users from a 15-billion-row clickstream table. `count(DISTINCT user_id)` per day causes heavy shuffles, and the product team accepts an error of about 5% in exchange for much faster results.\n\nWhich PySpark aggregation fits best?",
+    "opciones": [
+      {
+        "texto_opcion": "`df.groupBy(\"day\").agg(F.approx_count_distinct(\"user_id\"))` with the default `rsd`",
+        "es_correcta": true,
+        "explicacion": "approx_count_distinct estimates the distinct count with a default maximum relative standard deviation of 0.05, matching the accepted error."
+      },
+      {
+        "texto_opcion": "`df.groupBy(\"day\").agg(F.approx_count_distinct(\"user_id\", rsd=0.001))` for better accuracy",
+        "es_correcta": false,
+        "explicacion": "The docs note that with rsd below 0.01 it is more efficient to use count_distinct, which defeats the purpose."
+      },
+      {
+        "texto_opcion": "`df.dropDuplicates([\"user_id\"]).groupBy(\"day\").count()`",
+        "es_correcta": false,
+        "explicacion": "dropDuplicates on user_id keeps one row per user across all days, so users would be counted on only one day."
+      },
+      {
+        "texto_opcion": "`df.groupBy(\"day\").agg(F.size(F.collect_set(\"user_id\")))`",
+        "es_correcta": false,
+        "explicacion": "collect_set materialises every distinct ID per day in memory, which is heavier than an exact distinct count."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Aggregations",
+      "approx_count_distinct",
+      "Performance"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/pyspark/reference/functions/approx_count_distinct",
+      "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/dropDuplicates"
+    ]
+  },
+  {
+    "pregunta": "During a performance review, an engineer runs `EXPLAIN` on a SQL query and sees a `SortMergeJoin`. The Spark UI for the same query, executed a minute earlier, shows a `BroadcastHashJoin` for that join, and the plan has an `AdaptiveSparkPlan` root with `isFinalPlan=true`.\n\nWhat explains the difference?",
+    "opciones": [
+      {
+        "texto_opcion": "The table statistics were refreshed between the two runs, so the optimizer chose a different static plan",
+        "es_correcta": false,
+        "explicacion": "AdaptiveSparkPlan with isFinalPlan=true indicates the runtime AQE plan, not a new static choice."
+      },
+      {
+        "texto_opcion": "SQL `EXPLAIN` does not run the query, so it shows only the initial plan; AQE switched the join to broadcast at runtime",
+        "es_correcta": true,
+        "explicacion": "AQE re-optimizes using runtime statistics; SQL EXPLAIN cannot show those changes, while the Spark UI shows the current or final plan."
+      },
+      {
+        "texto_opcion": "The Spark UI shows the logical plan while `EXPLAIN` shows the physical plan, so the join strategies are labelled differently",
+        "es_correcta": false,
+        "explicacion": "Both show physical join nodes; the difference comes from AQE re-optimization at runtime."
+      },
+      {
+        "texto_opcion": "`EXPLAIN` always assumes AQE is disabled because the `spark.databricks.optimizer.adaptive.enabled` default is false",
+        "es_correcta": false,
+        "explicacion": "AQE is enabled by default (the property defaults to true)."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Joins",
+      "AQE",
+      "Query plans"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/aqe"
+    ]
+  },
+  {
+    "pregunta": "A query joins `orders` (2 TB) with `promo` (300 MB). An engineer adds `/*+ MERGE(orders), BROADCAST(promo) */` to the SELECT. A colleague asks which strategy Databricks SQL will try to use, since hints with different strategies were placed on the two sides.\n\nWhich answer is correct?",
+    "opciones": [
+      {
+        "texto_opcion": "Broadcast join, because BROADCAST has priority over MERGE when different strategy hints are on the two sides",
+        "es_correcta": true,
+        "explicacion": "Databricks SQL prioritizes hints as BROADCAST over MERGE over SHUFFLE_HASH over SHUFFLE_REPLICATE_NL."
+      },
+      {
+        "texto_opcion": "Neither, because conflicting hints raise an error and the query fails during analysis",
+        "es_correcta": false,
+        "explicacion": "Conflicting strategy hints are resolved by the documented priority order; no error is raised."
+      },
+      {
+        "texto_opcion": "Sort merge join, because the hint on the larger table takes precedence over the hint on the smaller one",
+        "es_correcta": false,
+        "explicacion": "Priority is defined by hint type, not by table size."
+      },
+      {
+        "texto_opcion": "Shuffle hash join, because the optimizer falls back to it when two different hints conflict",
+        "es_correcta": false,
+        "explicacion": "There is no fallback to shuffle hash; BROADCAST wins over MERGE."
+      }
+    ],
+    "tags": [
+      "3.1",
+      "Joins",
+      "Join hints"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-hints"
+    ]
+  }
+]
