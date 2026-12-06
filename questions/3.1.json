@@ -1,36 +1,36 @@
 [
   {
-    "pregunta": "For each `customer_id`, keep only the most recent row by `updated_at`. Which PySpark is correct and scalable?",
+    "pregunta": "An IoT team needs the number of readings per device for fixed, non-overlapping 10-minute intervals (for example 12:00-12:10, 12:10-12:20) from a DataFrame with an `event_ts` TIMESTAMP column. Which PySpark aggregation returns one row per device per interval?",
     "opciones": [
       {
-        "texto_opcion": "`df.orderBy(F.col('updated_at').desc()).dropDuplicates(['customer_id'])`",
-        "es_correcta": false,
-        "explicacion": "`dropDuplicates` does not guarantee which row is kept after a sort in a distributed plan."
-      },
-      {
-        "texto_opcion": "`w = Window.partitionBy('customer_id').orderBy(F.col('updated_at').desc())` then `df.withColumn('rn', F.row_number().over(w)).filter('rn = 1').drop('rn')`",
+        "texto_opcion": "`df.groupBy(\"device_id\", F.window(\"event_ts\", \"10 minutes\")).count()`",
         "es_correcta": true,
-        "explicacion": "`row_number` over a partitioned, descending window picks exactly one latest row per key while keeping all columns."
+        "explicacion": "`window` buckets rows into time windows; without a slide duration the windows are tumbling (fixed and non-overlapping), so each reading is counted once per device and interval."
       },
       {
-        "texto_opcion": "`df.orderBy(F.desc('updated_at')).groupBy('customer_id').agg(F.first('updated_at'), F.first('amount'))`",
+        "texto_opcion": "`df.groupBy(\"device_id\", F.window(\"event_ts\", \"10 minutes\", \"5 minutes\")).count()`",
         "es_correcta": false,
-        "explicacion": "`first` after a sort is not deterministic in a distributed aggregation, and every column must be listed by hand."
+        "explicacion": "A slide duration shorter than the window creates overlapping sliding windows, so each reading is counted in two windows."
       },
       {
-        "texto_opcion": "`df.groupBy('customer_id').agg(F.max('updated_at').alias('updated_at'))`",
+        "texto_opcion": "`df.withColumn(\"n\", F.count(\"*\").over(Window.partitionBy(\"device_id\").orderBy(\"event_ts\").rowsBetween(-9, 0)))`",
         "es_correcta": false,
-        "explicacion": "Returns only the key and max timestamp, losing the other columns."
+        "explicacion": "This is a per-row rolling count over the last 10 rows; it keeps every row and is not tied to 10-minute intervals."
+      },
+      {
+        "texto_opcion": "`df.groupBy(\"device_id\", F.date_trunc(\"minute\", \"event_ts\")).count()`",
+        "es_correcta": false,
+        "explicacion": "Truncating to the minute produces 1-minute buckets, not 10-minute intervals."
       }
     ],
     "tags": [
       "3.1",
-      "Window functions",
-      "Latest record"
+      "Aggregations",
+      "Time windows",
+      "PySpark"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/language-manual/functions/row_number",
-      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-window-functions"
+      "https://docs.databricks.com/aws/en/pyspark/reference/functions/window"
     ]
   },
   {
@@ -101,7 +101,7 @@
     ]
   },
   {
-    "pregunta": "A 4 TB fact table is joined to a 30 MB dimension table on `product_id`. The dimension is larger than the configured auto-broadcast threshold, and the query plan shows a SortMergeJoin with a multi-terabyte shuffle. Which change most directly removes the large shuffle?",
+    "pregunta": "A 4 TB fact table is joined to a 200 MB dimension table on `product_id`. The dimension is larger than the configured auto-broadcast threshold, and the query plan shows a SortMergeJoin with a multi-terabyte shuffle. Which change most directly removes the large shuffle?",
     "opciones": [
       {
         "texto_opcion": "Repartition both tables by `product_id` into four times `spark.sql.shuffle.partitions` partitions before joining",

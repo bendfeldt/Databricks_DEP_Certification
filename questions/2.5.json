@@ -205,73 +205,70 @@
     ]
   },
   {
-    "pregunta": "An analyst has `USE CATALOG`, `USE SCHEMA` and `SELECT` on the foreign catalog `crm_sqlserver` and queries it successfully from a serverless SQL warehouse. When she runs the same query from her personal all-purpose cluster in dedicated access mode, it fails with a permission error. She is not the owner of the underlying connection.\n\nWhat explains the behaviour, and what is the simplest fix?",
+    "pregunta": "An analyst can query the foreign catalog `crm_pg` from a serverless SQL warehouse, but the same query fails when she runs it on an older classic SQL warehouse. Her grants are correct. What is the most likely cause?",
     "opciones": [
       {
-        "texto_opcion": "The cluster is caching an old copy of her grants; run `REFRESH FOREIGN CATALOG crm_sqlserver` and retry the query",
-        "es_correcta": false,
-        "explicacion": "REFRESH FOREIGN refreshes the mirrored metadata of the external objects; it does not affect permission checks."
-      },
-      {
-        "texto_opcion": "Dedicated access mode requires owning the connection to query it; use standard access mode or serverless compute",
+        "texto_opcion": "Lakehouse Federation requires a Pro or serverless SQL warehouse; classic warehouses are not supported",
         "es_correcta": true,
-        "explicacion": "The docs state that on dedicated access mode you must own the underlying connection, while on standard access mode and serverless compute the normal catalog privileges apply."
+        "explicacion": "Databricks requires SQL warehouses used for query federation to be Pro or serverless (version 2023.40 or above)."
       },
       {
-        "texto_opcion": "Lakehouse Federation is supported only on SQL warehouses; all-purpose clusters must read the source with a JDBC data source instead",
+        "texto_opcion": "Foreign catalogs can be queried only from notebooks",
         "es_correcta": false,
-        "explicacion": "Clusters on Databricks Runtime 13.3 LTS or above in standard or dedicated access mode are supported."
+        "explicacion": "Federated queries also run on Pro and serverless SQL warehouses, as the serverless query shows."
       },
       {
-        "texto_opcion": "Dedicated clusters need `CREATE FOREIGN CATALOG` on the connection to read foreign data; ask the owner to grant it to her",
+        "texto_opcion": "Her SELECT grant applies only to serverless compute",
         "es_correcta": false,
-        "explicacion": "The docs explicitly say CREATE FOREIGN CATALOG on the connection is not sufficient on dedicated access mode; ownership is required."
+        "explicacion": "Unity Catalog privileges do not depend on the compute type used."
+      },
+      {
+        "texto_opcion": "The classic warehouse must be granted CREATE FOREIGN CATALOG",
+        "es_correcta": false,
+        "explicacion": "Privileges are granted to principals, not warehouses, and CREATE FOREIGN CATALOG is for creating catalogs, not querying them."
       }
     ],
     "tags": [
       "2.5",
       "Lakehouse Federation",
-      "Access mode",
-      "Troubleshooting"
+      "compute"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/query-federation/foreign-catalogs",
       "https://docs.databricks.com/aws/en/query-federation/database-federation"
     ]
   },
   {
-    "pregunta": "A team federates three sources into Unity Catalog: a PostgreSQL database (query federation), an AWS Glue catalog (catalog federation), and the workspace's own legacy Hive metastore (catalog federation). A pipeline needs to write rows back into one of the federated sources through Unity Catalog.\n\nWhich statement about write support is true?",
+    "pregunta": "A pipeline must insert correction rows into a PostgreSQL table that analysts already query through the foreign catalog `pg_cat`. The engineer tries `INSERT INTO pg_cat.public.corrections ...` and it fails. Why?",
     "opciones": [
       {
-        "texto_opcion": "The Glue foreign catalog is writable because catalog federation reads object storage directly, while the others are read-only",
+        "texto_opcion": "The engineer lacks `MODIFY` on the foreign table; granting it allows the insert",
         "es_correcta": false,
-        "explicacion": "Federated external catalogs such as Glue allow reads only; only internal Hive metastores allow reads and writes."
+        "explicacion": "Query federation is read-only; no privilege makes a PostgreSQL foreign table writable."
       },
       {
-        "texto_opcion": "The PostgreSQL foreign catalog is writable if the group is granted `MODIFY`, while catalog-federated sources are read-only",
-        "es_correcta": false,
-        "explicacion": "MODIFY cannot be granted on foreign tables because they are read-only; query federation does not support writes."
-      },
-      {
-        "texto_opcion": "All three are writable once the Read and write privilege preset is applied to the group in Catalog Explorer",
-        "es_correcta": false,
-        "explicacion": "The preset only grants Unity Catalog privileges; it cannot make a read-only federated source writable."
-      },
-      {
-        "texto_opcion": "Only the federated internal legacy Hive metastore is writable; the PostgreSQL and Glue catalogs are read-only",
+        "texto_opcion": "Query federation is read-only; writes must go to PostgreSQL through another path, such as the application or a JDBC write",
         "es_correcta": true,
-        "explicacion": "Lakehouse Federation queries are read-only, with the documented exception of a federated workspace legacy Hive metastore, whose foreign tables are writeable."
+        "explicacion": "Lakehouse Federation provides read-only access to external databases; queries against foreign catalogs are read-only."
+      },
+      {
+        "texto_opcion": "Inserts work only from a serverless SQL warehouse",
+        "es_correcta": false,
+        "explicacion": "Writes are not supported from any compute type for query federation."
+      },
+      {
+        "texto_opcion": "The foreign catalog must be refreshed before it accepts writes",
+        "es_correcta": false,
+        "explicacion": "Refreshing updates metadata; it does not enable writes."
       }
     ],
     "tags": [
       "2.5",
       "Lakehouse Federation",
-      "Write support",
-      "Catalog federation"
+      "read-only"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/query-federation/database-federation",
-      "https://docs.databricks.com/aws/en/query-federation/catalog-federation"
+      "https://docs.databricks.com/aws/en/query-federation/",
+      "https://docs.databricks.com/aws/en/query-federation/database-federation"
     ]
   },
   {
@@ -317,9 +314,9 @@
         "explicacion": "remote_query runs SQL written in the remote dialect and returns its results; it does not show the translation of Databricks SQL."
       },
       {
-        "texto_opcion": "Run `EXPLAIN FORMATTED` on the query, or open the foreign data source scan node in the Query Profile graph view",
+        "texto_opcion": "Run `EXPLAIN FORMATTED` on the query to see the statement sent to SQL Server",
         "es_correcta": true,
-        "explicacion": "Databricks documents both ways to view the system-generated SQL that query federation pushes down to the source."
+        "explicacion": "Databricks documents EXPLAIN FORMATTED as the way to see which query will be sent to the remote database; adaptive execution may change the final query slightly."
       },
       {
         "texto_opcion": "Run `DESCRIBE CONNECTION` on the SQL Server connection, which lists the statements recently pushed down",
@@ -329,7 +326,7 @@
       {
         "texto_opcion": "Query `system.query.history` and read the `statement_text` of the run, which holds the statement sent to SQL Server",
         "es_correcta": false,
-        "explicacion": "Query history records the statement submitted to Databricks; the documented way to see the generated remote SQL is EXPLAIN FORMATTED or the Query Profile scan node."
+        "explicacion": "Query history records the statement submitted to Databricks, not the translated statement sent to the source; EXPLAIN FORMATTED shows that."
       }
     ],
     "tags": [
@@ -339,12 +336,12 @@
       "Troubleshooting"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/query-federation/database-federation",
-      "https://docs.databricks.com/aws/en/query-federation/performance-recommendations"
+      "https://docs.databricks.com/aws/en/query-federation/performance-recommendations",
+      "https://docs.databricks.com/aws/en/query-federation/database-federation"
     ]
   },
   {
-    "pregunta": "A job reads a 40-million-row PostgreSQL table through a foreign catalog on Databricks Runtime 16.4 LTS. It fails with an executor out-of-memory error. The Spark UI shows that a single task receives the entire result set over one stream.\n\nWhich change directly addresses the memory problem with the least redesign?",
+    "pregunta": "A job reads a 40-million-row PostgreSQL table through a foreign catalog and fails with an executor out-of-memory error. The Spark UI shows that a single task receives the whole result set at once. Which change directly addresses the memory problem with the least redesign?",
     "opciones": [
       {
         "texto_opcion": "Query the table `WITH ('fetchSize' 100000)` so the connector reads rows in batches rather than fetching them all at once",
@@ -379,103 +376,105 @@
     ]
   },
   {
-    "pregunta": "An engineer enables parallel reads on a federated Oracle table whose numeric key `id` ranges from 1 to 5,000,000:\n\n```sql\nSELECT * FROM ora_cat.ops.events WITH (\n  'numPartitions' 8, 'partitionColumn' 'id',\n  'lowerBound' 1, 'upperBound' 1000000)\n```\n\nA reviewer worries that rows with `id` above 1,000,000 will be missing from the result. What actually happens?",
+    "pregunta": "A team is retiring a small reference database in MySQL. They have a foreign catalog over it and want a one-time copy of the `countries` table as a managed Delta table in Unity Catalog. What is the simplest approach?",
     "opciones": [
       {
-        "texto_opcion": "Rows with `id` above 1,000,000 are filtered out, because the bounds are pushed down as a `WHERE` clause on Oracle",
-        "es_correcta": false,
-        "explicacion": "The bounds do not filter the table; they only determine stride."
-      },
-      {
-        "texto_opcion": "The query fails, because `upperBound` must equal the actual maximum of the partition column",
-        "es_correcta": false,
-        "explicacion": "No such validation is documented; the bounds are hints for partition stride."
-      },
-      {
-        "texto_opcion": "Oracle ignores the options, because parallel reads are supported only for Snowflake through `partition_size_in_mb`",
-        "es_correcta": false,
-        "explicacion": "Oracle is in the documented list of JDBC connectors that support parallel reads."
-      },
-      {
-        "texto_opcion": "All rows are returned; the bounds only set the partition stride, so the uneven split may leave one partition with most rows",
+        "texto_opcion": "`CREATE TABLE main.ref.countries AS SELECT * FROM mysql_cat.ref.countries`",
         "es_correcta": true,
-        "explicacion": "The docs state that lowerBound and upperBound are used only to decide the partition stride, not to filter rows; all rows are partitioned and returned."
+        "explicacion": "Foreign tables can be queried with standard SQL, so a CTAS from the foreign catalog writes a one-time copy to a managed table."
+      },
+      {
+        "texto_opcion": "Set up a Lakeflow Connect gateway with continuous change capture",
+        "es_correcta": false,
+        "explicacion": "A continuous CDC pipeline is unnecessary for a one-time copy of a small table being retired."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE mysql_cat.ref.countries SET MANAGED`",
+        "es_correcta": false,
+        "explicacion": "Foreign tables from query federation are read-only mirrors; they cannot be converted in place into managed Delta tables this way."
+      },
+      {
+        "texto_opcion": "Export the table to CSV manually and upload it to a volume",
+        "es_correcta": false,
+        "explicacion": "This adds manual steps when the data is already queryable through the foreign catalog."
       }
     ],
     "tags": [
       "2.5",
       "Lakehouse Federation",
-      "Parallel reads"
+      "migration"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/query-federation/performance-recommendations"
+      "https://docs.databricks.com/aws/en/query-federation/database-federation",
+      "https://docs.databricks.com/aws/en/query-federation/"
     ]
   },
   {
-    "pregunta": "To hide some columns, an engineer created a Databricks view `fed_views.orders_v` over the federated PostgreSQL table `pg_cat.public.orders`. Parallel-read options added to queries on the view (`numPartitions`, `partitionColumn`, `lowerBound`, `upperBound`) do not parallelize the read, although they work on the base foreign table.\n\nHow should the engineer get parallel reads while still exposing a reduced set of columns?",
+    "pregunta": "A PostgreSQL server hosts two databases, `sales` and `hr`. A Unity Catalog connection to the server already exists. Each database must be exposed to a different team with separate permissions. What should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Add `fetchSize` to the view definition, which turns on parallel reads for views over foreign tables",
-        "es_correcta": false,
-        "explicacion": "fetchSize reads in batches but not in parallel."
-      },
-      {
-        "texto_opcion": "Create the view in the PostgreSQL database and query it through the foreign catalog with the parallel-read options",
+        "texto_opcion": "Create two foreign catalogs on the same connection, one per database, and grant each team access to its catalog",
         "es_correcta": true,
-        "explicacion": "Parallel reads are not supported on a Databricks-created view that references a federated table; Databricks recommends creating the view in the source database instead."
+        "explicacion": "A foreign catalog mirrors one database, selected with the database option of CREATE FOREIGN CATALOG ... USING CONNECTION, and permissions are granted per catalog."
       },
       {
-        "texto_opcion": "Grant the readers `USE CONNECTION` on the PostgreSQL connection so the view can open several JDBC sessions",
+        "texto_opcion": "Create one foreign catalog; both databases appear as schemas",
         "es_correcta": false,
-        "explicacion": "USE CONNECTION is about using or viewing the connection, not about enabling parallel reads."
+        "explicacion": "For PostgreSQL the foreign catalog is created for a specific database with the database option."
       },
       {
-        "texto_opcion": "Recreate the Databricks view as a temporary view, because parallel-read options are only blocked on persistent views",
+        "texto_opcion": "Create two connections with identical credentials",
         "es_correcta": false,
-        "explicacion": "The documented limitation applies to Databricks-created views over federated tables; the fix is a source-side view."
+        "explicacion": "Several foreign catalogs can use the same connection; duplicating connections duplicates credentials."
+      },
+      {
+        "texto_opcion": "Grant both teams USE CONNECTION and let them query with JDBC",
+        "es_correcta": false,
+        "explicacion": "This bypasses foreign catalog governance and table-level privileges."
       }
     ],
     "tags": [
       "2.5",
       "Lakehouse Federation",
-      "Parallel reads",
-      "Views"
+      "foreign catalog"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/query-federation/performance-recommendations"
+      "https://docs.databricks.com/aws/en/query-federation/postgresql",
+      "https://docs.databricks.com/aws/en/query-federation/database-federation"
     ]
   },
   {
-    "pregunta": "Join pushdown for federated queries is enabled for a PostgreSQL foreign catalog, and the compute meets the runtime requirements. Analysts report that some federated queries are still slow because both tables are fetched in full before joining. Which of the following queries can have its join pushed down to PostgreSQL?",
+    "pregunta": "The password of the service account used by a PostgreSQL connection is rotated every 90 days. Three foreign catalogs use this connection. How should the team apply the new password?",
     "opciones": [
       {
-        "texto_opcion": "`SELECT * FROM (SELECT * FROM pg.s.orders LIMIT 100) o JOIN pg.s.customers c ON o.cust_id = c.id`",
-        "es_correcta": false,
-        "explicacion": "A limit in a branch below the join prevents join pushdown."
-      },
-      {
-        "texto_opcion": "`SELECT * FROM (SELECT cust_id, COUNT(*) n FROM pg.s.orders GROUP BY cust_id) o JOIN pg.s.customers c ON o.cust_id = c.id`",
-        "es_correcta": false,
-        "explicacion": "A join on top of an aggregate cannot be pushed down, because aggregates below a join are unsupported child nodes."
-      },
-      {
-        "texto_opcion": "`SELECT * FROM pg.s.orders o FULL OUTER JOIN pg.s.customers c ON o.cust_id = c.id`",
-        "es_correcta": false,
-        "explicacion": "Only inner, left-outer and right-outer joins are supported for pushdown on PostgreSQL."
-      },
-      {
-        "texto_opcion": "`SELECT COUNT(*) FROM pg.s.orders o INNER JOIN pg.s.customers c ON o.cust_id = c.id`",
+        "texto_opcion": "Update the connection's options with `ALTER CONNECTION`, referencing the new secret; all foreign catalogs on it use the updated credential",
         "es_correcta": true,
-        "explicacion": "An aggregate on top of a join can be pushed down; the join's children are plain scans, which are supported."
+        "explicacion": "ALTER CONNECTION changes connection options, and credentials should be given with the secret function; foreign catalogs take their credentials from the connection."
+      },
+      {
+        "texto_opcion": "Recreate the three foreign catalogs with the new password",
+        "es_correcta": false,
+        "explicacion": "Foreign catalogs do not store credentials, and recreating them would drop their grants."
+      },
+      {
+        "texto_opcion": "Update the password in each analyst's notebook",
+        "es_correcta": false,
+        "explicacion": "Analysts never handle the password; it is stored in the connection."
+      },
+      {
+        "texto_opcion": "Grant the new password as a privilege on the catalogs",
+        "es_correcta": false,
+        "explicacion": "Passwords are not privileges; they are connection options."
       }
     ],
     "tags": [
       "2.5",
       "Lakehouse Federation",
-      "Join pushdown"
+      "connection credentials"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/query-federation/performance-recommendations"
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-connection",
+      "https://docs.databricks.com/aws/en/query-federation/database-federation"
     ]
   },
   {
@@ -512,27 +511,27 @@
     ]
   },
   {
-    "pregunta": "An engineer exposes a Snowflake aggregate to business users by creating a view that calls `remote_query('snow_conn', database => 'ANALYTICS', query => '...')`, and grants `SELECT` on the view to the `bi_users` group. The group has no privileges on `snow_conn`.\n\nWhat determines whether `bi_users` can read data through the view?",
+    "pregunta": "An engineer exposes a Snowflake aggregate to business users by creating a view that calls `remote_query('snow_conn', ...)` and grants `SELECT` on the view to the `bi_users` group. The group has no privileges on `snow_conn`. Can `bi_users` read data through the view?",
     "opciones": [
       {
-        "texto_opcion": "The view owner must have `USE CONNECTION` on `snow_conn`; the connection check runs with the owner's privileges",
+        "texto_opcion": "Yes; SELECT on a view that wraps remote_query is enough, because connection access can be delegated through views",
         "es_correcta": true,
-        "explicacion": "Databricks documents that when users query a view wrapping remote_query, the connection access check uses the view owner's privileges, so users need only SELECT on the view."
+        "explicacion": "To use remote_query you need USE CONNECTION on the connection or SELECT on a view that wraps the function."
       },
       {
-        "texto_opcion": "Views cannot wrap `remote_query`; the engineer must create a foreign catalog and grant `SELECT` on its tables",
+        "texto_opcion": "No; views cannot wrap remote_query, so a foreign catalog is required",
         "es_correcta": false,
         "explicacion": "Wrapping remote_query in a view is the documented way to delegate access."
       },
       {
-        "texto_opcion": "Each member of `bi_users` must also be granted `USE CONNECTION`, since the check runs as the querying user",
+        "texto_opcion": "No; each member must also be granted USE CONNECTION on `snow_conn`",
         "es_correcta": false,
-        "explicacion": "The connection check for a view uses the owner's privileges; delegation through the view is the documented way to avoid granting USE CONNECTION."
+        "explicacion": "Users with SELECT on a view that wraps remote_query do not need USE CONNECTION themselves."
       },
       {
-        "texto_opcion": "The group needs `CREATE FOREIGN CATALOG` on `snow_conn`, because `remote_query` creates a temporary foreign catalog",
+        "texto_opcion": "No; the group needs CREATE FOREIGN CATALOG on `snow_conn`",
         "es_correcta": false,
-        "explicacion": "remote_query does not create foreign catalogs; it requires USE CONNECTION (or SELECT on a wrapping view)."
+        "explicacion": "remote_query does not create foreign catalogs; it requires USE CONNECTION or SELECT on a wrapping view."
       }
     ],
     "tags": [
@@ -546,7 +545,7 @@
     ]
   },
   {
-    "pregunta": "A Redshift database mirrored as a foreign catalog receives new columns several times a week. Interactive Databricks users see the new columns, but an external engine that reads the same foreign tables through Unity Catalog keeps seeing an outdated schema. The first query after the catalog was created was also very slow.\n\nWhat does Databricks recommend?",
+    "pregunta": "A Redshift database mirrored as a foreign catalog gets new columns several times a week. Databricks users see them, but an external engine that reads the same foreign tables through Unity Catalog keeps seeing an outdated schema. What does Databricks recommend?",
     "opciones": [
       {
         "texto_opcion": "Drop and recreate the foreign catalog after every schema change, because foreign catalogs snapshot metadata only at creation",
@@ -615,7 +614,7 @@
     ]
   },
   {
-    "pregunta": "A team federates an external Hive metastore that several engineers can still modify directly, including changing table locations. The governance lead worries that a user with `SELECT` on a harmless federated table could repoint it in Hive to a sensitive storage path that Unity Catalog can already access.\n\nWhich control addresses this risk?",
+    "pregunta": "A team federates an external Hive metastore whose users can still change table locations directly in Hive. The governance lead wants to make sure federated tables can only point to approved cloud storage paths. Which control addresses this?",
     "opciones": [
       {
         "texto_opcion": "Remove `USE CONNECTION` from all users, so they cannot alter Hive table locations through Databricks",
@@ -650,104 +649,103 @@
     ]
   },
   {
-    "pregunta": "An executive dashboard on a serverless SQL warehouse queries a federated PostgreSQL sales table directly. Each refresh re-runs the same heavy aggregation against the production database, and the team notices the warehouse result cache never serves these queries. The data only needs to be refreshed hourly.\n\nWhat should the engineer do?",
+    "pregunta": "An executive dashboard on a serverless SQL warehouse queries a federated PostgreSQL sales table directly. Each refresh reruns the same heavy aggregation on the production database, and the warehouse result cache never serves these queries. Hourly freshness is enough. What should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Set `use_cached_result = true` on the dashboard queries so the warehouse stores the federated results",
+        "texto_opcion": "Set `use_cached_result = true` on the dashboard queries",
         "es_correcta": false,
-        "explicacion": "The docs state that use_cached_result does not apply to queries against federated sources."
-      },
-      {
-        "texto_opcion": "Run `CACHE TABLE` on the foreign table at the start of every hour from a Lakeflow Job",
-        "es_correcta": false,
-        "explicacion": "Databricks caching is not supported for federated queries; a materialized view is the documented pattern."
+        "explicacion": "Result cache and disk cache are not supported for federated queries, so use_cached_result does not apply."
       },
       {
         "texto_opcion": "Create a materialized view over the federated table, refresh it hourly, and point the dashboard at it",
         "es_correcta": true,
-        "explicacion": "Query caching (result and disk cache) is not supported for federated queries, and Databricks recommends loading external data with query federation when creating materialized views."
+        "explicacion": "Databricks recommends loading external data with query federation into materialized views; the dashboard then reads precomputed results instead of hitting the source on every refresh."
       },
       {
-        "texto_opcion": "Add `WITH ('fetchSize' 100000)` to the dashboard queries, which enables the disk cache for federated scans",
+        "texto_opcion": "Add `fetchSize` to the dashboard queries",
         "es_correcta": false,
-        "explicacion": "fetchSize controls rows per round trip; it does not enable caching."
+        "explicacion": "fetchSize controls batch size for reading rows; it does not cache results or reduce source load."
+      },
+      {
+        "texto_opcion": "Grant the dashboard users direct access to PostgreSQL",
+        "es_correcta": false,
+        "explicacion": "This bypasses governance and still runs every query against production."
       }
     ],
     "tags": [
       "2.5",
       "Lakehouse Federation",
-      "Materialized views",
-      "Caching"
+      "materialized views",
+      "performance"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/query-federation/database-federation"
     ]
   },
   {
-    "pregunta": "A Snowflake foreign catalog was created successfully. Most tables can be queried, but `SELECT order_id, amount FROM snow_cat.sales.orders` fails with an \"Unsupported type\" error. The Snowflake table has an additional column of type `VECTOR` that the query does not reference.\n\nWhat is the recommended workaround?",
+    "pregunta": "Analysts need ad hoc, governed access to a few Google BigQuery tables to join them with lakehouse data, without copying data. Which setup fits?",
     "opciones": [
       {
-        "texto_opcion": "Run `REFRESH FOREIGN TABLE` so that the unsupported column is dropped from the mirrored metadata",
-        "es_correcta": false,
-        "explicacion": "Refreshing metadata does not remove unsupported column types; the table remains unqueryable."
-      },
-      {
-        "texto_opcion": "Re-create the connection with OAuth instead of basic authentication, which enables extended type mapping",
-        "es_correcta": false,
-        "explicacion": "The authentication method does not change the supported data type mappings."
-      },
-      {
-        "texto_opcion": "Rewrite the query with an explicit `CAST` of the `VECTOR` column to `STRING`, so Unity Catalog can map it",
-        "es_correcta": false,
-        "explicacion": "The error occurs while resolving the table's metadata, so any query on the table fails."
-      },
-      {
-        "texto_opcion": "Create a Snowflake view that excludes the `VECTOR` column and query that view through the foreign catalog",
+        "texto_opcion": "Create a Unity Catalog connection of type BigQuery and a foreign catalog on it, then grant access",
         "es_correcta": true,
-        "explicacion": "Unity Catalog must store metadata for all columns, so an unsupported type fails even if not referenced; the documented workaround is a source-side view without that column."
+        "explicacion": "Google BigQuery is a supported query federation source; a connection plus foreign catalog gives governed, read-only access in place."
+      },
+      {
+        "texto_opcion": "Ingest the tables nightly with Auto Loader",
+        "es_correcta": false,
+        "explicacion": "Auto Loader ingests files from cloud storage and copies the data."
+      },
+      {
+        "texto_opcion": "Use OpenSharing from BigQuery",
+        "es_correcta": false,
+        "explicacion": "OpenSharing shares data from a provider platform; it is not how Databricks queries BigQuery tables in place."
+      },
+      {
+        "texto_opcion": "Create an external location pointing at the BigQuery project",
+        "es_correcta": false,
+        "explicacion": "External locations govern cloud storage paths, not database systems."
       }
     ],
     "tags": [
       "2.5",
       "Lakehouse Federation",
-      "Snowflake",
-      "Troubleshooting"
+      "BigQuery"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/query-federation/snowflake"
+      "https://docs.databricks.com/aws/en/query-federation/database-federation"
     ]
   },
   {
-    "pregunta": "A metastore holds 25 Lakehouse Federation connections owned by different teams. A new governance analyst must be able to list all of them and run `DESCRIBE CONNECTION` on any of them for an inventory review. She must not be able to create foreign catalogs from them or use them in Lakeflow ingestion pipelines.\n\nWhich grant meets the requirement with the least privilege?",
+    "pregunta": "A platform engineer must create the Unity Catalog connection object for a new SQL Server source. Which privilege does she need?",
     "opciones": [
       {
-        "texto_opcion": "`CREATE FOREIGN CATALOG` on each connection, which allows describing the connection but not querying its source",
-        "es_correcta": false,
-        "explicacion": "CREATE FOREIGN CATALOG lets the grantee create a read-only foreign catalog from the connection, which is explicitly prohibited here."
-      },
-      {
-        "texto_opcion": "`USE CONNECTION` on the metastore, which shows every connection's details without allowing their use",
+        "texto_opcion": "`CREATE CONNECTION` on the metastore (or be a metastore admin)",
         "es_correcta": true,
-        "explicacion": "The Manage connections page says users with USE CONNECTION on the metastore see all connections and can view details, that a metastore-level grant only allows viewing connection details, and that users must still be granted USE CONNECTION on individual connections to use them."
+        "explicacion": "To create a connection you must be a metastore admin or have CREATE CONNECTION on the Unity Catalog metastore."
       },
       {
-        "texto_opcion": "Ownership of each connection transferred to a governance group that includes her, so she can describe them",
+        "texto_opcion": "`CREATE FOREIGN CATALOG` on the metastore",
         "es_correcta": false,
-        "explicacion": "Owners can grant, describe and drop connections, which is far more than an inventory review needs."
+        "explicacion": "CREATE FOREIGN CATALOG is granted on an existing connection and is used to create foreign catalogs."
       },
       {
-        "texto_opcion": "`USE CONNECTION` on each of the 25 connections, since that privilege is required to see a connection's details",
+        "texto_opcion": "`CREATE CATALOG` on the metastore",
         "es_correcta": false,
-        "explicacion": "Per-connection USE CONNECTION lets the grantee use the connection in Lakeflow pipelines to ingest data, which exceeds the requirement; the metastore-level grant gives visibility only."
+        "explicacion": "CREATE CATALOG is needed to create the foreign catalog, not the connection."
+      },
+      {
+        "texto_opcion": "`USE CONNECTION` on the metastore",
+        "es_correcta": false,
+        "explicacion": "USE CONNECTION relates to using existing connections, not creating new ones."
       }
     ],
     "tags": [
       "2.5",
       "Lakehouse Federation",
-      "connection privileges"
+      "privileges"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/query-federation/connections"
+      "https://docs.databricks.com/aws/en/query-federation/database-federation"
     ]
   }
 ]

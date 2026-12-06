@@ -459,9 +459,9 @@
         "explicacion": "Expectations apply to streaming tables, materialized views and temporary views; the constraint was evaluated and the default action kept the rows."
       },
       {
-        "texto_opcion": "Constraints on streaming tables are enforced only after `pipelines.metrics.flowTimeReporter.enabled` is set, otherwise they are skipped",
+        "texto_opcion": "Expectations on a streaming table are evaluated only during a full refresh, so incremental updates skip them",
         "es_correcta": false,
-        "explicacion": "That setting relates to capturing some metrics; it does not turn enforcement on. The rows were kept because the default action is warn."
+        "explicacion": "Expectations are applied to each record passing through the query on every update; the rows were kept because the default action is warn."
       }
     ],
     "tags": [
@@ -680,36 +680,37 @@
     ]
   },
   {
-    "pregunta": "A pipeline defines a view `cleaned_events` with `@dp.expect_or_drop(\"valid_ts\", \"event_ts IS NOT NULL\")`. Three downstream materialized views read from `cleaned_events`. The data quality team reports that the Data quality tab sometimes shows no metrics for `valid_ts`, and when they query the event log, the same expectation appears with several different sets of counts per update. They need exactly one authoritative count of dropped records per update.\n\nWhat should the engineer do?",
+    "pregunta": "Analysts want one silver table that contains every order, with invalid orders marked so that valid and invalid rows can follow separate downstream paths. Pass and fail metrics must still be recorded for each rule in the `rules` dictionary.\n\nWhich design fits?",
     "opciones": [
       {
-        "texto_opcion": "Rename the expectation differently in each downstream dataset so that each set of metrics can be summed to one total",
-        "es_correcta": false,
-        "explicacion": "Expectations are attached to `cleaned_events`, not to the consumers; adding more expectation names would not remove the duplicated or missing view metrics."
-      },
-      {
-        "texto_opcion": "Change the action to `@dp.expect_or_fail`, so that the expectation reports a single consolidated count per update",
-        "es_correcta": false,
-        "explicacion": "Fail actions stop the update on the first violation and record no metrics, which would not provide a count of dropped records."
-      },
-      {
-        "texto_opcion": "Move the expectation to a materialized view or streaming table built from `cleaned_events` and read from that",
+        "texto_opcion": "Use `@dp.expect_all(rules)` and add an `is_quarantined` column set to `NOT(<all rules>)`, filtered downstream",
         "es_correcta": true,
-        "explicacion": "The expectations page warns that data quality metrics might not be available for a defined view, and that a view queried by several downstream datasets might produce multiple sets of metrics. A table evaluates the expectation once per update."
+        "explicacion": "Warn expectations keep every record and record metrics; the flag column computed from the inverse of the rules lets downstream views split valid and invalid rows, as in the documented quarantine pattern."
       },
       {
-        "texto_opcion": "Convert `cleaned_events` into a sink with `dp.create_sink` so the drop counts are written once to an external table",
+        "texto_opcion": "Use `@dp.expect_all_or_drop(rules)` and read the dropped rows back from the pipeline event log",
         "es_correcta": false,
-        "explicacion": "Sinks do not support pipeline expectations, and a sink cannot be read by pipeline dataset definitions."
+        "explicacion": "The event log records how many records were dropped, not the dropped rows themselves, so invalid orders would be lost."
+      },
+      {
+        "texto_opcion": "Use `@dp.expect_all_or_fail(rules)` so that invalid rows are flagged for manual review",
+        "es_correcta": false,
+        "explicacion": "fail stops the update when an invalid record is found; it does not flag rows or keep them in the table."
+      },
+      {
+        "texto_opcion": "Add `ON VIOLATION QUARANTINE ROW` to each constraint so the pipeline marks invalid rows",
+        "es_correcta": false,
+        "explicacion": "There is no quarantine action; the actions are warn (default), drop and fail, and quarantine is implemented with a flag column or a separate dataset."
       }
     ],
     "tags": [
       "3.4",
       "Expectations",
-      "views",
-      "metrics"
+      "Quarantine",
+      "Flag column"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/expectation-patterns",
       "https://docs.databricks.com/aws/en/ldp/expectations"
     ]
   },

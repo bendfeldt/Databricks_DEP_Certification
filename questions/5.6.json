@@ -1,34 +1,32 @@
 [
   {
-    "pregunta": "A team is designing a new Delta table for card payment events that will reach about 250 TB. Queries filter on the event time range and frequently on `card_id`, which has hundreds of millions of distinct values. An engineer argues that at this size partitioning is mandatory and proposes a layout. Which plan is consistent with Databricks guidance on partitioning versus clustering?",
+    "pregunta": "A new Delta table for card payment events will reach about 250 TB. Queries filter on an event time range and often on card_id, which has hundreds of millions of distinct values. An engineer argues that at this size partitioning is mandatory.\n\nWhat does Databricks recommend?",
     "opciones": [
       {
-        "texto_opcion": "Partition by `card_id`, so that a lookup for one card reads only that card's partition directory",
+        "texto_opcion": "Partition by card_id so each card's events are in their own directory",
         "es_correcta": false,
-        "explicacion": "Partitioning works well only for low or known cardinality fields; a column with hundreds of millions of values would create a huge number of tiny partitions and files."
+        "explicacion": "Partitioning on a very high-cardinality column creates huge numbers of tiny partitions."
       },
       {
-        "texto_opcion": "Partition by the `event_ts` timestamp column, because the most granular time column gives the best partition pruning",
-        "es_correcta": false,
-        "explicacion": "The guidance lists timestamps as an example of a high-cardinality field that is not suited to partitioning; partitions should each contain at least 1 GB."
-      },
-      {
-        "texto_opcion": "Partition by event date and Z-order by event date and `card_id`, to combine pruning with skipping",
-        "es_correcta": false,
-        "explicacion": "You cannot Z-order on fields used for partitioning, and Databricks recommends liquid clustering over Z-ordering for new tables."
-      },
-      {
-        "texto_opcion": "Start with liquid clustering on `event_ts` and `card_id`; partition only if benchmarks prove it helps",
+        "texto_opcion": "Start with liquid clustering on event time and card_id, and partition only if benchmarks prove a benefit",
         "es_correcta": true,
-        "explicacion": "For tables of 100 TB or more, partitioning might help, but Databricks recommends liquid clustering first and verifying any improvement. Liquid clustering works for low and high cardinality columns, so `card_id` and the timestamp can both be keys."
+        "explicacion": "For tables of 100 TB or more, partitioning might help, but Databricks recommends liquid clustering first and verifying any improvement."
+      },
+      {
+        "texto_opcion": "Partition by the raw event timestamp for the finest pruning",
+        "es_correcta": false,
+        "explicacion": "A timestamp partition creates far too many small partitions."
+      },
+      {
+        "texto_opcion": "Partition by event date and Z-order by card_id",
+        "es_correcta": false,
+        "explicacion": "Databricks recommends liquid clustering over partitioning plus Z-order, even at this size, unless benchmarks prove otherwise."
       }
     ],
     "tags": [
       "5.6",
-      "Partitioning",
-      "Liquid clustering",
-      "table size",
-      "cardinality"
+      "Size guidance",
+      "Partitioning"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/partitions",
@@ -36,27 +34,191 @@
     ]
   },
   {
-    "pregunta": "A table uses `OPTIMIZE ... ZORDER BY (device_id)`. Query patterns now shift to `site_id`. What is the main operational advantage of migrating to Liquid Clustering?",
+    "pregunta": "A table is maintained with OPTIMIZE ... ZORDER BY (device_id). Query patterns are shifting to site_id.\n\nWhat is the main operational advantage of migrating to liquid clustering?",
     "opciones": [
       {
-        "texto_opcion": "Z-ORDER is incompatible with Photon, so Z-ordered tables fall back to the non-Photon engine",
+        "texto_opcion": "Z-ORDER is incompatible with Photon",
         "es_correcta": false,
-        "explicacion": "Not true; Photon reads Z-ordered tables normally."
+        "explicacion": "Z-ordered tables can be read with Photon; this is not the advantage."
       },
       {
-        "texto_opcion": "Z-ORDER can run only once per table, so the existing `device_id` ordering can't be replaced",
-        "es_correcta": false,
-        "explicacion": "It can be re-run but rewrites data."
-      },
-      {
-        "texto_opcion": "`ALTER TABLE ... CLUSTER BY (site_id)` changes keys without rewriting old data; later OPTIMIZE runs cluster new data",
+        "texto_opcion": "Keys can be changed with ALTER TABLE ... CLUSTER BY (site_id) without rewriting existing data",
         "es_correcta": true,
-        "explicacion": "Liquid Clustering adapts to new patterns with less rewrite work than re-Z-ordering; `OPTIMIZE ... FULL` can recluster old data when needed."
+        "explicacion": "Liquid clustering keys can be redefined at any time; later OPTIMIZE and writes use the new keys without a full rewrite."
       },
       {
-        "texto_opcion": "Liquid Clustering lets you keep Hive-style partitioning by `site_id` and then clusters files within each partition directory",
+        "texto_opcion": "Liquid clustering lets you keep partitioning by site_id and cluster within partitions",
         "es_correcta": false,
-        "explicacion": "Liquid Clustering can't be combined with partitioning; it replaces it."
+        "explicacion": "Liquid clustering is not compatible with partitioning."
+      },
+      {
+        "texto_opcion": "Z-ORDER can run only once per table",
+        "es_correcta": false,
+        "explicacion": "Z-order can be rerun with different columns; the issue is the manual effort and full rewrites."
+      }
+    ],
+    "tags": [
+      "5.6",
+      "Liquid Clustering",
+      "Z-ORDER"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/clustering"
+    ]
+  },
+  {
+    "pregunta": "A 50 GB dimension table is partitioned by country (200 values) and day. Queries on it are slow and read many small files.\n\nWhat is the cause and the fix?",
+    "opciones": [
+      {
+        "texto_opcion": "It needs a third partition column such as hour",
+        "es_correcta": false,
+        "explicacion": "More partition columns make files even smaller and more numerous."
+      },
+      {
+        "texto_opcion": "Over-partitioning creates many tiny partitions and files; remove partitioning (use liquid clustering if needed)",
+        "es_correcta": true,
+        "explicacion": "Tables under 1 TB should not be partitioned; over-partitioning causes small files and poor performance."
+      },
+      {
+        "texto_opcion": "50 GB is too large for a single Delta table",
+        "es_correcta": false,
+        "explicacion": "Delta tables routinely hold far more data; size is not the issue."
+      },
+      {
+        "texto_opcion": "Partitioned tables cannot use file statistics for data skipping",
+        "es_correcta": false,
+        "explicacion": "File statistics still work in partitioned tables; the problem is the tiny partitions."
+      }
+    ],
+    "tags": [
+      "5.6",
+      "Over-partitioning",
+      "Size guidance"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/partitions"
+    ]
+  },
+  {
+    "pregunta": "A 60 TB Delta table is partitioned by event_date and maintained with ZORDER BY (customer_id). Many partitions are now well under 1 GB. The team wants to move to liquid clustering in place, with minimal reader and writer downtime and without recreating the table.\n\nWhich command should they use?",
+    "opciones": [
+      {
+        "texto_opcion": "ALTER TABLE events REPLACE PARTITIONED BY WITH CLUSTER BY (event_date, customer_id)",
+        "es_correcta": true,
+        "explicacion": "This converts a partitioned table to liquid clustering in place with minimal downtime, keeping the partition and Z-order columns as clustering keys."
+      },
+      {
+        "texto_opcion": "CREATE OR REPLACE TABLE events CLUSTER BY (event_date, customer_id) AS SELECT * FROM events",
+        "es_correcta": false,
+        "explicacion": "Rewriting the whole 60 TB table is the costly path they want to avoid."
+      },
+      {
+        "texto_opcion": "ALTER TABLE events CLUSTER BY (event_date, customer_id)",
+        "es_correcta": false,
+        "explicacion": "Liquid clustering can be enabled with CLUSTER BY only on unpartitioned tables."
+      },
+      {
+        "texto_opcion": "OPTIMIZE events ZORDER BY (event_date, customer_id)",
+        "es_correcta": false,
+        "explicacion": "This keeps the partitioned, Z-ordered layout instead of converting it."
+      }
+    ],
+    "tags": [
+      "5.6",
+      "Conversion",
+      "Liquid Clustering"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/convert-to-liquid-clustering",
+      "https://docs.databricks.com/aws/en/tables/clustering"
+    ]
+  },
+  {
+    "pregunta": "A new Unity Catalog managed table will hold about 30 TB of clickstream data within a year. Queries filter mostly on event_date and sometimes on user_id. An architect proposes partitioning by event_date because every big table should be partitioned.\n\nWhat is the best response?",
+    "opciones": [
+      {
+        "texto_opcion": "Leave the table with no layout at all, because only tables over 100 TB benefit from layout",
+        "es_correcta": false,
+        "explicacion": "Liquid clustering helps tables of this size."
+      },
+      {
+        "texto_opcion": "Skip partitioning and use liquid clustering; between 1 and 100 TB partitioning usually hurts more than it helps",
+        "es_correcta": true,
+        "explicacion": "Databricks guidance for 1 to 100 TB tables is to use liquid clustering instead of partitioning."
+      },
+      {
+        "texto_opcion": "Partition by user_id for the most selective partitions",
+        "es_correcta": false,
+        "explicacion": "High-cardinality partition columns create too many tiny partitions."
+      },
+      {
+        "texto_opcion": "Partition by event_date and Z-order by user_id",
+        "es_correcta": false,
+        "explicacion": "Partitioning plus Z-order is not recommended for tables of this size."
+      }
+    ],
+    "tags": [
+      "5.6",
+      "Size guidance"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/partitions"
+    ]
+  },
+  {
+    "pregunta": "A 400 TB Delta table is partitioned by region (12 values) and hour. Most partitions contain 150 to 300 MB, and queries read huge numbers of small files. The team cannot migrate off partitioning this quarter.\n\nWhich guidance applies?",
+    "opciones": [
+      {
+        "texto_opcion": "Partitions should stay under 256 MB, so the layout is fine",
+        "es_correcta": false,
+        "explicacion": "Small partitions hurt performance; Databricks recommends at least 1 GB per partition."
+      },
+      {
+        "texto_opcion": "Each partition should hold at least 1 GB, so use a coarser scheme such as dropping hour",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends at least 1 GB per partition; fewer, larger partitions tend to outperform many small ones."
+      },
+      {
+        "texto_opcion": "Add minute as a third partition column",
+        "es_correcta": false,
+        "explicacion": "This makes partitions even smaller."
+      },
+      {
+        "texto_opcion": "Partition size does not matter because transactions follow partition boundaries",
+        "es_correcta": false,
+        "explicacion": "Transactions are not defined by partition boundaries, and partition size does matter."
+      }
+    ],
+    "tags": [
+      "5.6",
+      "Partition sizing"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/partitions"
+    ]
+  },
+  {
+    "pregunta": "An engineer runs OPTIMIZE events ZORDER BY (device_id) on a table that was created with CLUSTER BY (event_date).\n\nWhat happens?",
+    "opciones": [
+      {
+        "texto_opcion": "The table is Z-ordered within each cluster",
+        "es_correcta": false,
+        "explicacion": "Z-ordering and liquid clustering cannot be combined."
+      },
+      {
+        "texto_opcion": "Liquid clustering is replaced by Z-ordering",
+        "es_correcta": false,
+        "explicacion": "Running ZORDER does not switch the table's layout."
+      },
+      {
+        "texto_opcion": "The command is not supported, because liquid clustering is not compatible with ZORDER",
+        "es_correcta": true,
+        "explicacion": "Clustering is not compatible with Z-ordering; to cluster on device_id, change the clustering keys."
+      },
+      {
+        "texto_opcion": "ZORDER is applied only to files written after the last OPTIMIZE",
+        "es_correcta": false,
+        "explicacion": "ZORDER cannot be used on a liquid-clustered table at all."
       }
     ],
     "tags": [
@@ -65,37 +227,104 @@
       "Liquid Clustering"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/tables/clustering",
+      "https://docs.databricks.com/aws/en/tables/data-skipping"
+    ]
+  },
+  {
+    "pregunta": "A 2 TB table is liquid clustered by four keys: (tenant_id, event_date, event_type, device_id). Nearly all queries filter only on tenant_id, and these queries skip fewer files than expected.\n\nWhat does Databricks guidance suggest?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep the keys and also Z-order by tenant_id",
+        "es_correcta": false,
+        "explicacion": "Z-order cannot be combined with liquid clustering."
+      },
+      {
+        "texto_opcion": "Partition by tenant_id",
+        "es_correcta": false,
+        "explicacion": "Partitioning a 2 TB table is not recommended."
+      },
+      {
+        "texto_opcion": "Use fewer clustering keys; for tables under 10 TB extra keys can hurt single-column filters",
+        "es_correcta": true,
+        "explicacion": "For smaller tables, more clustering keys can degrade performance when filtering on a single column."
+      },
+      {
+        "texto_opcion": "Run OPTIMIZE FULL nightly",
+        "es_correcta": false,
+        "explicacion": "Reclustering with the same four keys keeps the same trade-off."
+      }
+    ],
+    "tags": [
+      "5.6",
+      "Clustering keys",
+      "Size guidance"
+    ],
+    "fuente": [
       "https://docs.databricks.com/aws/en/tables/clustering"
     ]
   },
   {
-    "pregunta": "A 50 GB dimension table is partitioned by `country` (200 values) and by `day`. Queries are slow. Why?",
+    "pregunta": "A team Z-orders a table by six columns, hoping to speed up filters on all of them. Filters on the later columns barely improve.\n\nWhat explains this, and what is the recommended direction?",
     "opciones": [
       {
-        "texto_opcion": "The table needs a third partition column such as `hour` to prune files more precisely",
+        "texto_opcion": "Z-order supports only two columns; the rest are ignored",
         "es_correcta": false,
-        "explicacion": "More partition columns make the small-file problem worse."
+        "explicacion": "Multiple columns are allowed, but effectiveness declines with each one."
       },
       {
-        "texto_opcion": "Over-partitioning creates many tiny files and partitions; drop partitioning and use Liquid Clustering",
+        "texto_opcion": "Z-order effectiveness drops with each extra column; switch to liquid clustering on the key filter columns",
         "es_correcta": true,
-        "explicacion": "Tables under ~1 TB generally shouldn't be partitioned; tiny files increase metadata and file-open overhead."
+        "explicacion": "Z-order effectiveness drops with each additional column, and Databricks recommends liquid clustering instead of Z-order."
       },
       {
-        "texto_opcion": "50 GB exceeds the size Delta handles well for a single table without sharding",
+        "texto_opcion": "The later columns need partitioning instead",
         "es_correcta": false,
-        "explicacion": "Delta handles far larger tables."
+        "explicacion": "Partitioning by several columns would create many small partitions."
       },
       {
-        "texto_opcion": "Partitioned tables can't use per-file min/max statistics for data skipping, only directory-level partition pruning",
+        "texto_opcion": "Z-order needs ANALYZE TABLE after each run",
         "es_correcta": false,
-        "explicacion": "They can; the small files dominate here."
+        "explicacion": "ANALYZE is not the reason the later columns skip poorly."
+      }
+    ],
+    "tags": [
+      "5.6",
+      "Z-ORDER"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/data-skipping",
+      "https://docs.databricks.com/aws/en/tables/clustering"
+    ]
+  },
+  {
+    "pregunta": "A 5 TB table is partitioned by customer_id, which has millions of distinct values. The storage contains millions of directories with tiny files, and queries are slow.\n\nWhat should the team do?",
+    "opciones": [
+      {
+        "texto_opcion": "Add a second partition column to spread the data",
+        "es_correcta": false,
+        "explicacion": "More partition columns produce even more tiny partitions."
+      },
+      {
+        "texto_opcion": "Increase the number of executors to read the small files faster",
+        "es_correcta": false,
+        "explicacion": "More compute does not fix the inefficient layout."
+      },
+      {
+        "texto_opcion": "Run OPTIMIZE to compact the files within each partition",
+        "es_correcta": false,
+        "explicacion": "Compaction cannot merge files across partitions, so tiny partitions remain."
+      },
+      {
+        "texto_opcion": "Replace partitioning with liquid clustering on customer_id",
+        "es_correcta": true,
+        "explicacion": "Liquid clustering handles high-cardinality columns and avoids fixed partition boundaries and small-file issues."
       }
     ],
     "tags": [
       "5.6",
       "Partitioning",
-      "Small tables"
+      "High cardinality"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/partitions",
@@ -103,340 +332,100 @@
     ]
   },
   {
-    "pregunta": "A 60 TB Delta table is partitioned by `event_date` and maintained with `OPTIMIZE ... ZORDER BY (customer_id)`.\nMany partitions are now well below 1 GB. On Databricks Runtime 18.1, the team wants to move to Liquid\nClustering while keeping date-based pruning prioritized, keeping the same table (history and grants), and\nminimizing reader and writer downtime.\n\nWhich statement should they run?",
+    "pregunta": "A 25 TB table is partitioned by sale_month, a generated column derived from sale_ts, and Z-ordered by (store_id, sku). The team is redesigning it as a liquid-clustered table.\n\nWhich clustering keys fit Databricks guidance?",
     "opciones": [
       {
-        "texto_opcion": "ALTER TABLE events REPLACE PARTITIONED BY WITH CLUSTER BY (event_date, customer_id), converting in place",
+        "texto_opcion": "sale_ts, store_id and sku, using the original column instead of the generated one",
         "es_correcta": true,
-        "explicacion": "In DBR 18.1+ this converts a partitioned table in place with minimal downtime; kept partition columns become hierarchical clustering keys, so event_date stays prioritized."
+        "explicacion": "Databricks recommends using the original column rather than a generated column, plus the former Z-order columns."
       },
       {
-        "texto_opcion": "CREATE OR REPLACE TABLE events CLUSTER BY (event_date, customer_id) AS SELECT * FROM events, then reapply the grants",
+        "texto_opcion": "Only sale_month, because clustering keys should be low-cardinality",
         "es_correcta": false,
-        "explicacion": "A full rewrite of 60 TB maximizes cost and downtime, and the docs provide an in-place conversion that avoids it."
+        "explicacion": "Liquid clustering works with high-cardinality columns, and this drops the Z-order columns."
       },
       {
-        "texto_opcion": "Set delta.liquid.hierarchicalClusteringColumns = 'event_date,customer_id' and keep running OPTIMIZE ZORDER BY (customer_id)",
+        "texto_opcion": "Only store_id and sku, because partition columns cannot become clustering keys",
         "es_correcta": false,
-        "explicacion": "Hierarchical clustering applies only to liquid-clustered tables, and ZORDER is not compatible with liquid clustering."
+        "explicacion": "Partition columns are recommended as clustering keys when migrating."
       },
       {
-        "texto_opcion": "ALTER TABLE events CLUSTER BY (event_date, customer_id), then run OPTIMIZE events FULL to recluster existing data",
+        "texto_opcion": "Every column used in any report",
         "es_correcta": false,
-        "explicacion": "ALTER TABLE ... CLUSTER BY is for unpartitioned tables; clustering is not compatible with partitioning, so the partition spec must be replaced."
+        "explicacion": "Up to four clustering keys are allowed, and fewer often work better."
+      }
+    ],
+    "tags": [
+      "5.6",
+      "Migration",
+      "Clustering keys"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/clustering"
+    ]
+  },
+  {
+    "pregunta": "A 10 TB orders table is queried with filters on order_date ranges and on customer_id. The team is choosing between partitioning by order_date with Z-order on customer_id, or another layout.\n\nWhich layout does Databricks recommend?",
+    "opciones": [
+      {
+        "texto_opcion": "Partition by order_date and Z-order by customer_id",
+        "es_correcta": false,
+        "explicacion": "This works but needs manual tuning; Databricks recommends liquid clustering instead of partitioning and Z-order."
+      },
+      {
+        "texto_opcion": "Partition by order_date and customer_id",
+        "es_correcta": false,
+        "explicacion": "Partitioning on customer_id creates too many small partitions."
+      },
+      {
+        "texto_opcion": "Liquid clustering on order_date and customer_id",
+        "es_correcta": true,
+        "explicacion": "Liquid clustering replaces partitioning and Z-order and supports data skipping on both columns for a table of this size."
+      },
+      {
+        "texto_opcion": "No layout, relying on ingestion time clustering",
+        "es_correcta": false,
+        "explicacion": "Ingestion time clustering does not help customer_id filters."
       }
     ],
     "tags": [
       "5.6",
       "Liquid Clustering",
       "Partitioning",
-      "Migration"
+      "Z-ORDER"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/tables/convert-to-liquid-clustering",
-      "https://docs.databricks.com/aws/en/tables/clustering"
-    ]
-  },
-  {
-    "pregunta": "A team is designing a new Unity Catalog managed table that will hold about 30 TB of clickstream data within a year. Queries filter mostly on `event_date` and sometimes on `user_id`. An architect proposes partitioning by `event_date` because \"every big table should be partitioned.\" What does Databricks guidance recommend for this table?",
-    "opciones": [
-      {
-        "texto_opcion": "Leave the table unpartitioned with no clustering, because only tables above 100 TB benefit from any data layout technique",
-        "es_correcta": false,
-        "explicacion": "Databricks recommends liquid clustering for all new tables; the 100 TB figure is about when partitioning might help."
-      },
-      {
-        "texto_opcion": "Skip partitioning and use liquid clustering; at 1 to 100 TB partitioning usually hurts more than helps",
-        "es_correcta": true,
-        "explicacion": "The partitioning guidance says tables from 1 TB to 100 TB should use liquid clustering instead of partitioning, since partitioning is likely to hurt more often than it helps."
-      },
-      {
-        "texto_opcion": "Partition by `user_id`, because high-cardinality columns produce the most selective partitions",
-        "es_correcta": false,
-        "explicacion": "Partitioning works well only for low or known cardinality fields; high-cardinality partition columns create many small files."
-      },
-      {
-        "texto_opcion": "Partition by `event_date` and Z-order by `user_id`, because partitioning is recommended for every table above 1 TB",
-        "es_correcta": false,
-        "explicacion": "The guidance reserves partitioning for tables of 100 TB or more, and even then recommends trying liquid clustering first."
-      }
-    ],
-    "tags": [
-      "5.6",
-      "Partitioning",
-      "table size",
-      "liquid clustering"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/tables/partitions",
-      "https://docs.databricks.com/aws/en/tables/clustering"
-    ]
-  },
-  {
-    "pregunta": "A 400 TB Delta table is partitioned by `region` (12 values) and `hour` (one partition per hour). Monitoring shows most partitions contain 150 to 300 MB and queries read huge numbers of small files. The team is not ready to migrate off partitioning this quarter. Which statement reflects Databricks guidance for partitioned tables like this?",
-    "opciones": [
-      {
-        "texto_opcion": "Partitions should stay under 256 MB so each one maps to a single task, so this layout is already well sized",
-        "es_correcta": false,
-        "explicacion": "No such upper bound is documented; the documented minimum is 1 GB per partition, which these partitions fall well below."
-      },
-      {
-        "texto_opcion": "Partitions should hold at least 1 GB each, so a coarser scheme, such as dropping `hour`, fits better",
-        "es_correcta": true,
-        "explicacion": "The guidance says to verify each partition contains at least 1 GB, and that tables with fewer, larger partitions tend to outperform tables with many smaller partitions."
-      },
-      {
-        "texto_opcion": "Adding `minute` as a third partition column would spread files more evenly",
-        "es_correcta": false,
-        "explicacion": "Adding a finer partition column would make partitions even smaller and worsen the small-file problem."
-      },
-      {
-        "texto_opcion": "Partition size does not matter in Delta Lake, because transactions are defined by partition boundaries",
-        "es_correcta": false,
-        "explicacion": "Delta transactions are not defined by partition boundaries, and partition size does matter for performance."
-      }
-    ],
-    "tags": [
-      "5.6",
-      "Partitioning",
-      "partition size"
-    ],
-    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/clustering",
       "https://docs.databricks.com/aws/en/tables/partitions"
     ]
   },
   {
-    "pregunta": "A legacy table is partitioned by `event_date`. A maintenance job runs:\n\n```sql\nOPTIMIZE events WHERE event_date >= current_date() - 7\nZORDER BY (event_date, device_id);\n```\n\nWhich statement about this job is correct according to Databricks documentation?",
+    "pregunta": "A 12 TB liquid-clustered table was clustered by region. Queries now filter on customer_id, so the engineer ran ALTER TABLE sales CLUSTER BY (customer_id). A week later, queries on recent data skip files well, but queries on older data still read most files.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "It is valid and combines files across partition boundaries so `event_date` ranges are colocated",
+        "texto_opcion": "Run ANALYZE TABLE sales COMPUTE STATISTICS",
         "es_correcta": false,
-        "explicacion": "Z-order cannot combine files across partition boundaries; it clusters only within a partition."
+        "explicacion": "Statistics exist; older files are simply still clustered by region."
       },
       {
-        "texto_opcion": "It is valid, and adding more Z-order columns would make each one equally effective for skipping",
+        "texto_opcion": "Recreate the table with CTAS because the ALTER silently failed",
         "es_correcta": false,
-        "explicacion": "Z-order effectiveness drops with each extra column, and partition columns are not allowed in `ZORDER BY`."
+        "explicacion": "The ALTER worked; new data is clustered by customer_id."
       },
       {
-        "texto_opcion": "It is valid, but the `WHERE` clause is ignored because Z-order always rewrites the whole table",
+        "texto_opcion": "Wait, because the next regular OPTIMIZE rewrites all files",
         "es_correcta": false,
-        "explicacion": "`OPTIMIZE` accepts a partition predicate in `WHERE` to optimize only a subset of the data."
+        "explicacion": "Regular OPTIMIZE is incremental and does not recluster files already clustered with the old keys."
       },
       {
-        "texto_opcion": "It is invalid: partition columns can't be Z-ordered, so Z-order only by `device_id`",
+        "texto_opcion": "Run OPTIMIZE sales FULL to recluster the existing data",
         "es_correcta": true,
-        "explicacion": "Among the rules for Z-order and partitions: you cannot Z-order on fields used for partitioning. Z-ordering happens within a partition because files can't be combined across partition boundaries."
+        "explicacion": "Changing keys does not rewrite existing data; OPTIMIZE FULL reclusters it with the new keys."
       }
     ],
     "tags": [
       "5.6",
-      "Z-order",
-      "partitioning",
-      "rules"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/tables/partitions",
-      "https://docs.databricks.com/aws/en/tables/data-skipping"
-    ]
-  },
-  {
-    "pregunta": "A 2 TB table is liquid clustered by four keys: `(tenant_id, event_date, event_type, device_id)`. Nearly all queries filter on `tenant_id` only, and the team notices these single-column filters skip fewer files than expected. What does Databricks guidance suggest?",
-    "opciones": [
-      {
-        "texto_opcion": "Keep the keys and also Z-order the table by `tenant_id`",
-        "es_correcta": false,
-        "explicacion": "Z-ordering cannot be used together with liquid clustering."
-      },
-      {
-        "texto_opcion": "Switch to partitioning by `tenant_id`, because liquid clustering never skips files for single-column filters",
-        "es_correcta": false,
-        "explicacion": "Liquid clustering does skip on clustering keys; the documented issue is the number of keys on a smaller table."
-      },
-      {
-        "texto_opcion": "Use fewer keys; under 10 TB, extra keys can hurt queries that filter on one column",
-        "es_correcta": true,
-        "explicacion": "The key selection guidelines note that for tables under 10 TB, using more clustering keys can degrade single-column filtering, for example four keys performing worse than two."
-      },
-      {
-        "texto_opcion": "Run `OPTIMIZE FULL` nightly, because single-column filters skip files only after a full recluster",
-        "es_correcta": false,
-        "explicacion": "Liquid clustering is incremental and `OPTIMIZE FULL` is meant for first enablement or key changes; it does not address the documented cause, which is too many keys on a table under 10 TB."
-      }
-    ],
-    "tags": [
-      "5.6",
-      "Liquid clustering",
-      "number of keys",
-      "table size"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/tables/clustering"
-    ]
-  },
-  {
-    "pregunta": "A team on Databricks Runtime 18.1 wants to move several partitioned tables to liquid clustering. One of them, `main.ops.events_st`, is a streaming table defined in a Lakeflow pipeline with `PARTITIONED BY (event_date)`. Running `ALTER TABLE main.ops.events_st REPLACE PARTITIONED BY WITH CLUSTER BY (event_date, site_id)` fails. What is the documented approach for this table?",
-    "opciones": [
-      {
-        "texto_opcion": "Run `ALTER TABLE ... CLUSTER BY (event_date, site_id)` instead, which works on partitioned streaming tables",
-        "es_correcta": false,
-        "explicacion": "Liquid clustering can be enabled with `ALTER TABLE ... CLUSTER BY` only on unpartitioned tables; clustering is not compatible with partitioning."
-      },
-      {
-        "texto_opcion": "Change the pipeline definition to use `CLUSTER BY` instead of `PARTITIONED BY`",
-        "es_correcta": true,
-        "explicacion": "The conversion command doesn't support streaming tables and materialized views created in Lakeflow pipelines; the documented path is to update the pipeline definition to use `CLUSTER BY`."
-      },
-      {
-        "texto_opcion": "Run `ALTER TABLE ... REPLACE PARTITIONED BY WITH CLUSTER BY AUTO`, which supports pipeline datasets",
-        "es_correcta": false,
-        "explicacion": "The conversion command does not support streaming tables and materialized views created in Lakeflow pipelines, whatever the `CLUSTER BY` option; the pipeline definition must be changed instead."
-      },
-      {
-        "texto_opcion": "Pause the pipeline, run the conversion from a SQL warehouse, then resume the pipeline",
-        "es_correcta": false,
-        "explicacion": "The limitation is on the dataset type, not on which compute runs the command."
-      }
-    ],
-    "tags": [
-      "5.6",
-      "Liquid clustering",
-      "conversion",
-      "Lakeflow pipelines"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/tables/convert-to-liquid-clustering"
-    ]
-  },
-  {
-    "pregunta": "On Databricks Runtime 18.1, an engineer converts a Delta table partitioned by the TIMESTAMP column `event_ts`:\n\n```sql\nALTER TABLE t1 REPLACE PARTITIONED BY WITH CLUSTER BY (event_ts, id);\n```\n\nIt fails with an error saying the command cannot auto-generate stats on `event_ts` due to unsupported type `timestamp`. What is the documented sequence?",
-    "opciones": [
-      {
-        "texto_opcion": "Add a generated `DATE` column from `event_ts` and convert using that column as the clustering key",
-        "es_correcta": false,
-        "explicacion": "For migrations, Databricks recommends clustering on the original column and not creating a generated column to reduce cardinality."
-      },
-      {
-        "texto_opcion": "Run `OPTIMIZE t1 FULL` first so that statistics exist on `event_ts`, then repeat the conversion",
-        "es_correcta": false,
-        "explicacion": "`OPTIMIZE FULL` applies to tables that already use liquid clustering; the documented fix is the configuration plus `ANALYZE`."
-      },
-      {
-        "texto_opcion": "Cast `event_ts` to STRING with `ALTER COLUMN`, then repeat the conversion with the string column",
-        "es_correcta": false,
-        "explicacion": "Changing the column type is not part of the documented sequence and is a non-additive schema change."
-      },
-      {
-        "texto_opcion": "Disable `liquidConversion.statsGeneration`, convert, then run `ANALYZE TABLE t1 COMPUTE DELTA STATISTICS`",
-        "es_correcta": true,
-        "explicacion": "For tables partitioned by a timestamp column, the documented steps are to disable stats auto-generation, run the conversion, and then compute Delta statistics."
-      }
-    ],
-    "tags": [
-      "5.6",
-      "Liquid clustering",
-      "conversion",
-      "timestamp partitions"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/tables/convert-to-liquid-clustering"
-    ]
-  },
-  {
-    "pregunta": "A 25 TB table is partitioned by `sale_month`, a generated column derived from `sale_ts`, and is maintained with `OPTIMIZE ... ZORDER BY (store_id, sku)`. The team is redesigning it as a new liquid clustered table and must choose clustering keys. Which choice follows the documented migration guidance?",
-    "opciones": [
-      {
-        "texto_opcion": "Cluster by `sale_ts`, `store_id` and `sku`, using the original column instead of the generated one",
-        "es_correcta": true,
-        "explicacion": "The migration guidance says to use both partition columns and `ZORDER BY` columns as clustering keys, and, for generated columns that reduce cardinality, to use the original column as the key and not create a generated column."
-      },
-      {
-        "texto_opcion": "Cluster only by `sale_month`, because liquid clustering keys should be low-cardinality like partition columns",
-        "es_correcta": false,
-        "explicacion": "Liquid clustering works for low and high cardinality columns, and the guidance is to avoid generated columns that reduce cardinality."
-      },
-      {
-        "texto_opcion": "Cluster by `store_id` and `sku` only, because partition columns cannot become clustering keys",
-        "es_correcta": false,
-        "explicacion": "The guidance explicitly says to use partition columns as clustering keys when migrating from partitioning."
-      },
-      {
-        "texto_opcion": "Cluster by every column used in any report, because liquid clustering has no practical limit on keys",
-        "es_correcta": false,
-        "explicacion": "Liquid clustering supports up to four clustering keys."
-      }
-    ],
-    "tags": [
-      "5.6",
-      "Liquid clustering",
-      "key selection",
-      "migration"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/tables/clustering"
-    ]
-  },
-  {
-    "pregunta": "A table is liquid clustered by `(event_date, store_id, customer_id, product_id)`. Most queries filter on `event_date` and often on `store_id`. On Databricks Runtime 17.3, the team wants to prioritize those columns. Which configuration follows Databricks guidance?",
-    "opciones": [
-      {
-        "texto_opcion": "Set the property to `customer_id,event_date` so the highest-cardinality column is prioritized first",
-        "es_correcta": false,
-        "explicacion": "The docs recommend ordering hierarchical keys from lower to higher cardinality and keeping high-cardinality columns as standard keys."
-      },
-      {
-        "texto_opcion": "Repartition the table by `event_date` and keep the four clustering keys for the other columns",
-        "es_correcta": false,
-        "explicacion": "Liquid clustering is not compatible with partitioning."
-      },
-      {
-        "texto_opcion": "Set `delta.liquid.hierarchicalClusteringColumns` to `event_date,store_id`, then `OPTIMIZE FULL`",
-        "es_correcta": true,
-        "explicacion": "Hierarchical clustering (DBR 17.1+) prioritizes keys in the order listed, from lower to higher cardinality. On an existing table, set the property with `ALTER TABLE` and run `OPTIMIZE FULL`."
-      },
-      {
-        "texto_opcion": "Reorder the `CLUSTER BY` list so `event_date` comes first, which gives it priority automatically",
-        "es_correcta": false,
-        "explicacion": "Clustering keys can be defined in any order; priority is set through the hierarchical clustering property."
-      }
-    ],
-    "tags": [
-      "5.6",
-      "Liquid clustering",
-      "hierarchical clustering"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/tables/clustering"
-    ]
-  },
-  {
-    "pregunta": "A 12 TB liquid clustered table was clustered by `(region)`. Query patterns shift to filtering on `customer_id`, so on Databricks Runtime 16.4 LTS the engineer runs `ALTER TABLE sales CLUSTER BY (customer_id)`. A week later, queries on recent data skip files well but queries on older data still scan most files. What explains this, and what fixes it?",
-    "opciones": [
-      {
-        "texto_opcion": "Older files lack statistics on `customer_id`; run `ANALYZE TABLE sales COMPUTE STATISTICS` to fix skipping",
-        "es_correcta": false,
-        "explicacion": "That command collects cost-based optimizer statistics, and the symptom is explained by older files still clustered by the previous key."
-      },
-      {
-        "texto_opcion": "The `ALTER TABLE` silently failed; keys change only through CTAS",
-        "es_correcta": false,
-        "explicacion": "Clustering keys can be changed at any time with `ALTER TABLE ... CLUSTER BY`, without recreating the table."
-      },
-      {
-        "texto_opcion": "Liquid clustering rewrites all files on the next regular `OPTIMIZE`, so the team only needs to wait for it",
-        "es_correcta": false,
-        "explicacion": "Regular `OPTIMIZE` is incremental and doesn't rewrite files clustered with different keys; `OPTIMIZE FULL` does."
-      },
-      {
-        "texto_opcion": "Changing keys leaves old files as they were; run `OPTIMIZE sales FULL` to recluster them",
-        "es_correcta": true,
-        "explicacion": "After changing keys, subsequent `OPTIMIZE` and writes use the new keys but existing data isn't rewritten. `OPTIMIZE FULL` (DBR 16.0+) reclusters data that isn't clustered with the current keys."
-      }
-    ],
-    "tags": [
-      "5.6",
-      "Liquid clustering",
-      "changing keys",
+      "Liquid Clustering",
       "OPTIMIZE FULL"
     ],
     "fuente": [
@@ -444,102 +433,98 @@
     ]
   },
   {
-    "pregunta": "After changing clustering keys on a 90 TB table, a full recluster with `OPTIMIZE events FULL` is estimated to take many hours. Only the last 18 months of data are queried actively. On Databricks Runtime 18.1, which command reclusters just that subset?",
+    "pregunta": "A team is designing a new 300 GB Delta table whose queries filter on month. An engineer proposes PARTITIONED BY (month).\n\nWhat does Databricks recommend?",
     "opciones": [
       {
-        "texto_opcion": "`OPTIMIZE events FULL WHERE event_date >= '2025-06-01'`",
+        "texto_opcion": "Partition by month, because every table benefits from partitioning",
+        "es_correcta": false,
+        "explicacion": "Tables under 1 TB should not be partitioned."
+      },
+      {
+        "texto_opcion": "Partition by month and day to prune more precisely",
+        "es_correcta": false,
+        "explicacion": "Finer partitions make the small-file problem worse."
+      },
+      {
+        "texto_opcion": "Do not partition; a table under 1 TB gets little or no benefit, and liquid clustering can be used if needed",
         "es_correcta": true,
-        "explicacion": "In DBR 18.1+, `OPTIMIZE <table> FULL WHERE <predicate>` forces reclustering of a subset. A file is included if any part of its range overlaps the predicate, and files already clustered with the current keys are not rewritten."
+        "explicacion": "Databricks advises not partitioning tables under 1 TB; unpartitioned tables also benefit from ingestion time clustering."
       },
       {
-        "texto_opcion": "`ALTER TABLE events CLUSTER BY (customer_id) WHERE event_date >= '2025-06-01'`",
+        "texto_opcion": "Partition by month only once the table exceeds 10 GB",
         "es_correcta": false,
-        "explicacion": "`ALTER TABLE ... CLUSTER BY` changes the keys for the whole table and does not take a predicate or rewrite data."
-      },
-      {
-        "texto_opcion": "`REORG TABLE events APPLY (PURGE) WHERE event_date >= '2025-06-01'`",
-        "es_correcta": false,
-        "explicacion": "`REORG ... APPLY (PURGE)` rewrites files to purge soft-deleted data; it is not the documented way to recluster a subset."
-      },
-      {
-        "texto_opcion": "`OPTIMIZE events WHERE event_date >= '2025-06-01' ZORDER BY (customer_id)`",
-        "es_correcta": false,
-        "explicacion": "`ZORDER` cannot be combined with liquid clustering, and the `WHERE` clause without `FULL` does not force reclustering of files clustered with old keys."
+        "explicacion": "There is no 10 GB rule; the guidance is not to partition below 1 TB."
       }
     ],
     "tags": [
       "5.6",
-      "Liquid clustering",
-      "OPTIMIZE FULL WHERE",
-      "partial recluster"
+      "Size guidance"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/partitions"
+    ]
+  },
+  {
+    "pregunta": "A liquid-clustered external table without predictive optimization receives small INSERT batches every 10 minutes. Analysts report that the most recent data is poorly clustered, while older data skips well.\n\nWhat should the team do?",
+    "opciones": [
+      {
+        "texto_opcion": "Switch to Z-order, which clusters every insert",
+        "es_correcta": false,
+        "explicacion": "Z-order is not applied on insert and is not compatible with liquid clustering."
+      },
+      {
+        "texto_opcion": "Schedule frequent OPTIMIZE runs, because not every write clusters data",
+        "es_correcta": true,
+        "explicacion": "Clustering on write happens only above size thresholds, so Databricks recommends running OPTIMIZE frequently, such as every one or two hours for busy tables."
+      },
+      {
+        "texto_opcion": "Run ANALYZE TABLE after each insert",
+        "es_correcta": false,
+        "explicacion": "Statistics do not reorganize the new files."
+      },
+      {
+        "texto_opcion": "Use MERGE instead of INSERT, since only MERGE clusters on write",
+        "es_correcta": false,
+        "explicacion": "INSERT INTO is one of the operations that can cluster on write when above the threshold."
+      }
+    ],
+    "tags": [
+      "5.6",
+      "Liquid Clustering",
+      "OPTIMIZE"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/clustering"
     ]
   },
   {
-    "pregunta": "A UC managed table is liquid clustered by two keys. A job appends about 40 MB every 10 minutes with `INSERT INTO`. Predictive optimization is not enabled on the catalog. Analysts report that data from the last day is poorly clustered although older data skips well. What is the most likely reason, and what is the recommendation?",
+    "pregunta": "A telemetry table has a struct column device with a field device.model_id. Most queries filter on device.model_id. An engineer tries PARTITIONED BY (device.model_id) to avoid adding a top-level column.\n\nWhat is correct?",
     "opciones": [
       {
-        "texto_opcion": "The clustering keys lack statistics for new files until `ANALYZE TABLE` is run after each insert",
+        "texto_opcion": "Neither partitioning nor clustering supports struct fields",
         "es_correcta": false,
-        "explicacion": "Statistics are collected automatically on write; the issue is that small transactions do not trigger clustering."
+        "explicacion": "Liquid clustering accepts struct fields with dot notation."
       },
       {
-        "texto_opcion": "Appends are under the 256 MB two-key threshold for clustering on write; schedule frequent `OPTIMIZE`",
+        "texto_opcion": "Struct fields cannot be partition columns, but CLUSTER BY (device.model_id) is supported",
         "es_correcta": true,
-        "explicacion": "Clustering on write only triggers when a transaction exceeds a size threshold (256 MB for two keys on UC managed tables). Databricks recommends frequent `OPTIMIZE`, or predictive optimization, to cluster the rest."
+        "explicacion": "Partition columns must be top-level; liquid clustering recognizes a struct field as a clustering key."
       },
       {
-        "texto_opcion": "The table must be switched to Z-order, because liquid clustering only works for batch loads above 1 GB",
+        "texto_opcion": "Partitioning by a struct field works when the field is a string",
         "es_correcta": false,
-        "explicacion": "Liquid clustering is incremental and documented for frequently updated tables; Z-order is incompatible with it."
+        "explicacion": "Partition columns must be top-level regardless of type."
       },
       {
-        "texto_opcion": "`INSERT INTO` never clusters on write; only `MERGE` operations apply liquid clustering to new data",
+        "texto_opcion": "Z-order by the whole device struct",
         "es_correcta": false,
-        "explicacion": "`INSERT INTO` is listed among operations that cluster on write; the reason here is the size threshold."
+        "explicacion": "Complex types cannot be used for layout keys, and Z-order is not recommended."
       }
     ],
     "tags": [
       "5.6",
-      "Liquid clustering",
-      "clustering on write",
-      "thresholds"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/tables/clustering"
-    ]
-  },
-  {
-    "pregunta": "A table stores device telemetry with a struct column `device` that has a field `device.model_id`. Most queries filter on `device.model_id`. An engineer tries `PARTITIONED BY (device.model_id)` to get skipping on that field without adding a new top-level column. What does Databricks documentation say?",
-    "opciones": [
-      {
-        "texto_opcion": "Neither partitioning nor clustering supports struct fields, so a generated top-level column is the only option",
-        "es_correcta": false,
-        "explicacion": "Liquid clustering supports struct fields of supported types via dot notation, to any nesting depth."
-      },
-      {
-        "texto_opcion": "Struct fields can't be partition columns, but `CLUSTER BY (device.model_id)` is supported",
-        "es_correcta": true,
-        "explicacion": "Partition columns must be top-level columns. Liquid clustering recognizes a struct field as a clustering key using dot notation, which the docs call the only way to data-skip on a struct field without extracting it."
-      },
-      {
-        "texto_opcion": "Partitioning by `device.model_id` works if the field is a string, because Delta extracts it into a hidden partition column",
-        "es_correcta": false,
-        "explicacion": "Delta treats a struct field in `PARTITIONED BY` as an expression rather than a column reference; it isn't supported as a partition column."
-      },
-      {
-        "texto_opcion": "Z-order by `device`, the only layout that indexes struct columns",
-        "es_correcta": false,
-        "explicacion": "The docs describe liquid clustering, not Z-order, as the way to skip on a struct field."
-      }
-    ],
-    "tags": [
-      "5.6",
-      "Liquid clustering",
-      "struct fields",
-      "partitioning limits"
+      "Partitioning",
+      "Clustering keys"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/partitions",
@@ -547,207 +532,200 @@
     ]
   },
   {
-    "pregunta": "A 600 GB unpartitioned Delta table receives daily appends, and most queries filter on recent dates. It performs well without any tuning. A new process starts running large daily `MERGE` statements that update rows across the table, and date-filtered queries begin scanning more files. What does Databricks recommend?",
+    "pregunta": "A 600 GB unpartitioned Delta table receives daily appends, and most queries filter on recent dates. It performed well without tuning. A new process now runs large daily MERGE statements that update rows across the table, and date-filtered queries have become slower.\n\nWhat does Databricks recommend?",
     "opciones": [
       {
-        "texto_opcion": "Run `OPTIMIZE ... ZORDER BY (event_date)` after each `MERGE` to restore ingestion order permanently",
+        "texto_opcion": "Run OPTIMIZE ... ZORDER BY (event_date) after each MERGE",
         "es_correcta": false,
-        "explicacion": "The documented recommendation is liquid clustering on an ingestion-ordered column; Z-ordering is not idempotent and must be rerun."
+        "explicacion": "This is manual maintenance; liquid clustering is the recommended approach."
       },
       {
-        "texto_opcion": "Partition the table by event date, because ingestion time clustering only works on date-partitioned tables",
+        "texto_opcion": "Partition the table by event date",
         "es_correcta": false,
-        "explicacion": "Ingestion time clustering applies to unpartitioned tables, and tables under 1 TB should not be partitioned."
+        "explicacion": "A 600 GB table should not be partitioned."
       },
       {
         "texto_opcion": "Liquid cluster the table on a column matching ingestion order, such as the event timestamp",
         "es_correcta": true,
-        "explicacion": "Unpartitioned tables use ingestion time clustering. To maintain it when many `UPDATE` or `MERGE` statements modify the table, Databricks recommends liquid clustering on a column that matches the ingestion order."
+        "explicacion": "To keep ingestion-time clustering benefits with many UPDATE or MERGE operations, Databricks recommends liquid clustering on a column matching ingestion order."
       },
       {
-        "texto_opcion": "Disable deletion vectors so `MERGE` keeps files in ingestion order",
+        "texto_opcion": "Disable deletion vectors so MERGE keeps files in order",
         "es_correcta": false,
-        "explicacion": "Deletion vectors are not documented as affecting ingestion time clustering; the documented recommendation is liquid clustering on a column that matches ingestion order."
+        "explicacion": "Deletion vectors do not determine data ordering."
       }
     ],
     "tags": [
       "5.6",
-      "Ingestion time clustering",
-      "unpartitioned tables"
+      "Ingestion time clustering"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/partitions"
     ]
   },
   {
-    "pregunta": "A partitioned Delta table receives concurrent `MERGE` jobs from five regional pipelines. Their changes often touch the same partitions but different rows, and the jobs frequently fail with concurrent modification conflicts. Which benefit of converting the table to liquid clustering is documented as addressing this?",
+    "pregunta": "A partitioned Delta table receives concurrent MERGE jobs from five regional pipelines. Their changes touch the same partitions but different rows, and the jobs often fail with concurrent modification conflicts.\n\nWhich benefit of converting the table to liquid clustering addresses this?",
     "opciones": [
       {
-        "texto_opcion": "Liquid clustering lets each region write to its own physical partition directory, isolating their files",
+        "texto_opcion": "Each region gets its own physical partition directory",
         "es_correcta": false,
-        "explicacion": "Liquid clustering has no fixed partition directories; it avoids static partition boundaries."
+        "explicacion": "Liquid clustering does not use partition directories."
       },
       {
-        "texto_opcion": "Liquid clustering serializes all writers through a single queue, so conflicts can no longer occur",
+        "texto_opcion": "All writers are serialized through one queue",
         "es_correcta": false,
-        "explicacion": "Liquid clustering does not serialize writers; the benefit comes from row-level concurrency."
+        "explicacion": "Liquid clustering does not serialize writers."
       },
       {
-        "texto_opcion": "Liquid clustered tables support row-level concurrency, so fewer write conflicts occur",
+        "texto_opcion": "Liquid-clustered tables support row-level concurrency, reducing write conflicts",
         "es_correcta": true,
-        "explicacion": "The conversion page lists reduced write conflicts as a benefit because tables with liquid clustering allow row-level concurrency, which relies on deletion vectors and row tracking."
+        "explicacion": "With deletion vectors and no partitioning, row-level concurrency resolves conflicts between writes to different rows."
       },
       {
-        "texto_opcion": "Conversion disables deletion vectors, so `MERGE` rewrites whole files and avoids row-level conflicts",
+        "texto_opcion": "Conversion disables deletion vectors",
         "es_correcta": false,
-        "explicacion": "Turning off deletion vectors also turns off row-level concurrency, making conflicts more likely."
+        "explicacion": "Deletion vectors are required for row-level concurrency, not disabled."
       }
     ],
     "tags": [
       "5.6",
-      "Liquid clustering",
-      "concurrent writes",
-      "row-level concurrency"
+      "Row-level concurrency"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/convert-to-liquid-clustering",
-      "https://docs.databricks.com/aws/en/tables/clustering"
+      "https://docs.databricks.com/aws/en/optimizations/isolation/row-level-concurrency"
     ]
   },
   {
-    "pregunta": "A UC managed table serves several analyst teams whose filter columns change every few months. The data team does not want to keep re-evaluating clustering keys manually. Predictive optimization is enabled and the workspace runs Databricks Runtime 16.4 LTS. Which configuration fits best?",
+    "pregunta": "A Unity Catalog managed table serves several analyst teams whose filter columns change every few months. The data team does not want to keep re-evaluating clustering keys. Predictive optimization is enabled.\n\nWhich layout fits?",
     "opciones": [
       {
-        "texto_opcion": "Cluster by four current filter columns; run `OPTIMIZE FULL` nightly",
+        "texto_opcion": "Cluster by four current filter columns and run OPTIMIZE FULL nightly",
         "es_correcta": false,
-        "explicacion": "Manual keys still need re-evaluation as patterns change, and nightly `OPTIMIZE FULL` is unnecessary because clustering is incremental."
+        "explicacion": "Manual keys still need re-evaluation, and nightly full reclustering is wasteful."
       },
       {
-        "texto_opcion": "Enable `delta.liquid.hierarchicalClusteringColumns` with every filter column so all are prioritized",
-        "es_correcta": false,
-        "explicacion": "Hierarchical clustering prioritizes specific keys; it does not adapt keys to changing workloads, and high-cardinality hierarchical keys reduce effectiveness."
-      },
-      {
-        "texto_opcion": "`ALTER TABLE ... CLUSTER BY AUTO`, so predictive optimization picks and adapts the keys",
+        "texto_opcion": "ALTER TABLE ... CLUSTER BY AUTO",
         "es_correcta": true,
-        "explicacion": "Automatic liquid clustering analyzes the historical query workload, adapts keys when patterns change, and changes keys only when predicted data-skipping savings outweigh the clustering cost. It requires predictive optimization and UC managed tables."
+        "explicacion": "Automatic liquid clustering lets predictive optimization select and adapt keys as query patterns change."
       },
       {
-        "texto_opcion": "Partition the table by the column most used today, and add Z-order on the other filter columns each quarter",
+        "texto_opcion": "Partition by today's most used column and Z-order the others",
         "es_correcta": false,
-        "explicacion": "Partitioning is rigid and hard to change, and Z-order must be reapplied manually, which is the overhead the team wants to avoid."
+        "explicacion": "This is rigid and requires manual tuning when patterns change."
+      },
+      {
+        "texto_opcion": "Leave the table unclustered and rely on the disk cache",
+        "es_correcta": false,
+        "explicacion": "Caching does not provide data skipping for changing filters."
       }
     ],
     "tags": [
       "5.6",
-      "CLUSTER BY AUTO",
-      "changing query patterns"
+      "CLUSTER BY AUTO"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/automatic-liquid-clustering"
     ]
   },
   {
-    "pregunta": "A team still maintains a partitioned table with a nightly `OPTIMIZE ... ZORDER BY (customer_id)`. They notice the Z-order job takes about the same time every night even on partitions that received little new data, while plain `OPTIMIZE` bin-packing on another table often does nothing on reruns. Which statement explains the difference?",
+    "pregunta": "A team maintains a partitioned table with a nightly OPTIMIZE ... ZORDER BY (customer_id). The Z-order job takes about the same time every night, even though partitions receive little new data.\n\nWhich statement explains this?",
     "opciones": [
       {
-        "texto_opcion": "Bin-packing reclusters the whole table each run, while Z-ordering only touches files written since the last run",
+        "texto_opcion": "Z-ordering is idempotent, so the time must come from cross-partition work",
         "es_correcta": false,
-        "explicacion": "Bin-packing is idempotent and does nothing on unchanged data; Z-order offers no such guarantee."
+        "explicacion": "Z-ordering is not idempotent, and it works within partitions."
       },
       {
-        "texto_opcion": "Z-ordering is idempotent, so the job time must come from Z-ordering across partition boundaries every night",
-        "es_correcta": false,
-        "explicacion": "Z-ordering cannot combine files across partition boundaries, and it is documented as not idempotent."
-      },
-      {
-        "texto_opcion": "Bin-packing is idempotent; Z-ordering is not, and its run time need not drop on reruns",
+        "texto_opcion": "Z-ordering is not idempotent, so its run time is not guaranteed to drop on reruns",
         "es_correcta": true,
-        "explicacion": "Bin-packing has no effect when run twice on the same data. Z-ordering aims to be incremental but is not idempotent, and its time isn't guaranteed to decrease, unlike liquid clustering, which only rewrites data that needs clustering."
+        "explicacion": "Databricks documents that Z-ordering is not idempotent and its run time isn't guaranteed to decrease over runs; liquid clustering is incremental."
       },
       {
-        "texto_opcion": "Both operations are incremental, so the difference must come from stale statistics on `customer_id`",
+        "texto_opcion": "Z-ordering only touches files written since the last run",
         "es_correcta": false,
-        "explicacion": "Z-order is documented as not idempotent, which explains the repeated cost; statistics staleness is not the documented cause."
+        "explicacion": "If it did, run time would fall when little data arrives."
+      },
+      {
+        "texto_opcion": "Stale statistics on customer_id force full scans",
+        "es_correcta": false,
+        "explicacion": "Statistics do not determine OPTIMIZE run time this way."
       }
     ],
     "tags": [
       "5.6",
-      "Z-order",
-      "OPTIMIZE",
-      "idempotency"
+      "Z-ORDER",
+      "OPTIMIZE"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/tables/data-skipping",
-      "https://docs.databricks.com/aws/en/tables/operations/optimize"
+      "https://docs.databricks.com/aws/en/tables/data-skipping"
     ]
   },
   {
-    "pregunta": "A Python job appends daily to a manually clustered table created with `.clusterBy(\"store_id\")`. To support new queries, a developer changes the job to:\n\n```python\n(df.write.mode(\"append\")\n   .clusterBy(\"store_id\", \"sku\")\n   .saveAsTable(\"main.retail.sales\"))\n```\n\nThe job fails with `DELTA_CLUSTERING_COLUMNS_MISMATCH`. What is the documented way to change the keys while continuing to append?",
+    "pregunta": "A 400 GB unpartitioned Delta table receives daily appends and is never updated. Queries filter on recent dates and perform well. A new engineer wants to partition it by date to make it faster.\n\nWhat should the team do?",
     "opciones": [
       {
-        "texto_opcion": "Add `.option(\"mergeSchema\", \"true\")` so the new keys are merged in",
+        "texto_opcion": "Partition by date, because date filters always need partitions",
         "es_correcta": false,
-        "explicacion": "Schema merging adds columns; it doesn't change clustering keys."
+        "explicacion": "Tables under 1 TB should not be partitioned."
       },
       {
-        "texto_opcion": "Change keys with a separate `ALTER TABLE ... CLUSTER BY (store_id, sku)`; keep the plain append",
+        "texto_opcion": "Z-order by date every night",
+        "es_correcta": false,
+        "explicacion": "Unneeded maintenance; data is already naturally ordered by ingestion."
+      },
+      {
+        "texto_opcion": "Convert it to an external table",
+        "es_correcta": false,
+        "explicacion": "Table type is unrelated to data skipping on dates."
+      },
+      {
+        "texto_opcion": "Keep it unpartitioned; ingestion time clustering already gives partition-like performance for date filters",
         "es_correcta": true,
-        "explicacion": "Clustering keys can't be changed when appending data. The documentation says to change keys on an existing table with SQL `ALTER TABLE`, separately from the write operations."
-      },
-      {
-        "texto_opcion": "Switch to `mode(\"overwrite\")` without `overwriteSchema`, which applies the new keys and keeps existing data",
-        "es_correcta": false,
-        "explicacion": "Overwriting without schema replacement and with different keys on a manually clustered table also fails with `DELTA_CLUSTERING_COLUMNS_MISMATCH`."
-      },
-      {
-        "texto_opcion": "Replace `clusterBy` with `partitionBy(\"store_id\", \"sku\")` because appends can only change partitioning",
-        "es_correcta": false,
-        "explicacion": "Liquid clustering is not compatible with partitioning, and partitioning cannot be changed by an append either."
+        "explicacion": "Unpartitioned Delta tables automatically use ingestion time clustering, giving benefits similar to datetime partitioning without tuning."
       }
     ],
     "tags": [
       "5.6",
-      "Liquid clustering",
-      "DataFrameWriter",
-      "changing keys"
+      "Ingestion time clustering",
+      "Size guidance"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/tables/partitions"
+    ]
+  },
+  {
+    "pregunta": "A 20 TB table is queried with filters on country (about 50 values) and on user_id (hundreds of millions of values). Partitioning can only reasonably handle country.\n\nWhich layout handles both filters?",
+    "opciones": [
+      {
+        "texto_opcion": "Partition by country and user_id",
+        "es_correcta": false,
+        "explicacion": "Partitioning by user_id creates an unmanageable number of partitions."
+      },
+      {
+        "texto_opcion": "Liquid clustering on country and user_id",
+        "es_correcta": true,
+        "explicacion": "Liquid clustering works for both low- and high-cardinality columns and avoids fixed partition boundaries."
+      },
+      {
+        "texto_opcion": "Partition by user_id and Z-order by country",
+        "es_correcta": false,
+        "explicacion": "Partitioning by a high-cardinality column creates tiny partitions."
+      },
+      {
+        "texto_opcion": "Partition by country only and accept full scans for user_id filters",
+        "es_correcta": false,
+        "explicacion": "This leaves user_id filters without data skipping and is not the recommended layout for 1 to 100 TB tables."
+      }
+    ],
+    "tags": [
+      "5.6",
+      "Liquid Clustering",
+      "Cardinality"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/partitions",
       "https://docs.databricks.com/aws/en/tables/clustering"
-    ]
-  },
-  {
-    "pregunta": "Two days after converting a partitioned Delta table with `REPLACE PARTITIONED BY WITH CLUSTER BY`, a team decides to return to partitioning. Writes continued after the conversion, and those writes must be kept. Which approach does the documentation describe for this case?",
-    "opciones": [
-      {
-        "texto_opcion": "Run the inverse `ALTER TABLE ... REPLACE CLUSTER BY WITH PARTITIONED BY`",
-        "es_correcta": false,
-        "explicacion": "No inverse conversion command is documented; the options are CTAS or restoring a version."
-      },
-      {
-        "texto_opcion": "Run `ALTER TABLE ... CLUSTER BY NONE`, which restores the original partition columns automatically",
-        "es_correcta": false,
-        "explicacion": "`CLUSTER BY NONE` stops future clustering but does not rewrite data or restore partitioning."
-      },
-      {
-        "texto_opcion": "Run `RESTORE TABLE` to the version before conversion, which keeps later writes and only reverts the layout",
-        "es_correcta": false,
-        "explicacion": "`RESTORE` discards all data and metadata changes made after the restored version, including the writes that must be kept."
-      },
-      {
-        "texto_opcion": "Unset the hierarchical property, set `CLUSTER BY NONE`, then rebuild with a partitioned CTAS",
-        "es_correcta": true,
-        "explicacion": "Recreating with CTAS preserves data changes made after conversion, at the cost of rewriting the entire table and not preserving all metadata. The documented steps unset the hierarchical property and set `CLUSTER BY NONE` first."
-      }
-    ],
-    "tags": [
-      "5.6",
-      "Liquid clustering",
-      "conversion",
-      "revert"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/tables/convert-to-liquid-clustering"
     ]
   }
 ]

@@ -3,7 +3,7 @@
     "pregunta": "A team fine-tuned a model that assigns 12 company-specific categories to support tickets and deployed it to the Model Serving endpoint `ticket-clf`. A SQL batch pipeline must classify 50 million tickets with that model. Which approach is the standard pattern?",
     "opciones": [
       {
-        "texto_opcion": "`SELECT *, ai_classify(body, ARRAY('billing', 'outage', ...)) FROM tickets` with the 12 labels",
+        "texto_opcion": "`SELECT *, ai_classify(body, '[\"billing\", \"outage\", ...]') FROM tickets` with the 12 labels",
         "es_correcta": false,
         "explicacion": "`ai_classify` uses a Databricks-managed model, not the team's fine-tuned endpoint."
       },
@@ -119,7 +119,7 @@
       {
         "texto_opcion": "Pass `responseFormat` with a JSON schema for `category` and `urgency`, then parse the result into columns",
         "es_correcta": true,
-        "explicacion": "`responseFormat` (DBR 15.4 LTS and above) makes chat foundation models follow the given response format."
+        "explicacion": "`responseFormat` makes a chat foundation model follow the given response format, such as a JSON schema, so the output can be parsed reliably."
       }
     ],
     "tags": [
@@ -382,12 +382,12 @@
       {
         "texto_opcion": "A streaming table that reads the bronze table as a stream and applies `ai_analyze_sentiment` to each new row.",
         "es_correcta": true,
-        "explicacion": "Streaming tables process each input row only once, so only newly arrived tickets are scored; AI functions can run inside Lakeflow pipelines."
+        "explicacion": "Streaming tables handle each input row only once, and rows already appended are not re-queried on later updates, so only newly arrived tickets are scored; AI functions can run inside Lakeflow pipelines."
       },
       {
         "texto_opcion": "A materialized view over the whole bronze table that applies `ai_analyze_sentiment` on every refresh.",
         "es_correcta": false,
-        "explicacion": "A materialized view is defined over the full source result; with a non-deterministic AI function it can end up re-scoring existing rows instead of only new ones."
+        "explicacion": "A materialized view keeps the result of its whole query correct and may fully recompute it on a refresh, so it does not guarantee that each ticket is scored only once; a streaming table handles each input row only once."
       },
       {
         "texto_opcion": "A nightly notebook that truncates the gold table and rescores every ticket.",
@@ -407,8 +407,9 @@
       "Incremental inference"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/large-language-models/batch-inference-pipelines",
-      "https://docs.databricks.com/aws/en/ldp/streaming-tables"
+      "https://docs.databricks.com/aws/en/ldp/streaming-tables",
+      "https://docs.databricks.com/aws/en/ldp/materialized-views",
+      "https://docs.databricks.com/aws/en/large-language-models/batch-inference-pipelines"
     ]
   },
   {
@@ -519,9 +520,9 @@
     "pregunta": "A team must summarise 30 million documents once with `ai_query`. Their draft splits the table into 3,000 chunks of 10,000 rows and loops over them from a notebook, calling a provisioned throughput endpoint they created. They ask for Databricks' production recommendation.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "Submit the full dataset in one query against a Databricks-hosted foundation model endpoint (prefixed `databricks-`)",
+        "texto_opcion": "Submit the full dataset in one query against a Databricks-hosted foundation model endpoint instead of provisioned throughput",
         "es_correcta": true,
-        "explicacion": "AI Functions manage parallelization, retries and scaling, so Databricks advises submitting the whole dataset in a single query and using Databricks-hosted provisionless endpoints rather than provisioned throughput."
+        "explicacion": "AI Functions manage parallelization, retries and scaling, so Databricks advises submitting the whole dataset in a single query and using Databricks-hosted (provisionless) foundation model endpoints rather than provisioned throughput."
       },
       {
         "texto_opcion": "Rewrite the loop as a pandas UDF that calls the endpoint's REST API, so Spark parallelises the requests itself",
@@ -657,7 +658,7 @@
     "pregunta": "A retail team stores product photos (JPEG and PNG) in a Unity Catalog volume. They want a SQL query that asks a Databricks-hosted vision model to describe each image in ten words and store the result in a gold table.\n\nWhich approach fits?",
     "opciones": [
       {
-        "texto_opcion": "Read the files with `read_files` in `binaryFile` format and call `ai_query(<vision-model>, 'Describe this image in ten words', files => content)`.",
+        "texto_opcion": "Use `read_files` with `binaryFile` format and call `ai_query(<vision-model>, prompt, files => content)`.",
         "es_correcta": true,
         "explicacion": "ai_query supports multimodal image input: the `files` parameter takes the binary `content` column produced by read_files; JPEG and PNG are supported."
       },
