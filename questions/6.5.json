@@ -138,37 +138,36 @@
     ]
   },
   {
-    "pregunta": "A retailer must erase about 3,000 customers per week from `prod.bronze.events`, a 400 TB Delta table with deletion vectors enabled. After the weekly `DELETE`, the team runs `REORG TABLE prod.bronze.events APPLY (PURGE)`, but it spends hours scanning before rewriting anything. They then run `VACUUM`. Which change follows the documented guidance for making the purge step practical on a table this size?",
+    "pregunta": "A privacy officer wants erased records gone from storage immediately. An engineer proposes disabling `spark.databricks.delta.retentionDurationCheck.enabled` and running `VACUUM ... RETAIN 0 HOURS` after every erasure job on busy production tables.\n\nWhat is the main concern with this proposal?",
     "opciones": [
       {
-        "texto_opcion": "Disable `delta.enableDeletionVectors` on the table so the following `VACUUM` reclaims the rows",
-        "es_correcta": false,
-        "explicacion": "Changing the property only affects future writes; rows already soft-deleted still sit in data files until those files are rewritten, and VACUUM alone does not rewrite them."
-      },
-      {
-        "texto_opcion": "Set `spark.databricks.delta.reorg.purgeMode` to `rows` before running the weekly REORG purge",
+        "texto_opcion": "Databricks strongly recommends a retention interval of at least 7 days, because a shorter one can delete files that concurrent or long-running jobs still need",
         "es_correcta": true,
-        "explicacion": "The deletion vectors page states that for large tables you can set `spark.databricks.delta.reorg.purgeMode` to `rows`; the default `all` scans all Parquet footers and can be slow."
+        "explicacion": "VACUUM with a very short retention can remove files that are not yet committed or still read by running jobs; Databricks recommends at least 7 days."
       },
       {
-        "texto_opcion": "Replace the REORG step with `OPTIMIZE`, which rewrites every file that carries a deletion vector",
+        "texto_opcion": "VACUUM ignores the RETAIN clause, so the command has no effect",
         "es_correcta": false,
-        "explicacion": "OPTIMIZE compaction is documented as not guaranteed to apply every deletion-vector change, because some files may not qualify as compaction candidates, so erased rows could survive."
+        "explicacion": "RETAIN does change the threshold; the issue is the risk to concurrent and long-running workloads."
       },
       {
-        "texto_opcion": "Drop the REORG step and run `VACUUM ... LITE`, which removes soft-deleted rows using only the log",
+        "texto_opcion": "VACUUM with zero retention also deletes the current version of the table",
         "es_correcta": false,
-        "explicacion": "VACUUM removes unreferenced files; it does not rewrite files whose rows are only marked deleted by a deletion vector, so the PII remains in referenced files."
+        "explicacion": "VACUUM removes only files no longer referenced by the current table version."
+      },
+      {
+        "texto_opcion": "VACUUM cannot run on Unity Catalog managed tables",
+        "es_correcta": false,
+        "explicacion": "VACUUM runs on managed tables; predictive optimization can also run it automatically."
       }
     ],
     "tags": [
       "6.5",
-      "GDPR",
-      "deletion vectors",
-      "purgeMode"
+      "VACUUM",
+      "Retention"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/delta/deletion-vectors",
+      "https://docs.databricks.com/aws/en/tables/operations/vacuum",
       "https://docs.databricks.com/aws/en/security/privacy/gdpr-delta"
     ]
   },
@@ -209,34 +208,33 @@
     ]
   },
   {
-    "pregunta": "`app.bronze.user_events` (Delta, partitioned by `event_date`) feeds a downstream Structured Streaming job. For erasure requests, the team runs `DELETE FROM app.bronze.user_events WHERE user_email = :email`, which touches files across many date partitions. The next micro-batch fails because the source was modified. They set `.option(\"ignoreDeletes\", \"true\")` on the stream, but it still fails. What should they do?",
+    "pregunta": "A Structured Streaming job reads `app.bronze.users` and writes to a Silver table. Erasure requests now delete rows from Bronze, and the team wants these deletes applied automatically in Silver instead of being skipped.\n\nWhat should the stream read?",
     "opciones": [
       {
-        "texto_opcion": "Restart the stream with a new checkpoint each time a deletion runs so the job reprocesses the table from its current version",
-        "es_correcta": false,
-        "explicacion": "A new checkpoint reprocesses the whole source, duplicating output downstream, and it still leaves the user's data in the existing downstream table."
-      },
-      {
-        "texto_opcion": "Rewrite the delete as `DELETE ... WHERE event_date = ...` so each commit drops whole partitions and `ignoreDeletes` accepts it",
-        "es_correcta": false,
-        "explicacion": "Dropping whole date partitions would erase every user's events for those dates, not just the requester's; the erasure is row-level by `user_email`."
-      },
-      {
-        "texto_opcion": "Replace it with `skipChangeCommits`, and delete the user's rows from the downstream table separately",
+        "texto_opcion": "The Bronze table's change data feed, processing the `delete` change types in the job's merge logic",
         "es_correcta": true,
-        "explicacion": "`ignoreDeletes` only handles transactions that delete data at partition boundaries; `skipChangeCommits` skips commits that delete or modify existing records. Deletes are not propagated, so downstream copies must be deleted separately."
+        "explicacion": "Streaming from a Delta table's change data feed exposes inserts, updates and deletes, so the processing code can apply deletes downstream."
       },
       {
-        "texto_opcion": "Keep `ignoreDeletes` and also set `ignoreChanges`, which propagates the user's deletions to the downstream sink",
+        "texto_opcion": "The Bronze table with `skipChangeCommits`, which propagates deletes to Silver",
         "es_correcta": false,
-        "explicacion": "Neither option propagates deletes downstream; the docs state that deleted data must be removed from downstream tables separately, and `skipChangeCommits` is the recommended option."
+        "explicacion": "skipChangeCommits ignores delete and update commits, so deleted rows remain in Silver."
+      },
+      {
+        "texto_opcion": "The Bronze table with `ignoreDeletes`, which handles any row-level delete",
+        "es_correcta": false,
+        "explicacion": "ignoreDeletes is a legacy option that only handles full partition drops."
+      },
+      {
+        "texto_opcion": "The Bronze table from a new checkpoint after each erasure run",
+        "es_correcta": false,
+        "explicacion": "Restarting from a new checkpoint reprocesses data and does not apply deletes to the existing Silver rows."
       }
     ],
     "tags": [
       "6.5",
-      "Structured Streaming",
-      "skipChangeCommits",
-      "ignoreDeletes"
+      "Change data feed",
+      "Streaming"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/structured-streaming/delta-lake",
@@ -582,37 +580,36 @@
     ]
   },
   {
-    "pregunta": "A failed nightly job left uncommitted Parquet files in the directory of managed table `iot.silver.readings`; some may hold personal data that never became part of a table version. The team currently runs `VACUUM iot.silver.readings LITE` weekly. On Databricks Runtime 16.1 or above, which command removes these files once they are past the retention threshold?",
+    "pregunta": "An auditor asks for evidence that an erasure job deleted a customer's rows from `crm.silver.contacts` and that maintenance later ran on the table.\n\nWhat should the engineer provide?",
     "opciones": [
       {
-        "texto_opcion": "`REORG TABLE iot.silver.readings APPLY (PURGE)`",
-        "es_correcta": false,
-        "explicacion": "REORG PURGE rewrites committed files with deletion-vector changes; it does not touch files that were never committed to the table."
-      },
-      {
-        "texto_opcion": "`VACUUM iot.silver.readings DRY RUN`",
-        "es_correcta": false,
-        "explicacion": "DRY RUN only returns a list of up to 1,000 files that would be deleted; it does not remove anything."
-      },
-      {
-        "texto_opcion": "`VACUUM iot.silver.readings LITE`",
-        "es_correcta": false,
-        "explicacion": "LITE uses the transaction log to find files no longer referenced by any version in the window; files never committed to the log are not discovered that way."
-      },
-      {
-        "texto_opcion": "`VACUUM iot.silver.readings FULL`",
+        "texto_opcion": "The output of `DESCRIBE HISTORY` on the table, showing the DELETE and VACUUM operations with their user and timestamp",
         "es_correcta": true,
-        "explicacion": "FULL (the default) deletes files outside the retention duration and also any file in the table directory that is not referenced by the table, which covers files from uncommitted writes."
+        "explicacion": "Table history records the operation, user and timestamp for each write and is intended for auditing operations."
+      },
+      {
+        "texto_opcion": "A `SELECT` on the table showing the customer is missing",
+        "es_correcta": false,
+        "explicacion": "This shows the current version only; it does not prove when or how the delete and maintenance happened."
+      },
+      {
+        "texto_opcion": "The cluster's Spark UI from the erasure run",
+        "es_correcta": false,
+        "explicacion": "The Spark UI is for performance debugging and is not retained as an audit record of table operations."
+      },
+      {
+        "texto_opcion": "The table's `COMMENT`, updated by the job",
+        "es_correcta": false,
+        "explicacion": "Comments are free text that anyone with permissions can edit; they are not an audit trail."
       }
     ],
     "tags": [
       "6.5",
-      "VACUUM",
-      "FULL vs LITE"
+      "Table history",
+      "Audit"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/delta/vacuum",
-      "https://docs.databricks.com/aws/en/sql/language-manual/delta-vacuum"
+      "https://docs.databricks.com/aws/en/delta/history"
     ]
   },
   {
@@ -685,73 +682,70 @@
     ]
   },
   {
-    "pregunta": "A developer created a shallow clone of the managed table `prod.crm.customers` as the managed table `dev.crm.customers_clone` for testing. A week later, the privacy team erases a customer from production: it runs `DELETE`, `REORG TABLE prod.crm.customers APPLY (PURGE)` and, after the retention period, `VACUUM prod.crm.customers`. The clone has not been modified since it was created. Is the customer's data now gone from storage?",
+    "pregunta": "Before processing right-to-be-forgotten requests, the team must find every table and column derived from `crm.bronze.customers` across all workspaces attached to the metastore.\n\nWhat should they use?",
     "opciones": [
       {
-        "texto_opcion": "Yes; a shallow clone is a view over the source's latest version, so the DELETE is reflected immediately",
-        "es_correcta": false,
-        "explicacion": "A clone is a separate table with its own history; changes to the source after cloning are not applied to the clone, and the clone keeps referencing the files of the version it was cloned from."
-      },
-      {
-        "texto_opcion": "No; VACUUM on the source doesn't break a UC shallow clone, so its files remain until the clone is cleaned too",
+        "texto_opcion": "Unity Catalog lineage, which is captured automatically down to the column level",
         "es_correcta": true,
-        "explicacion": "For Unity Catalog managed shallow clones, the docs state that running VACUUM on the source 'doesn't break the cloned table', and a file is kept if it is within the retention threshold for the source or any cloned table. Changes to the source do not flow into the clone, so the clone's current snapshot still references files containing the customer's rows."
+        "explicacion": "Unity Catalog captures lineage automatically at column level across workspaces, supporting impact analysis and tracking of sensitive data flow."
       },
       {
-        "texto_opcion": "Yes; the clone reads the source table's files, so once VACUUM removes them the clone fails with `FileNotFoundException` and the data is gone",
+        "texto_opcion": "A search of all notebooks for the string `crm.bronze.customers`",
         "es_correcta": false,
-        "explicacion": "That is the behavior described for shallow clones outside Unity Catalog. For Unity Catalog managed shallow clones, VACUUM on the source does not break the clone; files the clone still needs are retained."
+        "explicacion": "Text search misses jobs, pipelines and queries that are not in notebooks and does not show derived columns."
       },
       {
-        "texto_opcion": "Yes; `REORG TABLE ... APPLY (PURGE)` on the source also rewrites the files referenced by its shallow clones",
+        "texto_opcion": "`DESCRIBE HISTORY` on `crm.bronze.customers`",
         "es_correcta": false,
-        "explicacion": "REORG rewrites files for the table it runs on and commits them to that table's log; the clone keeps its own metadata pointing to the files of the version it was cloned from, and Unity Catalog VACUUM keeps any file still valid for a shallow clone."
+        "explicacion": "Table history shows writes to that table, not which tables consume it."
+      },
+      {
+        "texto_opcion": "The table's `SHOW GRANTS` output",
+        "es_correcta": false,
+        "explicacion": "Grants show who has access, not where the data flows."
       }
     ],
     "tags": [
       "6.5",
-      "GDPR",
-      "shallow clone",
-      "VACUUM"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/delta/clone-unity-catalog",
-      "https://docs.databricks.com/aws/en/delta/clone"
-    ]
-  },
-  {
-    "pregunta": "A Lakeflow Spark Declarative Pipeline maintains the Unity Catalog streaming table `crm.silver.customers_history` with AUTO CDC, `stored_as_scd_type = 2`, and `apply_as_deletes = expr(\"operation = 'DELETE'\")`. When a customer invokes the right to erasure, the source CRM emits a `DELETE` event for that customer, and the next update processes it. An auditor asks whether the customer's personal data has been removed from the target. Which answer is accurate?",
-    "opciones": [
-      {
-        "texto_opcion": "Not yet; SCD type 2 keeps the earlier versions, closed with `__END_AT`, so they must be deleted with DML",
-        "es_correcta": true,
-        "explicacion": "In the AUTO CDC SCD type 2 example, a deleted user still 'has two versions (ended at sequence 6 when deleted)'; only rows with `__END_AT = null` are active. DML statements (insert, update, delete, merge) can be run on the target streaming tables created by AUTO CDC, so a DELETE on the history rows (followed by purging and VACUUM of old files) is needed."
-      },
-      {
-        "texto_opcion": "Yes; deleted keys are written only to the change data feed of the target, and the target's history rows are cleared on the next update",
-        "es_correcta": false,
-        "explicacion": "Nothing in the AUTO CDC documentation clears SCD type 2 history on a later update; the change data feed records changes, while the history rows stay in the table until removed with DML."
-      },
-      {
-        "texto_opcion": "Yes; with `apply_as_deletes`, AUTO CDC removes every row with that key from the target, including history, just as it does for SCD type 1",
-        "es_correcta": false,
-        "explicacion": "Removing the record entirely is the SCD type 1 behavior ('was deleted and does not appear'). SCD type 2 retains history and marks the last version as ended."
-      },
-      {
-        "texto_opcion": "Not yet; DML is not supported on AUTO CDC target streaming tables, so the pipeline must be fully refreshed after deleting the source records",
-        "es_correcta": false,
-        "explicacion": "The advanced AUTO CDC documentation states that DML, including delete, can modify AUTO CDC target streaming tables; only DML that modifies the table schema is not supported. A full refresh is unnecessary for removing rows."
-      }
-    ],
-    "tags": [
-      "6.5",
-      "AUTO CDC",
-      "SCD type 2",
+      "Lineage",
       "GDPR"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/cdc",
-      "https://docs.databricks.com/aws/en/ldp/cdc-advanced"
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage"
+    ]
+  },
+  {
+    "pregunta": "A company must locate personal data such as names and email addresses in hundreds of tables to plan GDPR discovery and deletion. Nobody has an up-to-date inventory.\n\nWhich Unity Catalog feature helps most?",
+    "opciones": [
+      {
+        "texto_opcion": "Data Classification, which automatically detects and tags sensitive columns across the catalog",
+        "es_correcta": true,
+        "explicacion": "Data Classification scans tables and tags sensitive data, and Databricks documents its use for GDPR discovery and deletion."
+      },
+      {
+        "texto_opcion": "Predictive optimization, which reports tables that contain personal data",
+        "es_correcta": false,
+        "explicacion": "Predictive optimization runs maintenance such as OPTIMIZE and VACUUM; it does not detect personal data."
+      },
+      {
+        "texto_opcion": "Liquid clustering on an `email` column in every table",
+        "es_correcta": false,
+        "explicacion": "Clustering improves query performance and does not find personal data."
+      },
+      {
+        "texto_opcion": "Change data feed on every table",
+        "es_correcta": false,
+        "explicacion": "CDF records row changes; it does not identify which columns hold personal data."
+      }
+    ],
+    "tags": [
+      "6.5",
+      "Data Classification",
+      "GDPR"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification",
+      "https://docs.databricks.com/aws/en/security/privacy/gdpr-delta"
     ]
   }
 ]

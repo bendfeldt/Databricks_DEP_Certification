@@ -138,140 +138,138 @@
     ]
   },
   {
-    "pregunta": "A governance engineer wants Data Classification to scan the `raw` catalog and automatically apply `class.*` tags to detected PII columns so ABAC policies can mask them. She has `USE CATALOG` on `raw` and nothing else. Which additional privileges does she need to both enable classification and turn on automatic tagging for the catalog?",
+    "pregunta": "A Lakeflow pipeline publishes a Silver streaming table and a Gold materialized view in the `crm` catalog, and new pipelines will add more tables there. Columns holding email addresses are tagged `pii : email`. Security wants them masked for all analysts in every current and future table without per-table configuration.\n\nWhat should the governance team do?",
     "opciones": [
       {
-        "texto_opcion": "Ownership of or `MANAGE` on `raw`, plus `APPLY TAG` on `raw` and `ASSIGN` on the classification tags",
+        "texto_opcion": "Create one catalog-level ABAC column mask policy on the `pii : email` tag, which also covers streaming tables and materialized views",
         "es_correcta": true,
-        "explicacion": "Enabling Data Classification requires owning the catalog or `MANAGE` on it. Enabling catalog-level automatic tagging requires `USE CATALOG` and `APPLY TAG` on the catalog and `ASSIGN` on the tag being applied."
+        "explicacion": "ABAC row filter and column mask policies support tables including streaming tables and materialized views, and apply automatically to matching objects in scope."
       },
       {
-        "texto_opcion": "Account admin rights, because only account admins can enable Data Classification on any catalog",
+        "texto_opcion": "Add a column mask in each pipeline's table definitions and repeat it for every new pipeline",
         "es_correcta": false,
-        "explicacion": "Catalog owners or users with `MANAGE` can enable classification; account admins hold `ASSIGN` on classification tags by default but can grant it to others."
+        "explicacion": "This works per table but needs configuration for every new table, which the requirement rules out."
       },
       {
-        "texto_opcion": "`SELECT` on all tables in `raw`, because the classification engine scans data with the enabling user's identity",
+        "texto_opcion": "Mask the emails only in the Gold materialized view, because streaming tables cannot be masked",
         "es_correcta": false,
-        "explicacion": "Classification runs as a background serverless job; enabling it is gated by ownership or `MANAGE`, not by table-level `SELECT`."
+        "explicacion": "Streaming tables can be masked; leaving Silver unmasked exposes the emails."
       },
       {
-        "texto_opcion": "`READ METADATA` on `raw` and `MANAGE` on the `class.*` system tags, which can be edited to add custom values",
+        "texto_opcion": "Ask analysts to query only views that exclude email columns",
         "es_correcta": false,
-        "explicacion": "`READ METADATA` allows viewing results, not enabling the feature, and system governed tags cannot be edited."
+        "explicacion": "Relying on analysts' choices does not enforce masking on the underlying tables."
       }
     ],
     "tags": [
       "6.4",
-      "Data Classification",
-      "automatic tagging",
-      "permissions"
+      "ABAC",
+      "Streaming tables"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification",
-      "https://docs.databricks.com/aws/en/admin/governed-tags/manage-permissions"
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/"
     ]
   },
   {
-    "pregunta": "An ABAC column mask policy matches `has_tag('class.email_address')` on the `raw` catalog. Classification has been running for weeks and has detected email columns, but automatic tagging was inactive. At 10:00 the engineer turns automatic tagging on. Which statement describes what happens next?",
+    "pregunta": "A Silver streaming table must only ever contain hashed emails in its `email_hash` column. If a source change ever sends a raw email address into that column, the pipeline must stop instead of writing it.\n\nWhich control fits?",
     "opciones": [
       {
-        "texto_opcion": "All previously detected columns are tagged within seconds, so the policy masks them immediately after 10:00",
-        "es_correcta": false,
-        "explicacion": "The docs state tags are not backfilled immediately; they are populated in the next scan."
-      },
-      {
-        "texto_opcion": "Only columns detected after 10:00 are tagged; previously detected columns require a manual full scan before they are ever tagged",
-        "es_correcta": false,
-        "explicacion": "Enabling automatic tagging tags all existing and future detections; existing ones are backfilled in the next scan."
-      },
-      {
-        "texto_opcion": "Existing detections are tagged in the next scan, within about 24 hours; after that, new detections are tagged immediately, so masking starts once tags appear",
+        "texto_opcion": "An expectation on `email_hash` with `ON VIOLATION FAIL UPDATE`, for example checking it does not contain `@`",
         "es_correcta": true,
-        "explicacion": "When automatic tagging is enabled, tags are not backfilled immediately but are populated in the next scan, which should take effect within 24 hours; subsequent classifications are tagged immediately."
+        "explicacion": "An expectation with FAIL UPDATE stops the flow when a record violates the constraint, so raw emails are never written."
       },
       {
-        "texto_opcion": "Tags are applied only after a steward approves each column in the review panel, because automatic tagging is a recommendation mode",
+        "texto_opcion": "An expectation with no violation action, so the records are kept and the metric is logged",
         "es_correcta": false,
-        "explicacion": "Automatic tagging applies tags to all existing and future detections; the review panel is used to exclude incorrect detections."
+        "explicacion": "The default (warn) action keeps invalid records in the table, which would store the raw email."
+      },
+      {
+        "texto_opcion": "A column mask on `email_hash` that returns NULL for analysts",
+        "es_correcta": false,
+        "explicacion": "A mask hides the value at query time but the raw email would still be stored."
+      },
+      {
+        "texto_opcion": "A weekly job that searches the table for `@` and deletes matching rows",
+        "es_correcta": false,
+        "explicacion": "Raw emails would be stored until the job runs; the requirement is to stop before writing."
       }
     ],
     "tags": [
       "6.4",
-      "Data Classification",
-      "automatic tagging",
-      "timing"
+      "Expectations",
+      "PII detection"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification"
+      "https://docs.databricks.com/aws/en/ldp/expectations"
     ]
   },
   {
-    "pregunta": "A company enables Data Classification from the results page using **Configure** and selects all available catalogs. Six months later a new catalog `partner_raw` is created and loaded with customer files, and a review finds none of its PII columns were classified. Why?",
+    "pregunta": "A streaming pipeline reads customer events from Kafka. The Kafka password is currently written in plain text in the pipeline's source code, which a compliance audit flagged.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Classification skips catalogs that contain only files loaded by Auto Loader, because it scans managed tables only",
-        "es_correcta": false,
-        "explicacion": "The docs describe scanning tables, streaming tables and materialized views in enabled catalogs; the load method is irrelevant."
-      },
-      {
-        "texto_opcion": "Data Classification scans only catalogs whose tables are older than 30 days, so `partner_raw` will be scanned next month",
-        "es_correcta": false,
-        "explicacion": "New tables and columns in enabled catalogs are typically scanned within 24 hours; the issue is that the catalog was never enabled."
-      },
-      {
-        "texto_opcion": "Enabling all available catalogs does not enable catalogs created later, so `partner_raw` must be enabled explicitly",
+        "texto_opcion": "Store the password in a Databricks secret and read it in the pipeline at runtime, granting access only to the pipeline's identity",
         "es_correcta": true,
-        "explicacion": "The docs state that enabling all available catalogs does not automatically enable future catalogs; return to the Configure dialog to enable a new catalog."
+        "explicacion": "Secrets keep credentials out of code and configuration, and access to them can be restricted to the identity that needs them."
       },
       {
-        "texto_opcion": "The default schema scope is **Only selected schemas**, so new schemas in every catalog are skipped until added manually",
+        "texto_opcion": "Move the password to a table comment on the Bronze table",
         "es_correcta": false,
-        "explicacion": "The default schema scope is **All selected and future schemas**; schema scope also does not apply to a catalog that was never enabled."
+        "explicacion": "Comments are readable metadata, not secure storage."
+      },
+      {
+        "texto_opcion": "Keep the password in code but restrict the pipeline to CAN VIEW for other users",
+        "es_correcta": false,
+        "explicacion": "Anyone who can view the source code still sees the password."
+      },
+      {
+        "texto_opcion": "Encrypt the password with `sha2` and put the hash in the code",
+        "es_correcta": false,
+        "explicacion": "sha2 is a one-way hash; the pipeline could not recover the password to authenticate."
       }
     ],
     "tags": [
       "6.4",
-      "Data Classification",
-      "schema scope",
-      "future catalogs"
+      "Secrets",
+      "Streaming"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification"
+      "https://docs.databricks.com/aws/en/security/secrets/",
+      "https://docs.databricks.com/aws/en/security/auth/access-control/"
     ]
   },
   {
-    "pregunta": "A privacy team lead asks for `SELECT` on `system.data_classification.results` so that her schema owners can review detections in their own schemas. Which statement should guide the account admin's decision?",
+    "pregunta": "A pipeline validates that a `national_id` field is properly tokenized. Records that fail the check must not reach the Silver table, but the data stewards must be able to review them later instead of losing them.\n\nWhich pattern should the engineer implement?",
     "opciones": [
       {
-        "texto_opcion": "The table can be queried from any classic cluster, so it should be exposed through a dynamic view on a standard access mode cluster",
-        "es_correcta": false,
-        "explicacion": "The results table is only accessible with serverless compute."
-      },
-      {
-        "texto_opcion": "It holds metastore-wide results with sample values; let schema owners review via `READ METADATA` or `MANAGE` on their schema",
+        "texto_opcion": "Quarantine: flag records that fail the rule and route them to a separate, restricted table while valid records go to Silver",
         "es_correcta": true,
-        "explicacion": "The results table is accessible only to account admins by default and contains metastore-wide results with sample values. Schema-level privileges let a central team delegate review to schema owners without catalog-wide access."
+        "explicacion": "The documented quarantine pattern uses expectations to separate valid and invalid records into different processing paths for later review."
       },
       {
-        "texto_opcion": "The table is automatically filtered by each reader's Unity Catalog privileges, so schema owners would see only their own schemas",
+        "texto_opcion": "An expectation with `ON VIOLATION DROP ROW` on the Silver table",
         "es_correcta": false,
-        "explicacion": "The docs state it contains all classification results across the metastore; access must be granted carefully."
+        "explicacion": "Dropped records are removed and not kept anywhere for review."
       },
       {
-        "texto_opcion": "The table contains only column names and class labels, never data values, so granting `SELECT` to all schema owners is low risk",
+        "texto_opcion": "An expectation with no violation action on the Silver table",
         "es_correcta": false,
-        "explicacion": "The docs warn that it includes sample values from tables in each catalog."
+        "explicacion": "Invalid records would be written to Silver along with the untokenized data."
+      },
+      {
+        "texto_opcion": "An expectation with `ON VIOLATION FAIL UPDATE`, so stewards can rerun the update",
+        "es_correcta": false,
+        "explicacion": "Failing stops the whole flow for valid records too and does not keep the invalid ones for review."
       }
     ],
     "tags": [
       "6.4",
-      "Data Classification",
-      "results system table",
-      "least privilege"
+      "Expectations",
+      "Quarantine"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification"
+      "https://docs.databricks.com/aws/en/ldp/expectation-patterns",
+      "https://docs.databricks.com/aws/en/ldp/expectations"
     ]
   },
   {
@@ -486,142 +484,135 @@
     ]
   },
   {
-    "pregunta": "A team builds an AI Search index from `support.cases`, whose `customer_email` column is masked by a catalog-level ABAC policy for all non-privileged users. Compliance requires that the index never exposes clear-text emails to its users. Which statement and action are correct?",
+    "pregunta": "A team's Lakeflow pipelines publish many new streaming tables and materialized views each month. Security asks whether Data Classification will detect sensitive columns in these pipeline outputs.\n\nWhat is correct?",
     "opciones": [
       {
-        "texto_opcion": "The index stores only embeddings, so masked source columns can never be returned in search results",
-        "es_correcta": false,
-        "explicacion": "Synced columns are served from the index; the guidance is to exclude masked columns explicitly."
-      },
-      {
-        "texto_opcion": "Creating the index converts the column mask into a row filter on the index, so unauthorized users get no rows",
-        "es_correcta": false,
-        "explicacion": "There is no such conversion; the index does not enforce source policies."
-      },
-      {
-        "texto_opcion": "Source ABAC policies do not apply to the index, which syncs all rows, so exclude `customer_email` via columns to sync",
+        "texto_opcion": "Yes: Data Classification scans tables, streaming tables and materialized views by default in enabled catalogs",
         "es_correcta": true,
-        "explicacion": "The index syncs all rows from the source and does not enforce row filter or column mask policies when serving queries; for masked columns, exclude them via the columns to sync setting. Index creation on protected tables also requires an exempt principal."
+        "explicacion": "By default, Data Classification scans tables, streaming tables and materialized views, and scans incrementally so new data is classified."
       },
       {
-        "texto_opcion": "The index inherits the ABAC column mask, so each user's search results show the same masked value they would see in SQL",
+        "texto_opcion": "No: only managed Delta tables written by jobs are scanned",
         "es_correcta": false,
-        "explicacion": "The docs state ABAC policies do not apply to AI Search indexes created from the table."
-      }
-    ],
-    "tags": [
-      "6.4",
-      "AI Search",
-      "ABAC",
-      "masked columns"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/requirements",
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policy-evaluation"
-    ]
-  },
-  {
-    "pregunta": "A continuous Lakeflow pipeline maintains the streaming table `ops.silver.calls` and, downstream in the same pipeline, `ops.gold.call_summary`, which reads from it. Compliance adds a mask to the Silver table:\n\n```sql\nALTER STREAMING TABLE ops.silver.calls\n  ALTER COLUMN caller_phone SET MASK ops.sec.mask_phone;\n```\n\nQueries on `ops.silver.calls` return masked phone numbers right away, but hours later new rows in `ops.gold.call_summary` still contain clear phone numbers. What explains this and fixes it?",
-    "opciones": [
-      {
-        "texto_opcion": "The pipeline must run a full refresh of every table before the mask applies to any newly processed rows",
-        "es_correcta": false,
-        "explicacion": "Nothing in the documentation requires reprocessing all history; restarting the continuous pipeline starts the next update that picks up the mask."
+        "explicacion": "Streaming tables and materialized views are scanned by default."
       },
       {
-        "texto_opcion": "A mask added after creation reaches downstream tables after the next update; continuous pipelines need a restart",
-        "es_correcta": true,
-        "explicacion": "The ALTER STREAMING TABLE reference states that column masks added after creation propagate to downstream tables only after the next update, and that for continuous pipelines this requires a pipeline restart."
+        "texto_opcion": "Only if each pipeline runs a classification step with `ai_mask()`",
+        "es_correcta": false,
+        "explicacion": "Data Classification runs as a background service; ai_mask is a function for redacting free text, not for classifying tables."
       },
       {
-        "texto_opcion": "Masks set on a streaming table do not propagate downstream, so the Gold table needs its own mask on that column",
+        "texto_opcion": "Only after the tables are converted to external tables",
         "es_correcta": false,
-        "explicacion": "The reference documents that masks do propagate to downstream tables after the next update; a second mask is not what is missing here."
-      },
-      {
-        "texto_opcion": "Masks on streaming tables need Databricks Runtime 16.2, so the pipeline must switch to the preview channel",
-        "es_correcta": false,
-        "explicacion": "The 16.2 requirement applies to running the `ALTER` statement, which already succeeded; the delay is caused by the continuous update still running."
-      }
-    ],
-    "tags": [
-      "6.4",
-      "streaming tables",
-      "column masks",
-      "continuous pipelines"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-alter-streaming-table",
-      "https://docs.databricks.com/aws/en/ldp/unity-catalog"
-    ]
-  },
-  {
-    "pregunta": "Data Classification with automatic tagging has run on the `raw` catalog for months and has tagged hundreds of columns with `class.email_address`. A catalog-level ABAC policy masks every column with that tag for `account users` except `privacy_admins`. Support analysts complain that a shared-mailbox column in a ticketing table is masked, so an admin sets automatic tagging for the email classification on `raw` to **Inactive**, expecting the masking to stop.\n\nWhat happens next?",
-    "opciones": [
-      {
-        "texto_opcion": "Classification stops scanning `raw` entirely and immediately deletes the tags it created on that catalog",
-        "es_correcta": false,
-        "explicacion": "The setting controls whether detections are tagged, not whether scanning runs, and existing tags are not removed."
-      },
-      {
-        "texto_opcion": "The next scan, within about 24 hours, removes the `class.email_address` tags, so masking stops on all detected columns",
-        "es_correcta": false,
-        "explicacion": "Disabling tagging does not remove tags already applied; only future tagging stops, so masking continues."
-      },
-      {
-        "texto_opcion": "The tags remain, but ABAC policies ignore `class.*` tags once automatic tagging for that class is set to Inactive",
-        "es_correcta": false,
-        "explicacion": "Policies match the tags present on columns; nothing documents ABAC ignoring system classification tags when tagging is inactive."
-      },
-      {
-        "texto_opcion": "No new tags are applied, but existing `class.email_address` tags stay, so the policy keeps masking every column already tagged",
-        "es_correcta": true,
-        "explicacion": "The documentation states that when tagging is disabled, no future tags are applied but existing tags are not removed. The ABAC policy still matches those tags, so the mailbox column stays masked until its tag is removed."
+        "explicacion": "Classification does not require external tables."
       }
     ],
     "tags": [
       "6.4",
       "Data Classification",
-      "automatic tagging",
-      "ABAC"
+      "Pipelines"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification"
     ]
   },
   {
-    "pregunta": "A Silver table is defined as:\n\n```sql\nCREATE TABLE crm.silver.customers (\n  id BIGINT,\n  email STRING,\n  email_domain STRING GENERATED ALWAYS AS (substring_index(email, '@', -1))\n);\n```\n\nCompliance requires masking `email` for non-privileged users, but this statement fails:\n\n```sql\nALTER TABLE crm.silver.customers ALTER COLUMN email SET MASK crm.sec.mask_email;\n```\n\nAnalysts still need `email_domain`. Which approach resolves this?",
+    "pregunta": "Customer emails must be pseudonymized the same way by a nightly batch job and by a streaming pipeline that loads Silver tables. The team wants one governed definition of the logic.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "Set the mask on `email_domain` instead, since masking a generated column also masks its source column",
-        "es_correcta": false,
-        "explicacion": "Each mask applies to its own column; masking `email_domain` would leave `email` in clear text."
-      },
-      {
-        "texto_opcion": "Replace the table-level mask with an ABAC policy, because `ALTER TABLE ... SET MASK` is not supported on Delta tables",
-        "es_correcta": false,
-        "explicacion": "Table-level masks with `ALTER TABLE ... SET MASK` are supported; the failure comes from the generated column that references `email`."
-      },
-      {
-        "texto_opcion": "Derive `email_domain` as a regular column in the transformation instead of a generated column, then set the mask",
+        "texto_opcion": "Create a SQL function in Unity Catalog, such as `gov.sec.pseudo_email`, and call it from both the batch job and the pipeline",
         "es_correcta": true,
-        "explicacion": "Column masks cannot be applied to columns referenced by generated columns. Deriving the domain in the transformation removes the generated-column dependency on `email`, so the mask can be set."
+        "explicacion": "Unity Catalog functions are governed, reusable objects that both batch and streaming code can call, so the logic is defined once."
       },
       {
-        "texto_opcion": "Pass `email_domain` to the function with `USING COLUMNS` so the generated value is masked consistently",
+        "texto_opcion": "Copy the hashing expression into each notebook and pipeline file",
         "es_correcta": false,
-        "explicacion": "`USING COLUMNS` only passes extra arguments to the mask function; it does not lift the restriction on columns referenced by generated columns."
+        "explicacion": "Copies drift over time, producing inconsistent pseudonyms."
+      },
+      {
+        "texto_opcion": "Register a session-scoped Python UDF in each notebook with `spark.udf.register`",
+        "es_correcta": false,
+        "explicacion": "Session-scoped UDFs are not governed or shared, so each workload keeps its own copy."
+      },
+      {
+        "texto_opcion": "Create the function inside the pipeline source file so the batch job can import it",
+        "es_correcta": false,
+        "explicacion": "Creating Unity Catalog functions inside a pipeline is not supported, and the batch job could not reuse it."
       }
     ],
     "tags": [
       "6.4",
-      "column masks",
-      "generated columns",
-      "limitations"
+      "UDFs",
+      "Batch and streaming"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/tables/row-and-column-filters",
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/manually-apply"
+      "https://docs.databricks.com/aws/en/udf/unity-catalog",
+      "https://docs.databricks.com/aws/en/ldp/unity-catalog"
+    ]
+  },
+  {
+    "pregunta": "A catalog-level ABAC policy masks PII for `account users`. The team is deciding which principals to put in its `EXCEPT` clause.\n\nWhich choice follows Databricks guidance?",
+    "opciones": [
+      {
+        "texto_opcion": "Exempt only trusted identities, such as the service principals that run ETL pipelines, because exempted principals see unmasked data",
+        "es_correcta": true,
+        "explicacion": "Exempted principals see unfiltered, unmasked data, so only trusted identities like ETL service principals should be exempt."
+      },
+      {
+        "texto_opcion": "Exempt all data engineers so they can debug pipelines more easily",
+        "es_correcta": false,
+        "explicacion": "Exempting a broad human group exposes raw PII far beyond need."
+      },
+      {
+        "texto_opcion": "Exempt `account users` and list the analysts in `TO`",
+        "es_correcta": false,
+        "explicacion": "Exempting all users would remove the masking for everyone."
+      },
+      {
+        "texto_opcion": "Exempt no one, including the pipeline's service principal",
+        "es_correcta": false,
+        "explicacion": "Pipelines whose identity is masked store masked data in their outputs; the run-as identity usually needs to be exempt."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "ABAC",
+      "EXCEPT"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/requirements"
+    ]
+  },
+  {
+    "pregunta": "Data Classification tagged a `support_mailbox` column with `class.email_address`, but it only contains shared team addresses that analysts need. Other email detections in the catalog are correct and must stay masked.\n\nWhat should the data steward do?",
+    "opciones": [
+      {
+        "texto_opcion": "Exclude that column's detection in the classification review panel",
+        "es_correcta": true,
+        "explicacion": "Individual incorrect detections can be excluded from the review panel, leaving the other detections and their policies in place."
+      },
+      {
+        "texto_opcion": "Disable Data Classification for the whole catalog",
+        "es_correcta": false,
+        "explicacion": "This stops classification of all new data in the catalog, weakening detection everywhere."
+      },
+      {
+        "texto_opcion": "Delete the `class.email_address` governed tag",
+        "es_correcta": false,
+        "explicacion": "Deleting the tag would break the policies that mask the correct detections."
+      },
+      {
+        "texto_opcion": "Add all analysts to the policy's `EXCEPT` clause",
+        "es_correcta": false,
+        "explicacion": "This unmasks every email column for analysts, not just the shared mailbox."
+      }
+    ],
+    "tags": [
+      "6.4",
+      "Data Classification"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-classification"
     ]
   },
   {
@@ -728,37 +719,36 @@
     ]
   },
   {
-    "pregunta": "A data science team uses a dedicated access mode cluster on Databricks Runtime 16.4 LTS in a workspace enabled for serverless compute. The table `prod.silver.events` has a column mask on `user_email`. On this cluster, batch queries against the table succeed and return masked emails, but a Structured Streaming query that reads the same table fails.\n\nWhich statement explains the behavior?",
+    "pregunta": "A pipeline uses expectations to check that phone numbers in a Silver streaming table are redacted. The compliance team wants to know how many records violated the check in each update.\n\nWhere should the engineer look?",
     "opciones": [
       {
-        "texto_opcion": "The workspace firewall must open ports 8443 and 8444 so that the streaming query can reach serverless compute",
-        "es_correcta": false,
-        "explicacion": "Blocked ports would also break the batch queries, which run through the same serverless filtering and already succeed."
-      },
-      {
-        "texto_opcion": "The cluster user needs `EXECUTE` on the mask function before a streaming query can evaluate it",
-        "es_correcta": false,
-        "explicacion": "The batch queries on the same cluster already apply the mask for the same user, so a missing function privilege is not what blocks the stream."
-      },
-      {
-        "texto_opcion": "Streaming reads from masked tables on dedicated compute require Databricks Runtime 17.2, so the cluster must be upgraded",
-        "es_correcta": false,
-        "explicacion": "No runtime version is documented that enables streaming of these tables on dedicated compute; the limitation is stated without a version exception."
-      },
-      {
-        "texto_opcion": "On dedicated compute, filtering is delegated to serverless compute, and tables with row filters or column masks do not support streaming workloads there",
+        "texto_opcion": "The pipeline's data quality metrics, recorded for each expectation in the pipeline event log and UI",
         "es_correcta": true,
-        "explicacion": "The fine-grained access control documentation for dedicated compute states that filtering runs on serverless compute and that tables with row filters or column masks don't support streaming workloads on dedicated compute."
+        "explicacion": "Expectations track metrics such as the number of records that pass or fail, which are available in the pipeline UI and event log."
+      },
+      {
+        "texto_opcion": "The Spark UI stages for the pipeline cluster",
+        "es_correcta": false,
+        "explicacion": "The Spark UI shows execution details, not per-expectation pass/fail counts."
+      },
+      {
+        "texto_opcion": "`DESCRIBE HISTORY` on the Silver table",
+        "es_correcta": false,
+        "explicacion": "Table history lists commits and operation metrics, not expectation violation counts."
+      },
+      {
+        "texto_opcion": "The `system.billing.usage` table",
+        "es_correcta": false,
+        "explicacion": "Billing usage records cost, not data quality results."
       }
     ],
     "tags": [
       "6.4",
-      "dedicated compute",
-      "fine-grained access control",
-      "streaming"
+      "Expectations",
+      "Monitoring"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/compute/single-user-fgac"
+      "https://docs.databricks.com/aws/en/ldp/expectations"
     ]
   }
 ]

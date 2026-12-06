@@ -133,71 +133,73 @@
     ]
   },
   {
-    "pregunta": "A pytest unit test, running with PySpark 4.x, compares the output of `df.transform(enrich)` with an expected DataFrame built from literals. Values and data types match. However, `enrich` returns columns as `(amount, id, region)`, the expected DataFrame is built as `(id, region, amount)`, and row order is not deterministic. The test must keep checking column names, types and values.\n\nWhich assertion should the test use?",
+    "pregunta": "A unit test compares the output of `df.transform(add_totals)` with an expected DataFrame using `assertDataFrameEqual`. Every value looks identical when printed, yet the test fails. The actual `total` column is LONG, while the expected DataFrame was built from Python floats such as `100.0`. What explains the failure?",
     "opciones": [
       {
-        "texto_opcion": "`assertDataFrameEqual(actual, expected, ignoreColumnOrder=True)`",
+        "texto_opcion": "`assertDataFrameEqual` checks schemas as well as data, so the LONG vs DOUBLE type difference fails the test; build the expected DataFrame with the intended schema",
         "es_correcta": true,
-        "explicacion": "With ignoreColumnOrder, each expected column is compared with the actual column of the same name, so names, types and values are all checked. Row order is ignored by default."
+        "explicacion": "assertDataFrameEqual compares two DataFrames by checking whether both the data and the schemas match, so a column-type difference is reported."
       },
       {
-        "texto_opcion": "`assertDataFrameEqual(actual, expected, checkRowOrder=True)` after sorting both DataFrames by `id`",
+        "texto_opcion": "`assertDataFrameEqual` compares rows in order, and the transformation reordered them",
         "es_correcta": false,
-        "explicacion": "Sorting handles row order, which the default checkRowOrder=False already ignores. The columns would still be compared by position and would not match."
+        "explicacion": "Printed values are identical; the reported difference here is the column type, which is part of the schema check."
       },
       {
-        "texto_opcion": "`assertSchemaEqual(actual.schema, expected.schema)` followed by `assert actual.count() == expected.count()`",
+        "texto_opcion": "`assertDataFrameEqual` works only on DataFrames read from tables, not on DataFrames built from literals",
         "es_correcta": false,
-        "explicacion": "By default assertSchemaEqual compares columns in order, so it fails here. Comparing row counts does not check any values."
+        "explicacion": "The function compares any two DataFrames, including hand-built test DataFrames."
       },
       {
-        "texto_opcion": "`assertDataFrameEqual(actual, expected, ignoreColumnName=True)`",
+        "texto_opcion": "`df.transform` changes column types to DOUBLE, so the function under test must not be called through `transform`",
         "es_correcta": false,
-        "explicacion": "With ignoreColumnName, columns are compared by position without checking their names, so amount would be compared with id and the test would fail or check the wrong columns."
+        "explicacion": "transform simply calls the function and returns its DataFrame; it does not change column types."
       }
     ],
     "tags": [
       "1.11",
-      "Testing",
+      "assertDataFrameEqual",
+      "Schema mismatch"
+    ],
+    "fuente": [
+      "https://www.databricks.com/blog/simplify-pyspark-testing-dataframe-equality-functions",
+      "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/transform"
+    ]
+  },
+  {
+    "pregunta": "An engineer writes a pytest unit test for `clean_orders(df)`, a function that takes and returns a DataFrame. Which test structure follows recommended practice?",
+    "opciones": [
+      {
+        "texto_opcion": "Build a small input with `spark.createDataFrame`, run `input_df.transform(clean_orders)`, and compare it with an expected DataFrame using `assertDataFrameEqual`",
+        "es_correcta": true,
+        "explicacion": "transform chains a function that takes and returns a DataFrame, and assertDataFrameEqual compares the result with the expected data and schema; fake data keeps the test away from production."
+      },
+      {
+        "texto_opcion": "Run `clean_orders` on the production table and assert that the row count is greater than zero",
+        "es_correcta": false,
+        "explicacion": "Unit tests should use non-production data, and a row count does not prove the cleaning rules are correct."
+      },
+      {
+        "texto_opcion": "Call `clean_orders` and assert that `df.show()` prints without errors",
+        "es_correcta": false,
+        "explicacion": "Printing the result does not compare it with any expected output."
+      },
+      {
+        "texto_opcion": "Compare `str(actual.schema)` with a string copied from the notebook output",
+        "es_correcta": false,
+        "explicacion": "This checks only the schema text and ignores the data; assertDataFrameEqual compares both."
+      }
+    ],
+    "tags": [
+      "1.11",
+      "DataFrame.transform",
       "assertDataFrameEqual",
       "pytest"
     ],
     "fuente": [
-      "https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.testing.assertDataFrameEqual.html"
-    ]
-  },
-  {
-    "pregunta": "A data contract says the `order_id` column of a Silver table must be declared `NOT NULL` (`nullable=False`). A CI test checks the schema produced by the transformation with `assertSchemaEqual(actual_df.schema, expected_schema)`, where `expected_schema` declares `order_id` as non-nullable. A code change accidentally made `order_id` nullable, yet the test still passes.\n\nHow should the test be changed?",
-    "opciones": [
-      {
-        "texto_opcion": "Compare `actual_df.schema.simpleString()` with `expected_schema.simpleString()`, because the simple string encodes nullability",
-        "es_correcta": false,
-        "explicacion": "simpleString() shows names and types but not nullability, so this check would also pass."
-      },
-      {
-        "texto_opcion": "Call `assertSchemaEqual(actual_df.schema, expected_schema, ignoreNullable=False)`",
-        "es_correcta": true,
-        "explicacion": "By default assertSchemaEqual ignores the nullable property (ignoreNullable=True). Setting it to False makes columns equal only if their nullability matches."
-      },
-      {
-        "texto_opcion": "Add `ignoreColumnOrder=True` so that `order_id` is matched by name, letting the nullable flag be compared field by field",
-        "es_correcta": false,
-        "explicacion": "Matching columns by name does not change the nullability check, which is still skipped by default."
-      },
-      {
-        "texto_opcion": "Replace it with `assertDataFrameEqual(actual_df, expected_df)`, because comparing DataFrames always checks nullability as part of the schema check",
-        "es_correcta": false,
-        "explicacion": "assertDataFrameEqual also defaults to ignoreNullable=True, so it would not catch the change either."
-      }
-    ],
-    "tags": [
-      "1.11",
-      "Testing",
-      "assertSchemaEqual",
-      "Data contracts"
-    ],
-    "fuente": [
-      "https://spark.apache.org/docs/latest/api/python/reference/api/pyspark.testing.assertSchemaEqual.html"
+      "https://docs.databricks.com/aws/en/notebooks/testing",
+      "https://www.databricks.com/blog/simplify-pyspark-testing-dataframe-equality-functions",
+      "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/transform"
     ]
   },
   {
@@ -301,35 +303,36 @@
     ]
   },
   {
-    "pregunta": "An engineer runs `pytest.main([\".\"])` from a notebook in a Git folder that contains `transformations.py` and `test_transformations.py`. pytest runs, but the output is cluttered with errors about writing cache directories and compiled `.pyc` files. Which change follows the Databricks unit testing guidance?",
+    "pregunta": "A bundle project has jobs whose notebooks contain hundreds of lines of transformation logic. The team wants that logic covered by fast pytest unit tests in CI. Following Databricks developer best practices, where should the logic live?",
     "opciones": [
       {
-        "texto_opcion": "Rename the test file to `transformations_test.ipynb`, because pytest writes no cache for notebook-based tests",
-        "es_correcta": false,
-        "explicacion": "pytest discovers `.py` files named `test_*.py` or `*_test.py`; converting to a notebook does not address the cache writes."
-      },
-      {
-        "texto_opcion": "Move the test files to `/tmp` and run pytest there, because Git folders do not allow Python imports",
-        "es_correcta": false,
-        "explicacion": "Python files in a Git folder can be imported, as the documented `from myfunctions import *` example shows; the issue is writing bytecode and cache files."
-      },
-      {
-        "texto_opcion": "Set `sys.dont_write_bytecode = True` and call `pytest.main([\".\", \"-v\", \"-p\", \"no:cacheprovider\"])`",
+        "texto_opcion": "In importable Python modules under `src/`, called from thin notebooks or job entry points",
         "es_correcta": true,
-        "explicacion": "The documented notebook runner skips writing pyc files on a read-only filesystem with `sys.dont_write_bytecode = True` and disables the pytest cache plugin with `-p no:cacheprovider`."
+        "explicacion": "Databricks recommends keeping business logic in importable src/ modules covered by pytest and minimizing business logic in notebooks."
       },
       {
-        "texto_opcion": "Run `%pip install pytest --no-cache-dir`, which also prevents pytest from writing its cache during test runs",
+        "texto_opcion": "Inside the notebooks, tested by running the production job and checking that it succeeds",
         "es_correcta": false,
-        "explicacion": "`--no-cache-dir` affects pip's download cache during installation, not pytest's cache plugin or `.pyc` files."
+        "explicacion": "Running the production job is not a unit test, and logic inside notebooks is harder to import and test."
+      },
+      {
+        "texto_opcion": "In `databricks.yml`, so that `bundle validate` tests the logic",
+        "es_correcta": false,
+        "explicacion": "Bundle configuration defines resources; validation does not test transformation logic."
+      },
+      {
+        "texto_opcion": "In SQL stored procedures, because pytest cannot test Python code that uses Spark",
+        "es_correcta": false,
+        "explicacion": "pytest can test PySpark code with small in-memory DataFrames; moving logic to procedures is unnecessary."
       }
     ],
     "tags": [
       "1.11",
-      "pytest in notebooks",
-      "read-only filesystem"
+      "pytest",
+      "Project structure"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/developers/best-practices",
       "https://docs.databricks.com/aws/en/notebooks/testing"
     ]
   },
@@ -367,36 +370,35 @@
     ]
   },
   {
-    "pregunta": "In a valid test file `test_pricing.py`, the workspace testing pane lists the module-level function `test_rounding` but not the methods of this class:\n\n```python\nclass TestDiscounts:\n    def __init__(self):\n        self.spark = SparkSession.builder.getOrCreate()\n    def test_percent_off(self):\n        ...\n```\n\nWhat change makes the methods discoverable?",
+    "pregunta": "A transformation must always produce columns `id INT`, `amount DOUBLE` and `region STRING`, because downstream jobs depend on that contract. The test data changes often, and the team only wants a test that fails when the output columns or types change. Which assertion fits?",
     "opciones": [
       {
-        "texto_opcion": "Decorate the class with `@pytest.mark.spark`, because classes that create Spark sessions are skipped by default",
-        "es_correcta": false,
-        "explicacion": "There is no documented rule about Spark sessions; the documented condition is the absence of `__init__`."
-      },
-      {
-        "texto_opcion": "Remove the `__init__` method and provide the session another way, such as a pytest fixture",
+        "texto_opcion": "`assertSchemaEqual(actual_df.schema, expected_schema)`",
         "es_correcta": true,
-        "explicacion": "The workspace follows pytest conventions: test-prefixed methods are detected inside Test-prefixed classes without an `__init__` method."
+        "explicacion": "assertSchemaEqual compares only the schemas of two DataFrames, not their row data, which matches a schema-contract test."
       },
       {
-        "texto_opcion": "Move the methods out of the class and prefix them with `spark_test_`, because methods inside classes are never discovered",
+        "texto_opcion": "`assertDataFrameEqual(actual_df, expected_df)`",
         "es_correcta": false,
-        "explicacion": "Test-prefixed methods inside Test-prefixed classes are discovered when the class has no `__init__`; the `spark_test_` prefix would not match."
+        "explicacion": "assertDataFrameEqual also compares the rows, so the test would fail whenever the test data changes."
       },
       {
-        "texto_opcion": "Rename the class to `DiscountsTest`, because classes must end with `Test` to be discovered",
+        "texto_opcion": "`assert actual_df.count() == expected_df.count()`",
         "es_correcta": false,
-        "explicacion": "Classes must be prefixed with `Test`; the existing name already satisfies that, and the blocker is the `__init__` method."
+        "explicacion": "A row count does not check column names or types."
+      },
+      {
+        "texto_opcion": "`assert actual_df.columns == expected_df.columns`",
+        "es_correcta": false,
+        "explicacion": "This checks only column names and misses type changes."
       }
     ],
     "tags": [
       "1.11",
-      "workspace test runner",
-      "test classes"
+      "assertSchemaEqual"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/files/python-unit-tests"
+      "https://www.databricks.com/blog/simplify-pyspark-testing-dataframe-equality-functions"
     ]
   },
   {
@@ -535,37 +537,36 @@
     ]
   },
   {
-    "pregunta": "A developer uses the Databricks extension for Visual Studio Code. They added a `debugpy` launch configuration with `\"databricks\": true` so that `main_test.py` runs its Spark code through Databricks Connect. When they click the debug icon next to `main_test.py` in **View > Testing**, the tests pass against workspace data. When they click the regular run icon in the same panel, the same tests fail because no Databricks compute is used.\n\nWhat is the reason?",
+    "pregunta": "A developer wants to set breakpoints and step through PySpark transformation code in PyCharm while the Spark code runs against Unity Catalog tables on Databricks compute. Which tool supports this?",
     "opciones": [
       {
-        "texto_opcion": "The run icon executes tests on the remote cluster through `pytest_databricks.py`, which lacks permission to read the workspace data",
-        "es_correcta": false,
-        "explicacion": "The remote-cluster approach uses a separate `databricks` launch configuration and runner file started from View > Run; the Testing panel run icon does not use it."
-      },
-      {
-        "texto_opcion": "The run icon uses only the `DEFAULT` profile, and that profile points to a workspace without a cluster or serverless setting",
-        "es_correcta": false,
-        "explicacion": "The profile is not the cause: the debug icon, using the same project configuration, reaches the workspace. The run icon simply does not apply the modified debug configuration, so Databricks Connect is not enabled."
-      },
-      {
-        "texto_opcion": "The run icon ignores the modified debug configuration, so Databricks Connect is not enabled; only the debug icon applies it",
+        "texto_opcion": "Databricks Connect, which lets the IDE's native run and debug features execute Spark code on Databricks compute",
         "es_correcta": true,
-        "explicacion": "The VS Code extension pytest page warns that running a test from the Testing panel without the debug icon does not trigger the modified debug configuration, so Databricks Connect is not enabled for that run."
+        "explicacion": "Databricks Connect enables developers to develop and debug code on Databricks compute using any IDE's native running and debugging functionality."
       },
       {
-        "texto_opcion": "The run icon requires `pytest` to be installed as a cluster library, while the debug icon installs it automatically on each run",
+        "texto_opcion": "The Databricks JDBC driver, configured as the Spark master",
         "es_correcta": false,
-        "explicacion": "Installing pytest on the cluster is a requirement of the remote-cluster approach, not the reason here; the failure is that the run icon does not apply the Databricks Connect configuration at all."
+        "explicacion": "JDBC sends SQL queries; it does not run PySpark DataFrame code from the IDE."
+      },
+      {
+        "texto_opcion": "`dbutils.notebook.run`, called from a local Python script",
+        "es_correcta": false,
+        "explicacion": "dbutils is available in Databricks notebooks and jobs, not as a local IDE debugging bridge."
+      },
+      {
+        "texto_opcion": "A local PySpark installation with a copy of the production tables",
+        "es_correcta": false,
+        "explicacion": "Copying production data locally is unsafe and does not use Databricks compute or Unity Catalog."
       }
     ],
     "tags": [
       "1.11",
-      "VS Code extension",
       "Databricks Connect",
-      "pytest"
+      "Debugging"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/dev-tools/vscode-ext/pytest"
+      "https://docs.databricks.com/aws/en/dev-tools/databricks-connect/"
     ]
   },
   {
@@ -710,34 +711,33 @@
     ]
   },
   {
-    "pregunta": "Following Databricks guidance for SQL notebooks, a team stores reusable checks as Unity Catalog SQL functions such as `table_exists(catalog, schema, table)` and `column_exists(catalog, schema, table, column)`, and tests them against a view:\n\n```sql\nCREATE VIEW view_diamonds AS SELECT * FROM main.default.diamonds;\n\nSELECT if(column_exists('main', 'default', 'view_diamonds', 'clarity'),\n          printf('PASS: column %s exists', 'clarity'),\n          printf('FAIL: column %s missing', 'clarity'));\n\nDROP VIEW view_diamonds;\n```\n\nThe notebook now runs as a CI job task. After a schema change removed `clarity`, the cell returned the FAIL message, yet the task and the job run succeeded. Which change makes a failed check fail the task while keeping the UDF-based checks?",
+    "pregunta": "A SQL notebook runs as a CI job task and checks a view with a SQL UDF: `SELECT if(column_exists('main','default','view_diamonds','clarity'), 'PASS', 'FAIL')`. After a schema change removed `clarity`, the cell returned `FAIL`, yet the task succeeded. How should the check be written so a failed check fails the task?",
     "opciones": [
       {
-        "texto_opcion": "Return NULL instead of the FAIL message, because a SQL cell whose result is NULL marks the notebook job task as failed",
-        "es_correcta": false,
-        "explicacion": "A NULL result is an ordinary value; returning it does not raise an error, so the task would still succeed."
-      },
-      {
-        "texto_opcion": "Add a downstream task with Run if `AT_LEAST_ONE_FAILED` that reads the FAIL rows produced by the test notebook task",
-        "es_correcta": false,
-        "explicacion": "Run if conditions depend on the state of upstream tasks. The test task succeeded, so a task gated on a failure would be skipped."
-      },
-      {
-        "texto_opcion": "Wrap each check as `assert_true(column_exists(...), 'clarity missing')`, which raises an error when the condition is false",
+        "texto_opcion": "`SELECT assert_true(column_exists('main','default','view_diamonds','clarity'), 'clarity missing')`",
         "es_correcta": true,
-        "explicacion": "The documented SQL notebook tests use `if()` and `printf()`, which only return a PASS or FAIL string. `assert_true(condition [, message])` returns NULL when the condition is true and raises `USER_RAISED_EXCEPTION` otherwise, so the cell, and therefore the notebook task, fails."
+        "explicacion": "assert_true raises an error when its condition is false, so the SQL cell, and the notebook task, fails."
       },
       {
-        "texto_opcion": "Set the notebook task's retry policy to zero retries, so that a FAIL string returned by a cell is reported as a task failure",
+        "texto_opcion": "Return NULL instead of 'FAIL', because a NULL result fails the task",
         "es_correcta": false,
-        "explicacion": "Retry policies only decide whether a failed task is retried; they do not inspect result values, and a cell that returns a FAIL string has not failed."
+        "explicacion": "A query that returns NULL still completes successfully."
+      },
+      {
+        "texto_opcion": "Add a downstream task with Run if `AT_LEAST_ONE_FAILED`",
+        "es_correcta": false,
+        "explicacion": "The test task does not fail, so a failure-handling task would never run."
+      },
+      {
+        "texto_opcion": "Set the task's retry policy to zero retries",
+        "es_correcta": false,
+        "explicacion": "Retries apply only to failed tasks; a cell that returns a string does not fail."
       }
     ],
     "tags": [
       "1.11",
       "SQL unit tests",
-      "assert_true",
-      "notebook job task"
+      "assert_true"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/notebooks/testing",

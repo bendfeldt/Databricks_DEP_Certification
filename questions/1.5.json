@@ -169,38 +169,37 @@
     ]
   },
   {
-    "pregunta": "An admin switched the serverless job `nightly_etl` to standard mode in the UI to lower DBU usage. Later, a CI script redeployed the job's tasks by calling `POST /api/2.2/jobs/reset` with a `new_settings` body generated from a template that has no `performance_target` field. The next day, DBU usage per run went back up.\n\nWhat explains this, and what is the correct change to the script?",
+    "pregunta": "A nightly workflow has three notebooks: `load_orders` and `load_customers` are independent, and `build_gold` must run only after both succeed. The team wants a single schedule and the two loads to run in parallel. How should they build it?",
     "opciones": [
       {
-        "texto_opcion": "`reset` replaces every setting, so the missing field defaulted to PERFORMANCE_OPTIMIZED; add `performance_target` or use `jobs/update`",
+        "texto_opcion": "One job with three tasks, where `build_gold` depends on both load tasks and the load tasks have no dependencies",
         "es_correcta": true,
-        "explicacion": "Reset overwrites every job setting. Update applies the partial new_settings and leaves other fields as they are."
+        "explicacion": "Tasks in a job form a DAG; tasks without dependencies between them can run in parallel, and a task with multiple dependencies waits for all of them."
       },
       {
-        "texto_opcion": "Standard mode does not apply to tasks deployed through the API, only to tasks created in the UI; recreate the job in the UI and export it to the template",
+        "texto_opcion": "Three separate jobs scheduled 30 minutes apart",
         "es_correcta": false,
-        "explicacion": "The performance mode applies whether a job is created in the UI, the API, bundles, Terraform or the SDKs."
+        "explicacion": "Time offsets do not guarantee the loads have finished and fail silently when a load runs long."
       },
       {
-        "texto_opcion": "`reset` creates a new job ID that inherits workspace defaults; switch the script to `jobs/create` and delete the old job so the ID stays stable",
+        "texto_opcion": "One task that calls the three notebooks with `%run` in sequence",
         "es_correcta": false,
-        "explicacion": "Reset keeps the same job_id. Creating new jobs would break references and would still default to performance-optimized mode."
+        "explicacion": "`%run` executes notebooks sequentially in one task, so the loads would not run in parallel."
       },
       {
-        "texto_opcion": "`reset` keeps fields that the body omits, but performance mode is a per-run setting; pass `--performance-target STANDARD` on every `databricks jobs run-now` call",
+        "texto_opcion": "One job with the three tasks chained in a single line: `load_orders -> load_customers -> build_gold`",
         "es_correcta": false,
-        "explicacion": "Reset does not keep omitted fields. Run-now can set the mode for a single run, but the job's own setting was what changed."
+        "explicacion": "A linear chain runs the loads one after the other instead of in parallel."
       }
     ],
     "tags": [
       "1.5",
       "Lakeflow Jobs",
-      "REST API",
-      "jobs/reset",
-      "Performance mode"
+      "Task dependencies"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/compute/serverless/performance-modes"
+      "https://docs.databricks.com/aws/en/jobs/",
+      "https://docs.databricks.com/aws/en/jobs/configure-task"
     ]
   },
   {
@@ -272,165 +271,167 @@
     ]
   },
   {
-    "pregunta": "An upstream system drops a batch of 30-80 CSV files into a Unity Catalog volume roughly every 10 minutes; all files of one batch land within about 40 seconds. A job with a file arrival trigger currently starts several runs per batch, and some runs process a half-delivered batch. The team wants exactly one run per batch after the whole batch has landed.\n\nWhich advanced setting should they configure on the trigger?",
+    "pregunta": "In a job, task `validate` computes a row count, and the downstream task `publish` must read that number to decide what to log. Both are Python notebook tasks. What is the recommended way to pass the value?",
     "opciones": [
       {
-        "texto_opcion": "Minimum time between triggers in seconds set to `600`, so the trigger waits ten minutes after each completed run",
-        "es_correcta": false,
-        "explicacion": "This is a cooldown that caps run frequency; the first file of a batch can still start a run before the rest of the batch has arrived."
-      },
-      {
-        "texto_opcion": "Minimum time between triggers in seconds set to `30`, so every file that arrives inside 30 seconds is coalesced",
-        "es_correcta": false,
-        "explicacion": "A cooldown applies after a run completes and does not wait for the batch to finish; a 30-second cooldown still starts runs mid-batch."
-      },
-      {
-        "texto_opcion": "Wait after last change in seconds set to `90`, so a run starts only after 90 seconds without new files",
+        "texto_opcion": "Call `dbutils.jobs.taskValues.set()` in `validate` and `dbutils.jobs.taskValues.get()` in `publish`",
         "es_correcta": true,
-        "explicacion": "Wait after last change is a debounce: each arrival resets the timer, so a run starts only after the batch finishes landing. The value must exceed the gap between files in a batch and be shorter than the gap between batches."
+        "explicacion": "Task values let a task set a key-value pair that subsequent tasks in the same job run read by task name and key."
       },
       {
-        "texto_opcion": "Maximum concurrent runs set to `1` with queueing enabled, so overlapping runs wait for the previous one to finish",
+        "texto_opcion": "Write the value to a temporary view in `validate` and read it in `publish`",
         "es_correcta": false,
-        "explicacion": "Concurrency and queueing serialize runs but do not delay the start until the batch has completely arrived, so partial batches are still processed."
+        "explicacion": "Temporary views are scoped to a Spark session and are not shared between tasks."
+      },
+      {
+        "texto_opcion": "Store the value in a Python global variable in `validate`",
+        "es_correcta": false,
+        "explicacion": "Each task runs in its own process, so Python variables are not shared across tasks."
+      },
+      {
+        "texto_opcion": "Set it as a job parameter from inside `validate` with `dbutils.widgets`",
+        "es_correcta": false,
+        "explicacion": "Widgets read parameters; a running task cannot change job parameters for other tasks."
       }
     ],
     "tags": [
       "1.5",
       "Lakeflow Jobs",
-      "File arrival trigger"
+      "Task values"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/jobs/file-arrival-triggers"
+      "https://docs.databricks.com/aws/en/jobs/task-values"
     ]
   },
   {
-    "pregunta": "A platform engineer must change only the `max_concurrent_runs` setting of production job `8812` from a CI pipeline using the Databricks CLI. The job has 14 tasks, a schedule, notifications and permissions that other teams maintain, and the CI step should not need to know any of those settings.\n\n```bash\ndatabricks jobs ______ 8812 --json '{\"new_settings\": {\"max_concurrent_runs\": 3}}'\n```\n\nWhich command fills the blank correctly?",
+    "pregunta": "A platform engineer must change only `max_concurrent_runs` of production job `8812` from a CI pipeline using the Databricks CLI. The job's tasks, schedule and notifications are maintained by other teams, and the CI step should not need to know them. Which command should CI run?",
     "opciones": [
       {
-        "texto_opcion": "`repair-run`, because it re-applies the current job settings to the latest run with the new value",
-        "es_correcta": false,
-        "explicacion": "`repair-run` re-runs tasks of an existing run; it does not change job settings."
-      },
-      {
-        "texto_opcion": "`update`, because it adds, changes or removes only the specific settings supplied in the request body",
+        "texto_opcion": "`databricks jobs update 8812 --json '{\"new_settings\": {\"max_concurrent_runs\": 3}}'`, which changes only the supplied settings",
         "es_correcta": true,
-        "explicacion": "`databricks jobs update JOB_ID` updates job settings partially, so other tasks, schedules and notifications remain as they are."
+        "explicacion": "The update operation adds, changes or removes only the specified fields and leaves the others as they are."
       },
       {
-        "texto_opcion": "`create`, because supplying an existing job ID makes the command patch that job in place",
+        "texto_opcion": "`databricks jobs reset 8812 --json ...` with only `max_concurrent_runs`",
         "es_correcta": false,
-        "explicacion": "`jobs create` creates a new job and does not take a JOB_ID argument to modify an existing one."
+        "explicacion": "Reset overwrites all job settings with the body, so omitted settings such as tasks and schedule would be lost."
       },
       {
-        "texto_opcion": "`reset`, because it applies the supplied settings and keeps all settings that are omitted from the body",
+        "texto_opcion": "`databricks jobs create --json ...` with the existing job ID",
         "es_correcta": false,
-        "explicacion": "`databricks jobs reset` overwrites all settings for the job; omitting the tasks and schedule would remove them."
+        "explicacion": "Create always makes a new job; it does not patch an existing one."
+      },
+      {
+        "texto_opcion": "`databricks jobs repair-run 8812`",
+        "es_correcta": false,
+        "explicacion": "Repair re-runs failed tasks of a run; it does not change job settings."
       }
     ],
     "tags": [
       "1.5",
-      "Databricks CLI",
-      "jobs update vs reset"
+      "Lakeflow Jobs",
+      "CLI",
+      "Jobs API"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands"
     ]
   },
   {
-    "pregunta": "A single-task job that loads a Silver table failed because a notebook path was wrong. The engineer fixes the path in the task configuration and wants the job to process the same input again with minimum effort. The job runs on serverless compute and has no other tasks.\n\nWhat should the engineer do?",
+    "pregunta": "A job with five classic-compute notebook tasks gives each task its own new job cluster, and the run spends a lot of time starting clusters. The tasks have similar resource needs. What should the engineer change?",
     "opciones": [
       {
-        "texto_opcion": "Trigger the job again with Run now, because repair runs are supported only for jobs that orchestrate two or more tasks",
+        "texto_opcion": "Define one job cluster in the job and have all five tasks use it, so it starts once and is shared by the tasks in the run",
         "es_correcta": true,
-        "explicacion": "Databricks documents that repair is supported only with jobs that orchestrate two or more tasks; a failed single-task job is re-run with Run now."
+        "explicacion": "Job compute configured in a job is available to all tasks; a shared job cluster starts with the first task that uses it and terminates after the last."
       },
       {
-        "texto_opcion": "Submit the notebook with `databricks jobs submit`, because a failed job cannot be started again until its run is deleted",
+        "texto_opcion": "Use an all-purpose cluster that stays on all day",
         "es_correcta": false,
-        "explicacion": "A failed job can simply be run again; `jobs submit` creates an unsaved one-time run that does not appear in the job's history."
+        "explicacion": "All-purpose compute is billed at a higher rate and keeps running between runs."
       },
       {
-        "texto_opcion": "Call `databricks jobs repair-run` with `--rerun-all-failed-tasks` so the CLI bypasses the UI restriction for single-task jobs",
+        "texto_opcion": "Share one job cluster across several different jobs",
         "es_correcta": false,
-        "explicacion": "The restriction is not a UI limitation; repair applies to multi-task jobs regardless of the interface used."
+        "explicacion": "A shared job cluster is scoped to a single job run and cannot be used by other jobs."
       },
       {
-        "texto_opcion": "Click Repair run on the failed run; the repair re-uses the notebook path that was configured when the run originally started",
+        "texto_opcion": "Increase each task's retry count so clusters are reused on retry",
         "es_correcta": false,
-        "explicacion": "Repair is unavailable for single-task jobs, and when repair does apply it uses the current job and task settings, not the original ones."
+        "explicacion": "Retries do not remove the per-task cluster startup."
       }
     ],
     "tags": [
       "1.5",
       "Lakeflow Jobs",
-      "Repair run"
+      "Job compute"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/jobs/repair-job-failures"
+      "https://docs.databricks.com/aws/en/jobs/compute"
     ]
   },
   {
-    "pregunta": "A job has the task chain `ingest -> clean -> enrich -> publish -> notify`. After a bug fix in `enrich`, an on-call engineer must start a run of the existing job from an automation script that executes `enrich` and everything downstream of it, but not `ingest` or `clean`.\n\nWhich request achieves this?",
+    "pregunta": "A team keeps job definitions as JSON files in Git and wants a shell script to create the job in a new workspace from `job.json` without using the UI. Which command should the script run?",
     "opciones": [
       {
-        "texto_opcion": "`POST /api/2.2/jobs/runs/repair` with `{\"run_id\": 5521, \"rerun_tasks\": [\"enrich\"]}`",
-        "es_correcta": false,
-        "explicacion": "Repair re-runs tasks of an existing, finished run; it does not start a new run of the job, and here the ID passed is a job ID."
-      },
-      {
-        "texto_opcion": "`POST /api/2.2/jobs/run-now` with `{\"job_id\": 5521, \"only\": [\"enrich\"]}`",
-        "es_correcta": false,
-        "explicacion": "Without the `+` modifier only `enrich` runs; its downstream tasks `publish` and `notify` are not executed."
-      },
-      {
-        "texto_opcion": "`POST /api/2.2/jobs/run-now` with `{\"job_id\": 5521, \"only\": [\"enrich+\"]}`",
+        "texto_opcion": "`databricks jobs create --json @job.json`",
         "es_correcta": true,
-        "explicacion": "The `only` field of `jobs/run-now` selects tasks by key, and the `+` suffix expands the selection to the task and all of its downstream tasks."
+        "explicacion": "`jobs create` creates a new job; `--json` accepts an inline JSON string or `@path` to a file with the request body."
       },
       {
-        "texto_opcion": "`POST /api/2.2/jobs/run-now` with `{\"job_id\": 5521, \"only\": [\"+enrich\"]}`",
+        "texto_opcion": "`databricks jobs run-now --json @job.json`",
         "es_correcta": false,
-        "explicacion": "A leading `+` adds the upstream tasks, so this would run `ingest`, `clean` and `enrich` but not `publish` and `notify`."
+        "explicacion": "`run-now` triggers a run of an existing job; it does not create one."
+      },
+      {
+        "texto_opcion": "`databricks workspace import job.json`",
+        "es_correcta": false,
+        "explicacion": "Workspace import adds files or notebooks to the workspace; it does not create jobs."
+      },
+      {
+        "texto_opcion": "`databricks jobs get --json @job.json`",
+        "es_correcta": false,
+        "explicacion": "`jobs get` reads an existing job's settings."
       }
     ],
     "tags": [
       "1.5",
-      "Jobs REST API",
-      "Partial run with only"
+      "Lakeflow Jobs",
+      "CLI"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/jobs/run-now"
+      "https://docs.databricks.com/aws/en/dev-tools/cli/reference/jobs-commands"
     ]
   },
   {
-    "pregunta": "A team moves an always-on Auto Loader ingestion notebook to a job and selects the Continuous trigger. The notebook currently uses `.trigger(processingTime=\"30 seconds\")` and the team plans to run it on serverless compute for jobs. They also want an upstream validation task that must succeed before the ingestion task starts.\n\nWhat should the team do?",
+    "pregunta": "A team moves an always-on Auto Loader notebook to a job with a Continuous trigger on serverless compute. The notebook uses `.trigger(processingTime=\"30 seconds\")`, and the team wants an upstream validation task that must succeed first. What should they do?",
     "opciones": [
+      {
+        "texto_opcion": "Use `availableNow` in the notebook and move the validation into the same task, because continuous jobs cannot have task dependencies",
+        "es_correcta": true,
+        "explicacion": "On serverless, continuous jobs work with bounded triggers such as AvailableNow (time-based triggers are not supported), and continuous jobs cannot use task dependencies."
+      },
       {
         "texto_opcion": "Keep the design and raise maximum concurrent runs to 2 so validation and ingestion can overlap",
         "es_correcta": false,
-        "explicacion": "A continuous job can have only one running instance, and raising concurrency does not make processing-time triggers valid on serverless."
+        "explicacion": "There can be only one running instance of a continuous job, and dependencies are still not allowed."
       },
       {
-        "texto_opcion": "Keep the design and add a task retry policy with unlimited retries so the stream stays alive",
+        "texto_opcion": "Keep `processingTime` and add unlimited retries so the stream stays alive",
         "es_correcta": false,
-        "explicacion": "Continuous jobs do not support retry policies; they retry automatically using exponential backoff, and the trigger and dependency problems remain."
+        "explicacion": "Time-based triggers are not supported on serverless compute."
       },
       {
-        "texto_opcion": "Replace the trigger with `availableNow` and move validation into the notebook; continuous jobs can't have task dependencies",
-        "es_correcta": true,
-        "explicacion": "On serverless, continuous jobs work with bounded triggers such as `Trigger.AvailableNow` (the scheduler restarts the task and the checkpoint avoids reprocessing), time-based triggers are not supported, and task dependencies cannot be used with a continuous job."
-      },
-      {
-        "texto_opcion": "Change only the trigger and keep validation upstream, since continuous jobs restart only the failed task",
+        "texto_opcion": "Change only the trigger and keep the validation task upstream",
         "es_correcta": false,
-        "explicacion": "Task dependencies cannot be used with a continuous job, so the upstream validation task is still invalid."
+        "explicacion": "Task dependencies cannot be used with a continuous job."
       }
     ],
     "tags": [
       "1.5",
       "Lakeflow Jobs",
-      "Continuous jobs"
+      "Continuous jobs",
+      "Serverless"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/jobs/continuous",
@@ -542,36 +543,36 @@
     ]
   },
   {
-    "pregunta": "An hourly job takes the parameter `process_hour = {{job.trigger.time.iso_datetime}}`. A bug caused wrong output for 9 and 10 August. The data engineer wants to reprocess those 48 hours using the same job, as quickly as possible. The job contains only notebook tasks.\n\nWhich approach is correct?",
+    "pregunta": "A Lakeflow pipeline must run every night right after a notebook task that lands raw files, and a notebook task that sends a summary must run after the pipeline. How should the engineer orchestrate this?",
     "opciones": [
       {
-        "texto_opcion": "Run backfill over the two days at a 1-hour interval, override `process_hour` with `{{backfill.iso_datetime}}`, raise max concurrency",
+        "texto_opcion": "A job with a notebook task, then a pipeline task that selects the pipeline, then the summary notebook task depending on it",
         "es_correcta": true,
-        "explicacion": "A backfill splits the range into runs by interval (up to 48 here), passes each its own time via backfill value references, and runs in parallel when the job's maximum concurrent runs is greater than one."
+        "explicacion": "Jobs support a pipeline task type, so a pipeline update can be one step in a job's task graph."
       },
       {
-        "texto_opcion": "Use Run backfill and select only the failed notebook tasks, so that the healthy tasks are not re-executed for each hour",
+        "texto_opcion": "Call the pipeline's notebook from the landing notebook with `%run`",
         "es_correcta": false,
-        "explicacion": "Backfills always run completely; you can't run a subset of tasks or tables in a backfill."
+        "explicacion": "Pipeline source code must run in the pipeline; `%run` would execute it as ordinary notebook code."
       },
       {
-        "texto_opcion": "Use Run backfill over the two days with a 1-hour interval and keep `process_hour` unchanged, because backfill runs automatically rewrite the trigger time",
+        "texto_opcion": "Schedule the pipeline on its own and the notebooks in a separate job at fixed times",
         "es_correcta": false,
-        "explicacion": "The job must handle the backfill parameters; the documented approach is to override the time parameter with a backfill reference such as `{{backfill.iso_datetime}}`."
+        "explicacion": "Separate schedules do not guarantee ordering between the steps."
       },
       {
-        "texto_opcion": "Use Run backfill with a 1-minute interval so that the range produces more, smaller runs that finish faster in parallel",
+        "texto_opcion": "Set the pipeline to continuous mode so it is always ready after the notebook",
         "es_correcta": false,
-        "explicacion": "The interval should match the job's regular interval, and a backfill can't start if its date range produces more than 100 runs."
+        "explicacion": "Continuous mode keeps compute running and does not sequence the summary step."
       }
     ],
     "tags": [
       "1.5",
       "Lakeflow Jobs",
-      "Backfill"
+      "Pipeline task"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/jobs/backfill-jobs"
+      "https://docs.databricks.com/aws/en/jobs/pipeline"
     ]
   },
   {
@@ -609,37 +610,36 @@
     ]
   },
   {
-    "pregunta": "An hourly job is configured with an Advanced schedule in the `America/New_York` time zone. Twice a year the operations team sees one run missing or apparently delayed by an hour, which breaks a downstream SLA that requires a run at every absolute hour.\n\nWhat is the cause and fix?",
+    "pregunta": "A task that reads from an external API occasionally fails because of short network glitches; rerunning it a few minutes later always works. The job runs on classic job compute. What should the engineer configure?",
     "opciones": [
       {
-        "texto_opcion": "Daylight saving time transitions skip or shift hourly runs in that time zone; schedule the job in UTC",
+        "texto_opcion": "A retry policy on that task with a number of retries and a delay between attempts",
         "es_correcta": true,
-        "explicacion": "The docs state that with a time zone observing daylight saving, an hourly job is skipped or might appear delayed when DST begins or ends; to run at every absolute hour, choose UTC."
+        "explicacion": "Task retry policies re-run a failed task automatically; on most classic configurations tasks are not retried by default."
       },
       {
-        "texto_opcion": "The scheduler enforces a minimum of 10 seconds between runs and drops runs that collide; add a second schedule",
+        "texto_opcion": "A timeout on the task equal to its normal runtime",
         "es_correcta": false,
-        "explicacion": "The 10-second minimum interval is unrelated to DST, and adding a schedule does not address the time-zone behavior."
+        "explicacion": "A timeout stops slow runs; it does not retry failed ones."
       },
       {
-        "texto_opcion": "The job's maximum concurrent runs of 1 causes the DST hour to overlap and be skipped; enable queueing",
+        "texto_opcion": "Maximum concurrent runs of 2 for the job",
         "es_correcta": false,
-        "explicacion": "The missing run is caused by the clock change in the chosen time zone, not by overlapping runs."
+        "explicacion": "Concurrency allows overlapping runs; it does not retry a failed task."
       },
       {
-        "texto_opcion": "Simple schedules ignore the time zone during DST; switch from the Advanced schedule to a Simple schedule",
+        "texto_opcion": "A Duration Warning notification",
         "es_correcta": false,
-        "explicacion": "Simple schedules cannot even set the first run time; the fix documented for absolute hourly runs is choosing UTC."
+        "explicacion": "A notification alerts on long runs but does not re-run the task."
       }
     ],
     "tags": [
       "1.5",
       "Lakeflow Jobs",
-      "Scheduled trigger",
-      "Time zone"
+      "Retries"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/jobs/scheduled"
+      "https://docs.databricks.com/aws/en/jobs/configure-task"
     ]
   },
   {
