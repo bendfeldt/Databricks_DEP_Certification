@@ -305,73 +305,71 @@
     ]
   },
   {
-    "pregunta": "An analytics team created a streaming table directly in Databricks SQL with `CREATE STREAMING TABLE ... (CONSTRAINT valid_amount EXPECT (amount >= 0))`, backed by a standalone pipeline. They want to know how many rows have violated `valid_amount` over the last week. Where should they look?",
+    "pregunta": "A data quality team wants a weekly report, across several Lakeflow pipelines, of how many records passed and failed each expectation per update. They want to query the numbers with SQL rather than open each pipeline in the UI.\n\nWhich source should they use?",
     "opciones": [
       {
-        "texto_opcion": "Open the pipeline in Jobs & Pipelines, click the dataset, and select the Data quality tab in the right sidebar",
-        "es_correcta": false,
-        "explicacion": "The docs state that the Data quality tab is not available for standalone Databricks SQL streaming tables and materialized views."
-      },
-      {
-        "texto_opcion": "Nothing; warn expectations on Databricks SQL streaming tables only annotate the schema and do not collect metrics",
-        "es_correcta": false,
-        "explicacion": "Warn expectations collect pass/fail metrics; the difference for Databricks SQL tables is only that the metrics are read from the event log instead of the UI tab."
-      },
-      {
-        "texto_opcion": "Run `DESCRIBE HISTORY` on the streaming table and read the `operationMetrics.numFailedRecords` field for each refresh",
-        "es_correcta": false,
-        "explicacion": "Delta history reports write operation metrics, not expectation pass/fail counts; expectation metrics come from the pipeline event log."
-      },
-      {
-        "texto_opcion": "Query the pipeline event log's `flow_progress` events for the `valid_amount` failed record counts",
+        "texto_opcion": "The pipeline event log, whose `flow_progress` events contain the data quality metrics for each expectation.",
         "es_correcta": true,
-        "explicacion": "For streaming tables and materialized views backed by a standalone pipeline created in Databricks SQL, the Data quality tab is not available; expectation metrics are obtained by querying the event log."
+        "explicacion": "Passed and failed record counts are stored in `details:flow_progress.data_quality.expectations` in the event log, which can be queried with SQL."
+      },
+      {
+        "texto_opcion": "`DESCRIBE HISTORY` on each target table.",
+        "es_correcta": false,
+        "explicacion": "Table history shows Delta operations and their metrics, not per-expectation pass and fail counts."
+      },
+      {
+        "texto_opcion": "The Spark UI of each pipeline update.",
+        "es_correcta": false,
+        "explicacion": "The Spark UI shows execution details for jobs and stages, not expectation results, and is not a queryable reporting source."
+      },
+      {
+        "texto_opcion": "The cluster driver logs.",
+        "es_correcta": false,
+        "explicacion": "Driver logs are unstructured and are not the documented store for expectation metrics."
       }
     ],
     "tags": [
       "3.4",
       "Expectations",
-      "Databricks SQL",
-      "metrics"
+      "Event log",
+      "Metrics"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/expectations",
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs",
+      "https://docs.databricks.com/aws/en/ldp/expectations"
     ]
   },
   {
-    "pregunta": "Finance wants to drop incoming transactions whose `amount` falls outside three standard deviations of the last 30 days of history, recalculated every update. History lives in `historical_stats`; new rows arrive in `new_data`. Which pipeline design follows the documented range-based validation pattern?",
+    "pregunta": "A bronze table should keep every incoming record, even invalid ones, but the team wants to track how many records have a NULL `customer_id`.\n\nWhich expectation fits?",
     "opciones": [
       {
-        "texto_opcion": "Add a Delta `CHECK (amount BETWEEN ...)` constraint on the target table, refreshed nightly from `historical_stats`",
-        "es_correcta": false,
-        "explicacion": "A Delta CHECK constraint fails the whole transaction when a row violates it instead of dropping that row, and its bounds would be static until someone altered the constraint."
-      },
-      {
-        "texto_opcion": "Compute the bounds once in the notebook driver with `spark.sql(...).collect()` and hard-code them into an expectation string at deployment",
-        "es_correcta": false,
-        "explicacion": "Values computed at definition time would not be recalculated as history changes; the requirement is bounds recomputed from the last 30 days on each update."
-      },
-      {
-        "texto_opcion": "A view cross joins 30-day bounds onto `new_data`; a table on it uses `expect_or_drop` on `amount BETWEEN lower_bound AND upper_bound`",
+        "texto_opcion": "`@dp.expect(\"has_customer\", \"customer_id IS NOT NULL\")`",
         "es_correcta": true,
-        "explicacion": "Constraints cannot reference other tables directly, so the documented pattern brings the statistical bounds into each row via a cross join and then applies a simple per-row expectation."
+        "explicacion": "The default warn action writes invalid records to the target and records pass and fail metrics."
       },
       {
-        "texto_opcion": "Use `expect_or_drop` with `amount BETWEEN (SELECT avg(amount) - 3*stddev(amount) FROM historical_stats) AND (...)` on `new_data`",
+        "texto_opcion": "`@dp.expect_or_drop(\"has_customer\", \"customer_id IS NOT NULL\")`",
         "es_correcta": false,
-        "explicacion": "Expectation constraints cannot contain subqueries that reference other tables, so this definition is not valid."
+        "explicacion": "drop removes the invalid records, but the requirement is to keep every record."
+      },
+      {
+        "texto_opcion": "`@dp.expect_or_fail(\"has_customer\", \"customer_id IS NOT NULL\")`",
+        "es_correcta": false,
+        "explicacion": "fail stops the update on the first invalid record, so nothing is kept for that update."
+      },
+      {
+        "texto_opcion": "A `.filter(\"customer_id IS NOT NULL\")` in the query",
+        "es_correcta": false,
+        "explicacion": "Filtering removes the records and produces no data quality metrics."
       }
     ],
     "tags": [
       "3.4",
       "Expectations",
-      "anomaly detection",
-      "range validation"
+      "Warn"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/expectation-patterns",
-      "https://docs.databricks.com/aws/en/tables/constraints"
+      "https://docs.databricks.com/aws/en/ldp/expectations"
     ]
   },
   {
@@ -409,33 +407,34 @@
     ]
   },
   {
-    "pregunta": "A data engineer reviews where expectations can be attached in a pipeline that uses several flow types. Which statement is correct according to the documented limitations?",
+    "pregunta": "A Python pipeline must drop any record that violates any of three rules (`id IS NOT NULL`, `amount >= 0`, `country IS NOT NULL`), and each rule's failures must be tracked separately.\n\nWhich definition fits?",
     "opciones": [
       {
-        "texto_opcion": "Expectations can call external services, such as a REST address validator, as long as the call returns a Boolean",
-        "es_correcta": false,
-        "explicacion": "Constraints must be valid SQL and cannot contain custom Python functions or external service calls."
-      },
-      {
-        "texto_opcion": "Expectations are not supported with AUTO CDC FROM SNAPSHOT or on tables targeted by REPLACE WHERE flows",
+        "texto_opcion": "`@dp.expect_all_or_drop({\"valid_id\": \"id IS NOT NULL\", \"valid_amount\": \"amount >= 0\", \"valid_country\": \"country IS NOT NULL\"})`",
         "es_correcta": true,
-        "explicacion": "The expectations limitations list both cases explicitly; checks for those targets must be placed on an upstream dataset or validation table instead."
+        "explicacion": "expect_all_or_drop takes a dictionary of named constraints, applies the drop action to each, and tracks metrics per expectation name."
       },
       {
-        "texto_opcion": "A temporary view with expectations reports one set of metrics per update, even when several downstream datasets query it",
+        "texto_opcion": "`@dp.expect_or_drop(\"all_rules\", \"id IS NOT NULL AND amount >= 0 AND country IS NOT NULL\")`",
         "es_correcta": false,
-        "explicacion": "Views are calculated only when queried, so metrics might be missing, and a view queried by several downstream datasets can produce multiple sets of data quality metrics."
+        "explicacion": "It drops the right rows, but one combined expectation cannot show which rule caused the failure."
       },
       {
-        "texto_opcion": "Expectations are supported on sinks, so records sent to Kafka through a pipeline sink report passed and failed counts",
+        "texto_opcion": "`@dp.expect_all({\"valid_id\": \"id IS NOT NULL\", \"valid_amount\": \"amount >= 0\", \"valid_country\": \"country IS NOT NULL\"})`",
         "es_correcta": false,
-        "explicacion": "The docs state that flow types such as sinks do not support expectations, so data quality metrics are not available for them."
+        "explicacion": "expect_all uses the warn action, so invalid records are still written to the target."
+      },
+      {
+        "texto_opcion": "`@dp.expect_all_or_fail({\"valid_id\": \"id IS NOT NULL\", \"valid_amount\": \"amount >= 0\", \"valid_country\": \"country IS NOT NULL\"})`",
+        "es_correcta": false,
+        "explicacion": "expect_all_or_fail stops the update instead of dropping the invalid records."
       }
     ],
     "tags": [
       "3.4",
       "Expectations",
-      "limitations"
+      "expect_all_or_drop",
+      "Python"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ldp/expectations"
@@ -476,106 +475,105 @@
     ]
   },
   {
-    "pregunta": "A continuous pipeline reads IoT events into `bronze_events`, then `silver_events`, then `gold_metrics`. A separate branch reads `bronze_events` into `bronze_archive`. The `silver_events` dataset has an `expect_or_fail` on `device_id IS NOT NULL`. A record with a null `device_id` arrives. What happens?",
+    "pregunta": "After a pipeline update, an engineer wants to quickly check how many records passed and failed the expectations on the `silver_orders` dataset, without writing any queries.\n\nWhere should they look?",
     "opciones": [
       {
-        "texto_opcion": "The `silver_events` flow and all flows that depend on it stop, and the pipeline emits a message explaining why it stopped",
+        "texto_opcion": "In the pipeline UI, select the `silver_orders` dataset and open its Data quality tab.",
         "es_correcta": true,
-        "explicacion": "In a continuous pipeline, an expectation failure stops the flow and all dependent flows, and the pipeline reports the reason; manual intervention is needed before reprocessing."
+        "explicacion": "The pipeline UI shows expectation metrics for warn and drop actions in the Data quality tab of the selected dataset."
       },
       {
-        "texto_opcion": "Only the violating record is skipped and processing continues, because continuous pipelines convert fail actions into drop actions",
+        "texto_opcion": "In Catalog Explorer, the table's Lineage tab.",
         "es_correcta": false,
-        "explicacion": "Fail is never converted to drop; it prevents the flow from succeeding so the bad data is not processed further."
+        "explicacion": "Lineage shows upstream and downstream relationships, not expectation results."
       },
       {
-        "texto_opcion": "Only the micro-batch is rolled back and the flow resumes with the next micro-batch, leaving `gold_metrics` running",
+        "texto_opcion": "In the SQL warehouse query history.",
         "es_correcta": false,
-        "explicacion": "In continuous mode the failing flow stops along with its dependent flows such as `gold_metrics`, rather than resuming with the next batch."
+        "explicacion": "Query history lists SQL statements run on warehouses, not pipeline expectation metrics."
       },
       {
-        "texto_opcion": "The `silver_events` micro-batch is retried automatically until the record ages out of the source retention window",
+        "texto_opcion": "In the job's Spark UI Storage tab.",
         "es_correcta": false,
-        "explicacion": "Retrying would hit the same violation; the docs require fixing the code or data before re-running after a fail expectation."
+        "explicacion": "The Storage tab shows cached data, not data quality metrics."
       }
     ],
     "tags": [
       "3.4",
       "Expectations",
-      "continuous pipeline",
-      "fail"
+      "Pipeline UI",
+      "Metrics"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/expectations"
+    ]
+  },
+  {
+    "pregunta": "For an `events` dataset, valid `status` values depend on `type`: orders may be `PENDING`, `COMPLETED` or `CANCELLED`, and refunds may be `PENDING`, `APPROVED` or `REJECTED`. Any other combination must be dropped.\n\nHow should the engineer express this?",
+    "opciones": [
+      {
+        "texto_opcion": "A single drop expectation whose constraint uses `CASE WHEN type = 'ORDER' THEN status IN (...) WHEN type = 'REFUND' THEN status IN (...) ELSE false END`.",
+        "es_correcta": true,
+        "explicacion": "Expectation constraints are standard SQL Boolean expressions, and CASE statements are a documented way to express conditional rules."
+      },
+      {
+        "texto_opcion": "A Python function that checks the combination, called from the expectation constraint.",
+        "es_correcta": false,
+        "explicacion": "Expectation constraints cannot contain custom Python functions."
+      },
+      {
+        "texto_opcion": "A subquery in the constraint that looks up allowed pairs in a `valid_status` table.",
+        "es_correcta": false,
+        "explicacion": "Constraints cannot contain subqueries referencing other tables."
+      },
+      {
+        "texto_opcion": "Two warn expectations, one per type, so invalid rows are removed automatically.",
+        "es_correcta": false,
+        "explicacion": "Warn expectations keep invalid records in the target; they do not remove anything."
+      }
+    ],
+    "tags": [
+      "3.4",
+      "Expectations",
+      "Constraint logic",
+      "Drop"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/expectations"
+    ]
+  },
+  {
+    "pregunta": "A silver table removes invalid rows with `.filter(\"amount >= 0\")` in its query. Auditors now want to see, for every update, how many rows were removed by this rule.\n\nWhat is the simplest change?",
+    "opciones": [
+      {
+        "texto_opcion": "Replace the filter with `@dp.expect_or_drop(\"valid_amount\", \"amount >= 0\")`.",
+        "es_correcta": true,
+        "explicacion": "A drop expectation removes the same rows and logs the count of dropped records with the dataset's data quality metrics."
+      },
+      {
+        "texto_opcion": "Keep the filter and add `@dp.expect(\"valid_amount\", \"amount >= 0\")` on the same table.",
+        "es_correcta": false,
+        "explicacion": "The filter removes the rows before the expectation sees them, so the expectation would report no failures."
+      },
+      {
+        "texto_opcion": "Keep the filter and compare row counts in `DESCRIBE HISTORY` manually after every update.",
+        "es_correcta": false,
+        "explicacion": "This is manual and error-prone; drop expectations already record this metric."
+      },
+      {
+        "texto_opcion": "Replace the filter with `@dp.expect_or_fail(\"valid_amount\", \"amount >= 0\")`.",
+        "es_correcta": false,
+        "explicacion": "fail stops the update on the first invalid row instead of removing it."
+      }
+    ],
+    "tags": [
+      "3.4",
+      "Expectations",
+      "Drop",
+      "Metrics"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ldp/expectations",
-      "https://docs.databricks.com/aws/en/ldp/expectation-patterns"
-    ]
-  },
-  {
-    "pregunta": "A pipeline unions a legacy source (columns `col1`, `col2`) with a new source that adds a nullable `col3`. The update must fail if `col1` or `col2` is null, and if `col3` is present it must be positive. Legacy rows have no `col3`. Which Python definition follows the documented schema evolution pattern?",
-    "opciones": [
-      {
-        "texto_opcion": "`@dp.expect_all_or_fail({\"required_columns\": \"col1 IS NOT NULL AND col2 IS NOT NULL\", \"valid_col3\": \"CASE WHEN col3 IS NOT NULL THEN col3 > 0 ELSE TRUE END\"})` over `legacy.unionByName(new, allowMissingColumns=True)`",
-        "es_correcta": true,
-        "explicacion": "The documented pattern unions by name with missing columns allowed and uses a CASE expression that passes rows where the new column is null, so legacy rows do not fail the col3 rule."
-      },
-      {
-        "texto_opcion": "`@dp.expect_all_or_fail({\"valid_rows\": \"col1 IS NOT NULL AND col2 IS NOT NULL AND col3 > 0\"})` over `legacy.unionByName(new, allowMissingColumns=True)`",
-        "es_correcta": false,
-        "explicacion": "The combined rule still evaluates `col3 > 0` for legacy rows whose `col3` is null, so it does not evaluate to true for them (the documented pattern guards it with CASE ... ELSE TRUE), and it also loses the separate per-rule metrics."
-      },
-      {
-        "texto_opcion": "`@dp.expect_all_or_drop({\"required_columns\": \"col1 IS NOT NULL AND col2 IS NOT NULL\", \"valid_col3\": \"CASE WHEN col3 IS NOT NULL THEN col3 > 0 ELSE TRUE END\"})` over `legacy.union(new)`",
-        "es_correcta": false,
-        "explicacion": "Drop does not meet the fail requirement, and positional `union` cannot combine inputs with different column counts."
-      },
-      {
-        "texto_opcion": "`@dp.expect_all_or_fail({\"required_columns\": \"col1 IS NOT NULL AND col2 IS NOT NULL\", \"valid_col3\": \"col3 > 0\"})` over `legacy.unionByName(new, allowMissingColumns=True)`",
-        "es_correcta": false,
-        "explicacion": "For legacy rows `col3` is null, so `col3 > 0` does not evaluate to true; the documented pattern wraps the rule in `CASE WHEN col3 IS NOT NULL THEN col3 > 0 ELSE TRUE END` precisely so that rows without the new column pass."
-      }
-    ],
-    "tags": [
-      "3.4",
-      "Expectations",
-      "schema evolution pattern"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/expectation-patterns"
-    ]
-  },
-  {
-    "pregunta": "In the SQL version of the quarantine pattern, an engineer must choose how to declare the expectations on the private streaming table `trips_data_quarantine`. The data quality dashboard should show a separate failed-record count for missing pickup ZIPs and for missing dropoff ZIPs. Which choice meets this?",
-    "opciones": [
-      {
-        "texto_opcion": "Declare two separate warn constraints, `invalid_pickup_zip` and `invalid_dropoff_zip`, one for each ZIP column",
-        "es_correcta": true,
-        "explicacion": "The documented SQL quarantine example notes that keeping expectations separate produces multiple entries under different names in the event log, giving a count per rule while all rows are retained."
-      },
-      {
-        "texto_opcion": "Declare both constraints with `ON VIOLATION DROP ROW` so that failing rows are counted under `dropped_records` per rule",
-        "es_correcta": false,
-        "explicacion": "Dropping rows would remove them from the quarantine table, defeating the pattern, and `dropped_records` is a single per-flow count rather than a per-rule value."
-      },
-      {
-        "texto_opcion": "Declare one `CONSTRAINT quarantined_row EXPECT (pickup_zip IS NOT NULL OR dropoff_zip IS NOT NULL)` so both rules are tracked together",
-        "es_correcta": false,
-        "explicacion": "Merging the rules into one expectation produces a single name in the event log, so the dashboard could not separate pickup and dropoff failures."
-      },
-      {
-        "texto_opcion": "Declare no constraints and compute `is_quarantined`; the event log derives a count per column from the PARTITIONED BY clause",
-        "es_correcta": false,
-        "explicacion": "Without expectations there are no expectation metrics; partitioning by `is_quarantined` organizes storage but does not produce data quality metrics."
-      }
-    ],
-    "tags": [
-      "3.4",
-      "Expectations",
-      "quarantine",
-      "SQL",
-      "event log names"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/expectation-patterns",
       "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
     ]
   },
@@ -647,37 +645,37 @@
     ]
   },
   {
-    "pregunta": "A team uses `@dp.expect_or_drop` on several rules for `silver_clicks` and must report, per update, how many records were removed and which rule caused the most failures. Which statement about the available metrics is correct?",
+    "pregunta": "A streaming table has two expectations:\n\n```sql\nCONSTRAINT valid_email EXPECT (email IS NOT NULL),\nCONSTRAINT valid_amount EXPECT (amount >= 0) ON VIOLATION DROP ROW\n```\n\nWhat happens to a record with a NULL `email` and `amount = 50`, and to a record with a valid email and `amount = -5`?",
     "opciones": [
       {
-        "texto_opcion": "Drop expectations record no metrics because invalid rows never reach the target; only warn expectations are tracked",
-        "es_correcta": false,
-        "explicacion": "Tracking metrics are available for warn and drop actions; only fail actions do not record metrics."
-      },
-      {
-        "texto_opcion": "The number of removed rows equals the sum of `failed_records` across expectations, so `dropped_records` is not needed",
-        "es_correcta": false,
-        "explicacion": "A record can fail several expectations, so summing per-rule failures can overcount; `dropped_records` counts records that failed one or more expectations."
-      },
-      {
-        "texto_opcion": "Metrics are available only in the Data quality tab and cannot be queried, so per-update reporting requires a custom counter",
-        "es_correcta": false,
-        "explicacion": "The same metrics are stored in the event log in `flow_progress` events and can be queried with SQL."
-      },
-      {
-        "texto_opcion": "The flow's `dropped_records` gives the total removed, and each expectation's `failed_records` shows failures per rule",
+        "texto_opcion": "The first is written and counted as a `valid_email` failure; the second is dropped.",
         "es_correcta": true,
-        "explicacion": "Drop actions log the count of dropped records alongside dataset metrics (`data_quality.dropped_records`), while per-expectation `passed_records` and `failed_records` identify which rule failed most."
+        "explicacion": "`valid_email` has no ON VIOLATION clause so it uses the default warn action; `valid_amount` drops violating rows."
+      },
+      {
+        "texto_opcion": "Both records are dropped, because any failed expectation drops the row.",
+        "es_correcta": false,
+        "explicacion": "Each expectation applies its own action; a warn expectation keeps the record."
+      },
+      {
+        "texto_opcion": "Both records are written, because the first constraint sets warn for the whole table.",
+        "es_correcta": false,
+        "explicacion": "Actions are set per constraint, so `valid_amount` still drops its violations."
+      },
+      {
+        "texto_opcion": "The update fails, because warn and drop actions cannot be combined on one table.",
+        "es_correcta": false,
+        "explicacion": "Multiple expectations with different actions can be declared on the same dataset."
       }
     ],
     "tags": [
       "3.4",
       "Expectations",
-      "drop",
-      "metrics"
+      "Warn",
+      "Drop",
+      "SQL"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs",
       "https://docs.databricks.com/aws/en/ldp/expectations"
     ]
   },
@@ -716,37 +714,38 @@
     ]
   },
   {
-    "pregunta": "A triggered Lakeflow Spark Declarative Pipeline reads `bronze_orders` into `silver_orders` with a transformation that must keep exactly one output row per input row: it renames and casts columns but never filters. After a faulty join silently lost orders last month, the data quality lead requires the pipeline update to fail whenever `silver_orders` ends up with a different number of rows than `bronze_orders`. Which approach follows the documented expectation patterns for this requirement?",
+    "pregunta": "A team applies the same validity rules at two layers. Bronze must keep the raw data complete for replay and auditing, while silver must contain only valid records for analysts.\n\nWhich design fits?",
     "opciones": [
       {
-        "texto_opcion": "Add `expect_all_or_fail` to `silver_orders` with a NOT NULL rule for every column, because rows lost by the join surface as nulls in the output",
-        "es_correcta": false,
-        "explicacion": "Expectations check each record that reaches the dataset; rows that were lost are never produced, so no record violates the rules and the missing orders go undetected."
-      },
-      {
-        "texto_opcion": "Add the same two-count materialized view but with `expect_or_drop` on `a_count == b_count`, and review its dropped-record count after each update",
-        "es_correcta": false,
-        "explicacion": "A drop action removes the invalid row before writing and logs the count, but the update still succeeds; the requirement is that the update fails, which needs the fail action."
-      },
-      {
-        "texto_opcion": "Add a materialized view that returns `COUNT(*)` of each table as `a_count` and `b_count` in one row, with `expect_or_fail` on `a_count == b_count`",
+        "texto_opcion": "Use warn expectations on bronze and drop expectations with the same rules on silver.",
         "es_correcta": true,
-        "explicacion": "The expectation patterns page documents row count validation exactly this way: a validation materialized view (`count_verification`) selects the two counts side by side and applies a fail expectation (`no_rows_dropped`, `a_count == b_count`), so the update fails when data was lost in the transformation."
+        "explicacion": "Warn keeps invalid records while recording metrics, preserving the raw data, and drop removes them before they reach silver."
       },
       {
-        "texto_opcion": "Add `expect_or_fail` to `silver_orders` whose constraint compares `(SELECT COUNT(*) FROM bronze_orders)` with the current count of `silver_orders`",
+        "texto_opcion": "Use drop expectations on bronze so silver never sees invalid records.",
         "es_correcta": false,
-        "explicacion": "An expectation constraint is evaluated per record and cannot include subqueries that reference other tables, so this definition is not valid; the counts must be computed in a dataset query and checked there."
+        "explicacion": "Dropping at bronze loses raw records that the team needs to keep for replay and auditing."
+      },
+      {
+        "texto_opcion": "Use fail expectations on silver so invalid records never reach analysts.",
+        "es_correcta": false,
+        "explicacion": "fail stops the whole update on any invalid record, blocking valid data instead of filtering out the bad rows."
+      },
+      {
+        "texto_opcion": "Use no expectations on bronze and warn expectations on silver.",
+        "es_correcta": false,
+        "explicacion": "Warn writes invalid records to silver, so analysts would still see them."
       }
     ],
     "tags": [
       "3.4",
-      "expectations",
-      "row count validation"
+      "Expectations",
+      "Medallion",
+      "Design"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/expectation-patterns",
-      "https://docs.databricks.com/aws/en/ldp/expectations"
+      "https://docs.databricks.com/aws/en/ldp/expectations",
+      "https://docs.databricks.com/aws/en/ldp/expectation-patterns"
     ]
   }
 ]

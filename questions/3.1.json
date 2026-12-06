@@ -237,38 +237,38 @@
     ]
   },
   {
-    "pregunta": "A data engineer needs, for each store, the sum of sales over the current day and the previous six days, where `day_num` is an integer day index and some days are missing:\n\n```python\nw = (Window.partitionBy(\"store_id\")\n           .orderBy(\"store_id\", \"day_num\")\n           .rangeBetween(-6, 0))\ndf.withColumn(\"sales_7d\", F.sum(\"sales\").over(w))\n```\n\nThe job fails during analysis. What is the cause and fix?",
+    "pregunta": "A marketing job must keep only the rows of `orders_df` whose `customer_id` appears in `vip_df`. The output must have only the order columns, and an order must not be repeated even if `vip_df` lists a customer twice.\n\nWhich PySpark expression meets the requirement?",
     "opciones": [
       {
-        "texto_opcion": "`rangeBetween` accepts only `Window.unboundedPreceding` and `Window.currentRow`; use `rowsBetween(-6, 0)`",
-        "es_correcta": false,
-        "explicacion": "rangeBetween accepts integer offsets such as -6; and rowsBetween would count rows, which is wrong when days are missing."
-      },
-      {
-        "texto_opcion": "A range frame with numeric offsets needs exactly one ORDER BY expression; order only by `day_num`",
+        "texto_opcion": "`orders_df.join(vip_df, \"customer_id\", \"left_semi\")`",
         "es_correcta": true,
-        "explicacion": "Range-based boundaries shift the value of the ORDER BY expression, so they require exactly one numeric ORDER BY expression unless the offsets are unbounded."
+        "explicacion": "A left semi join returns only left-side rows that have a match, with only the left table's columns, and each left row at most once."
       },
       {
-        "texto_opcion": "Range frames cannot be combined with `partitionBy`; remove the partitioning and filter by store afterwards",
+        "texto_opcion": "`orders_df.join(vip_df, \"customer_id\", \"inner\")`",
         "es_correcta": false,
-        "explicacion": "Partitioned windows with range frames are supported, as shown in the Window class examples."
+        "explicacion": "An inner join adds the VIP columns and repeats an order once per matching VIP row, so duplicates in vip_df duplicate orders."
       },
       {
-        "texto_opcion": "The offsets are reversed; a range frame must be written as `rangeBetween(0, -6)` for past rows",
+        "texto_opcion": "`orders_df.join(vip_df, \"customer_id\", \"left_anti\")`",
         "es_correcta": false,
-        "explicacion": "Both boundaries are inclusive offsets from start to end; -6 to 0 is the correct order for the previous six days and the current day."
+        "explicacion": "A left anti join returns the orders that have no match, the opposite of what is needed."
+      },
+      {
+        "texto_opcion": "`orders_df.join(vip_df, \"customer_id\", \"left\")`",
+        "es_correcta": false,
+        "explicacion": "A left outer join keeps every order, including non-VIP ones, and adds VIP columns with possible duplicates."
       }
     ],
     "tags": [
       "3.1",
-      "PySpark",
-      "Window",
-      "rangeBetween"
+      "Joins",
+      "Semi join",
+      "PySpark"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/pyspark/reference/classes/window/rangeBetween",
-      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-window-functions-frame"
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-join",
+      "https://docs.databricks.com/aws/en/pyspark/reference/classes/dataframe/join"
     ]
   },
   {
@@ -375,38 +375,37 @@
     ]
   },
   {
-    "pregunta": "A query uses `GROUP BY CUBE(channel, country)`. The `country` column itself contains NULLs for some online orders, so analysts cannot tell whether a NULL in the output means \"unknown country\" or \"subtotal across all countries\".\n\nWhich addition lets them distinguish the two cases reliably?",
+    "pregunta": "A fact table is joined on `customer_id` to a `dim_customer` table that keeps SCD Type 2 history (several rows per customer, with an `is_current` flag). After the join, revenue totals are much higher than expected.\n\nWhat is the cause and the fix?",
     "opciones": [
       {
-        "texto_opcion": "Add `country IS NOT NULL` in a `FILTER (WHERE ...)` clause on every aggregate function",
-        "es_correcta": false,
-        "explicacion": "FILTER only changes which rows feed the aggregate; it does not identify subtotal rows and drops the unknown-country data."
-      },
-      {
-        "texto_opcion": "Wrap the column as `coalesce(country, 'ALL')` in the SELECT list so subtotal rows are labelled",
-        "es_correcta": false,
-        "explicacion": "coalesce also replaces the real NULL countries with 'ALL', so the ambiguity remains."
-      },
-      {
-        "texto_opcion": "Replace `CUBE` with `GROUP BY channel, country WITH ROLLUP`, which never produces NULL subtotal keys",
-        "es_correcta": false,
-        "explicacion": "ROLLUP also marks subtotal levels with NULL keys, and it removes the country-only grouping sets."
-      },
-      {
-        "texto_opcion": "Select `grouping_id(channel, country)`; its `country` bit is 1 only on subtotal rows across countries",
+        "texto_opcion": "Each fact row matches every historical version of its customer; join only to current rows (or match on the validity date range).",
         "es_correcta": true,
-        "explicacion": "grouping_id assigns each grouping column a bit that is set to 1 when the row is a subtotal for that column, independent of NULLs in the data."
+        "explicacion": "An inner join returns one output row for every matching pair, so multiple dimension versions per key multiply fact rows and inflate sums."
+      },
+      {
+        "texto_opcion": "The join defaulted to a broadcast join, which duplicates rows; force a sort merge join with a MERGE hint.",
+        "es_correcta": false,
+        "explicacion": "The join strategy affects performance, not results; broadcast and sort merge joins return the same rows."
+      },
+      {
+        "texto_opcion": "AQE skew handling replicated partitions and double-counted them; disable spark.sql.adaptive.skewJoin.enabled.",
+        "es_correcta": false,
+        "explicacion": "Skew handling splits and replicates tasks without changing the query result."
+      },
+      {
+        "texto_opcion": "Inner joins drop NULL keys, which inflates totals; switch to a full outer join.",
+        "es_correcta": false,
+        "explicacion": "Dropping unmatched rows would lower totals, not inflate them, and a full outer join would not remove the duplicate matches."
       }
     ],
     "tags": [
       "3.1",
-      "Aggregations",
-      "CUBE",
-      "grouping_id"
+      "Joins",
+      "SCD Type 2",
+      "Troubleshooting"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/language-manual/functions/grouping_id",
-      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-groupby"
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-join"
     ]
   },
   {
@@ -514,27 +513,27 @@
     ]
   },
   {
-    "pregunta": "A 40 MB `dim_store` table is joined to a large `fact_sales` table with `dim_store LEFT OUTER JOIN fact_sales`. AQE is enabled, and the team raised `spark.databricks.adaptive.autoBroadcastJoinThreshold` to 100 MB, yet the Spark UI still shows a sort merge join and `dim_store` is never broadcast.\n\nWhat is the most likely explanation?",
+    "pregunta": "A query joins a large `fact_sales` table to `dim_store`. Before execution the optimizer estimates `dim_store` as large and plans a sort merge join, but a selective filter leaves only a few MB of store rows at runtime. AQE is at its default settings.\n\nWhat will Databricks do?",
     "opciones": [
       {
-        "texto_opcion": "AQE requires that the `dim_store` table have up-to-date column statistics before it can broadcast it",
-        "es_correcta": false,
-        "explicacion": "AQE uses runtime statistics collected at exchanges; it does not depend on stored table statistics."
-      },
-      {
-        "texto_opcion": "AQE is disabled on queries that contain an outer join, so no runtime re-optimization takes place",
-        "es_correcta": false,
-        "explicacion": "AQE applies to non-streaming queries with at least one exchange, which this query has."
-      },
-      {
-        "texto_opcion": "AQE only converts joins whose small side is below the static 10 MB threshold, ignoring the adaptive setting",
-        "es_correcta": false,
-        "explicacion": "The adaptive threshold (default 30 MB) is the one AQE uses for runtime switching; the blocker here is the join type."
-      },
-      {
-        "texto_opcion": "AQE cannot broadcast the left side of a LEFT OUTER JOIN, so `dim_store` is not eligible to be the broadcast side",
+        "texto_opcion": "AQE can switch the sort merge join to a broadcast hash join at runtime, using the actual size of the filtered side.",
         "es_correcta": true,
-        "explicacion": "The AQE FAQ lists this exact case: some join types cannot broadcast one side, for example the left side of a LEFT OUTER JOIN."
+        "explicacion": "AQE re-optimizes at the end of each exchange with runtime statistics and dynamically changes sort merge join into broadcast hash join; it is enabled by default."
+      },
+      {
+        "texto_opcion": "Nothing; the join strategy is fixed at planning time unless the engineer adds a BROADCAST hint.",
+        "es_correcta": false,
+        "explicacion": "Join strategy is one of the things AQE changes at runtime, so a hint is not required in this case."
+      },
+      {
+        "texto_opcion": "AQE will repartition `fact_sales` into more partitions but always keep the sort merge join.",
+        "es_correcta": false,
+        "explicacion": "AQE coalesces post-shuffle partitions, but it can also change the join strategy to a broadcast hash join."
+      },
+      {
+        "texto_opcion": "The query fails until ANALYZE TABLE computes fresh statistics for `dim_store`.",
+        "es_correcta": false,
+        "explicacion": "Missing or stale statistics only affect the initial plan; AQE corrects the plan using runtime statistics, and queries do not fail for lack of statistics."
       }
     ],
     "tags": [
@@ -548,27 +547,27 @@
     ]
   },
   {
-    "pregunta": "A nightly job runs a `FULL OUTER JOIN` between two large tables on `customer_id`. One key accounts for 30% of the rows, and the Spark UI shows a single straggler task in the join stage. AQE and `spark.sql.adaptive.skewJoin.enabled` are at their defaults, the skewed partition is 9 GB and the median partition is 200 MB.\n\nWhy does AQE not split the skewed partition?",
+    "pregunta": "A nightly inner join between `orders` and `customers` on `customer_id` is slow. In the Spark UI one task in the join stage runs for 40 minutes while the others finish in seconds, because a single customer key holds a large share of the rows.\n\nWhich Databricks capability addresses this without rewriting the query?",
     "opciones": [
       {
-        "texto_opcion": "Skew handling requires an explicit `/*+ SKEW('table') */` hint, because AQE only coalesces small partitions",
-        "es_correcta": false,
-        "explicacion": "Skew join handling is one of AQE's features and runs automatically; Databricks recommends it over the retired skew hint."
-      },
-      {
-        "texto_opcion": "AQE handles skew only in broadcast hash joins, and this join is a sort merge join",
-        "es_correcta": false,
-        "explicacion": "AQE handles skew only in shuffle-based joins (sort merge and shuffle hash) and never in broadcast joins."
-      },
-      {
-        "texto_opcion": "The partition does not exceed both thresholds, five times the median and 256 MB, so it is not treated as skewed",
-        "es_correcta": false,
-        "explicacion": "9 GB is far above both 5 x 200 MB and 256 MB, so the size conditions are met."
-      },
-      {
-        "texto_opcion": "AQE does not optimize skew for full outer joins on either side, even when a partition meets the size thresholds",
+        "texto_opcion": "AQE skew join handling, enabled by default, which splits the oversized partition into evenly sized tasks at runtime.",
         "es_correcta": true,
-        "explicacion": "The AQE documentation's skew table shows FULL OUTER as not optimized on the left or right side."
+        "explicacion": "AQE dynamically handles skew in sort merge and shuffle hash joins by splitting (and replicating if needed) skewed tasks; it is on by default."
+      },
+      {
+        "texto_opcion": "Broadcasting the `orders` table so that every executor holds a full copy of the large side.",
+        "es_correcta": false,
+        "explicacion": "Broadcasting is meant for the small side; broadcasting a large fact table would overwhelm memory instead of fixing skew."
+      },
+      {
+        "texto_opcion": "Calling `coalesce(1)` on both DataFrames before the join so the key is processed in one place.",
+        "es_correcta": false,
+        "explicacion": "Collapsing to one partition removes parallelism entirely and makes the job slower."
+      },
+      {
+        "texto_opcion": "Raising `spark.sql.shuffle.partitions`, because more partitions always spread one hot key across tasks.",
+        "es_correcta": false,
+        "explicacion": "All rows with the same key still hash to the same partition, so more partitions do not split a single hot key."
       }
     ],
     "tags": [
@@ -583,36 +582,37 @@
     ]
   },
   {
-    "pregunta": "On a classic cluster, a query attributes 2 billion click events to user sessions:\n\n```sql\nSELECT e.*, s.session_id\nFROM events e JOIN sessions s\n  ON e.user_id = s.user_id\n AND e.event_ts >= s.start_ts AND e.event_ts < s.end_ts\n```\n\n`user_id` is a BIGINT. The join is extremely slow, and the profile suggests binning is being applied to `user_id` rather than to the timestamp range. Which change follows Databricks guidance?",
+    "pregunta": "A sales report must show every individual order with its `amount` and, on the same row, the share of that order in its region's total revenue. The detail rows must not be collapsed.\n\nWhich expression produces the share?",
     "opciones": [
       {
-        "texto_opcion": "Add a `/*+ BROADCAST(events) */` hint so the large events table is sent to every executor",
-        "es_correcta": false,
-        "explicacion": "Broadcasting a 2-billion-row table is not viable, and it does not address the inefficient range condition."
-      },
-      {
-        "texto_opcion": "Convert the join to a `FULL OUTER JOIN` so that the range join optimization can be applied to both sides",
-        "es_correcta": false,
-        "explicacion": "Range join optimization supports INNER and specific LEFT/RIGHT OUTER joins only, not full outer joins."
-      },
-      {
-        "texto_opcion": "Cast both `user_id` columns to STRING in the equality and add a `RANGE_JOIN` hint with a suitable bin size",
+        "texto_opcion": "`amount / SUM(amount) OVER (PARTITION BY region)`",
         "es_correcta": true,
-        "explicacion": "Numeric equality columns may be treated as range-join candidates; casting them to STRING excludes them so the range join optimization applies to the timestamp condition."
+        "explicacion": "An aggregate used as a window function computes the regional total for each row without collapsing rows, so every order keeps its detail."
       },
       {
-        "texto_opcion": "Rewrite the timestamp condition as `e.event_ts BETWEEN s.start_ts AND s.end_ts` to disable binning entirely",
+        "texto_opcion": "`amount / SUM(amount)` with `GROUP BY region`",
         "es_correcta": false,
-        "explicacion": "BETWEEN is also a point-in-interval form; it changes the boundary semantics without fixing the binning of user_id."
+        "explicacion": "GROUP BY collapses rows to one per region, and `amount` is not grouped, so the detail rows cannot be returned."
+      },
+      {
+        "texto_opcion": "`amount / SUM(amount) OVER (PARTITION BY region ORDER BY order_ts)`",
+        "es_correcta": false,
+        "explicacion": "Adding ORDER BY makes the default frame a running total, so the divisor is the cumulative sum to date, not the regional total."
+      },
+      {
+        "texto_opcion": "`PERCENT_RANK() OVER (PARTITION BY region ORDER BY amount)`",
+        "es_correcta": false,
+        "explicacion": "PERCENT_RANK returns the relative rank position of the row, not its share of the revenue."
       }
     ],
     "tags": [
       "3.1",
-      "Joins",
-      "Range join"
+      "Window functions",
+      "Aggregations"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/optimizations/range-join"
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-window-functions",
+      "https://docs.databricks.com/aws/en/pyspark/reference/classes/window"
     ]
   },
   {
@@ -685,70 +685,71 @@
     ]
   },
   {
-    "pregunta": "During a performance review, an engineer runs `EXPLAIN` on a SQL query and sees a `SortMergeJoin`. The Spark UI for the same query, executed a minute earlier, shows a `BroadcastHashJoin` for that join, and the plan has an `AdaptiveSparkPlan` root with `isFinalPlan=true`.\n\nWhat explains the difference?",
+    "pregunta": "A silver table has one row per order with an `items` ARRAY column. Analysts need one row per item, but orders whose `items` is NULL must still appear (with a NULL item) so they are counted.\n\nWhich function should the engineer use?",
     "opciones": [
       {
-        "texto_opcion": "The table statistics were refreshed between the two runs, so the optimizer chose a different static plan",
-        "es_correcta": false,
-        "explicacion": "AdaptiveSparkPlan with isFinalPlan=true indicates the runtime AQE plan, not a new static choice."
-      },
-      {
-        "texto_opcion": "SQL `EXPLAIN` does not run the query, so it shows only the initial plan; AQE switched the join to broadcast at runtime",
+        "texto_opcion": "`explode_outer(items)`",
         "es_correcta": true,
-        "explicacion": "AQE re-optimizes using runtime statistics; SQL EXPLAIN cannot show those changes, while the Spark UI shows the current or final plan."
+        "explicacion": "explode_outer un-nests the array with outer semantics, returning a row with NULL when the collection is NULL."
       },
       {
-        "texto_opcion": "The Spark UI shows the logical plan while `EXPLAIN` shows the physical plan, so the join strategies are labelled differently",
+        "texto_opcion": "`explode(items)`",
         "es_correcta": false,
-        "explicacion": "Both show physical join nodes; the difference comes from AQE re-optimization at runtime."
+        "explicacion": "explode produces no rows when the collection is NULL, so those orders would disappear."
       },
       {
-        "texto_opcion": "`EXPLAIN` always assumes AQE is disabled because the `spark.databricks.optimizer.adaptive.enabled` default is false",
+        "texto_opcion": "`flatten(items)`",
         "es_correcta": false,
-        "explicacion": "AQE is enabled by default (the property defaults to true)."
+        "explicacion": "flatten merges an array of arrays into one array; it does not produce one row per element."
+      },
+      {
+        "texto_opcion": "`collect_list(items)`",
+        "es_correcta": false,
+        "explicacion": "collect_list is an aggregate that builds an array from rows, the opposite of un-nesting."
       }
     ],
     "tags": [
       "3.1",
-      "Joins",
-      "AQE",
-      "Query plans"
+      "Arrays",
+      "explode"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/optimizations/aqe"
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/explode_outer",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/explode"
     ]
   },
   {
-    "pregunta": "A query joins `orders` (2 TB) with `promo` (300 MB). An engineer adds `/*+ MERGE(orders), BROADCAST(promo) */` to the SELECT. A colleague asks which strategy Databricks SQL will try to use, since hints with different strategies were placed on the two sides.\n\nWhich answer is correct?",
+    "pregunta": "Two tables are joined on a composite key `(account_id, sub_account)`. `sub_account` is NULL for top-level accounts in both tables, and those rows are missing from the join result.\n\nWhich join condition matches the NULL sub-accounts as well?",
     "opciones": [
       {
-        "texto_opcion": "Broadcast join, because BROADCAST has priority over MERGE when different strategy hints are on the two sides",
+        "texto_opcion": "`a.account_id = b.account_id AND a.sub_account <=> b.sub_account`",
         "es_correcta": true,
-        "explicacion": "Databricks SQL prioritizes hints as BROADCAST over MERGE over SHUFFLE_HASH over SHUFFLE_REPLICATE_NL."
+        "explicacion": "The null-safe equal operator `<=>` returns true when both operands are NULL, so the top-level accounts match."
       },
       {
-        "texto_opcion": "Neither, because conflicting hints raise an error and the query fails during analysis",
+        "texto_opcion": "`a.account_id = b.account_id AND a.sub_account = b.sub_account`",
         "es_correcta": false,
-        "explicacion": "Conflicting strategy hints are resolved by the documented priority order; no error is raised."
+        "explicacion": "Standard `=` returns NULL when either side is NULL, so NULL keys never match; this is the current behaviour."
       },
       {
-        "texto_opcion": "Sort merge join, because the hint on the larger table takes precedence over the hint on the smaller one",
+        "texto_opcion": "`a.account_id = b.account_id AND a.sub_account IN (b.sub_account)`",
         "es_correcta": false,
-        "explicacion": "Priority is defined by hint type, not by table size."
+        "explicacion": "IN uses ordinary equality semantics and also evaluates to NULL for NULL values."
       },
       {
-        "texto_opcion": "Shuffle hash join, because the optimizer falls back to it when two different hints conflict",
+        "texto_opcion": "`a.account_id = b.account_id` with a FULL OUTER JOIN",
         "es_correcta": false,
-        "explicacion": "There is no fallback to shuffle hash; BROADCAST wins over MERGE."
+        "explicacion": "Dropping the sub_account condition matches every sub-account with every other for the same account, producing wrong pairs."
       }
     ],
     "tags": [
       "3.1",
       "Joins",
-      "Join hints"
+      "NULL semantics"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-hints"
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-null-semantics",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/lteqgtsign"
     ]
   }
 ]

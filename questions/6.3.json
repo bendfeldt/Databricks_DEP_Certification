@@ -138,211 +138,208 @@
     ]
   },
   {
-    "pregunta": "Email addresses appear in dozens of tables (new ones arrive weekly), tagged with the governed tag `pii = email`. Analysts must\nnever see real emails but must be able to join and count distinct customers across tables using the\nmasked values. Security also requires a way to rotate the hashing input later without rewriting data.\n\nWhich column-mask design meets the requirements?",
+    "pregunta": "A Gold table of customer orders will be published to analysts who build sales reports. The table currently includes each customer's social security number, which no report uses.\n\nWhich technique best protects the SSN?",
     "opciones": [
       {
-        "texto_opcion": "An ABAC mask on pii=email calling a DETERMINISTIC UDF that returns SHA2(CONCAT(val, version), 256)",
+        "texto_opcion": "Suppression: leave the SSN column out of the Gold table entirely",
         "es_correcta": true,
-        "explicacion": "Consistent hashing yields the same pseudonym across tables, so joins and distinct counts work; a version input supports key rotation without breaking history."
+        "explicacion": "When analysis does not need a sensitive field, suppressing it removes the data from the published dataset, the strongest protection with no impact on reports."
       },
       {
-        "texto_opcion": "An ABAC mask returning uuid() for each value, so every query receives a fresh token that cannot be reversed",
+        "texto_opcion": "Hashing: replace the SSN with `sha2(ssn, 256)` so it can still be joined",
         "es_correcta": false,
-        "explicacion": "A random token differs across rows, tables and queries, so joins and distinct counts break; a non-deterministic mask also blocks filter pushdown and caching."
+        "explicacion": "No report needs the SSN, so keeping a pseudonymized version adds risk without benefit."
       },
       {
-        "texto_opcion": "Table-level ALTER COLUMN ... SET MASK on each email column with a UDF returning sha2(email, 256), applied by a weekly job",
+        "texto_opcion": "Generalization: keep only the first three digits of the SSN",
         "es_correcta": false,
-        "explicacion": "Per-table masks must be reapplied to every new table, and a plain hash with no version input offers no way to rotate the hashing input."
+        "explicacion": "Partial SSNs are still sensitive and unnecessary for the reports."
       },
       {
-        "texto_opcion": "An ABAC mask returning concat('***@', split(email, '@')[1]), so analysts still see the domain for grouping",
+        "texto_opcion": "Encryption: store `aes_encrypt(ssn, key)` and give analysts the key",
         "es_correcta": false,
-        "explicacion": "Keeping only the domain is generalization: many customers share a domain, so it cannot be used as a join key or for distinct counts."
+        "explicacion": "Giving analysts the key lets them decrypt the SSN, so nothing is protected."
       }
     ],
     "tags": [
       "6.3",
-      "Pseudonymization",
-      "Consistent hashing",
-      "ABAC"
+      "Suppression",
+      "Anonymization"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/common-patterns"
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
+      "https://docs.databricks.com/aws/en/views/dynamic"
     ]
   },
   {
-    "pregunta": "Customer IDs must be replaced in Gold tables with a keyed pseudonym (HMAC-SHA256). The key is stored as the Unity Catalog secret `main.sec.hmac_key`. Analysts and the ETL job must be able to call the function, but nobody except the security team may read the key. The team writes:\n\n```sql\nCREATE OR REPLACE FUNCTION main.sec.pseudo_id(value STRING)\nRETURNS STRING\nLANGUAGE PYTHON\nSECRETS (main.sec.hmac_key)\nENVIRONMENT (environment_version = '6')\nAS $$\nimport hashlib, hmac\nfrom databricks.secrets import get\nkey = get(catalog=\"main\", schema=\"sec\", key=\"hmac_key\")\nreturn hmac.new(key.encode(), value.encode(), hashlib.sha256).hexdigest()\n$$;\n```\n\nWhich privilege setup is correct?",
+    "pregunta": "A Silver table will be copied to an external analytics sandbox where Unity Catalog policies from the source workspace do not apply. Customer emails must not be readable in the sandbox, but analysts must still count distinct customers.\n\nWhat should the pipeline do?",
     "opciones": [
       {
-        "texto_opcion": "Every caller needs `READ SECRET` on `main.sec.hmac_key` in addition to `EXECUTE`, because the secret is read at call time",
-        "es_correcta": false,
-        "explicacion": "A Unity Catalog UDF that declares the secret in its `SECRETS` clause reads it with the function owner's permissions, so callers need no access to the secret."
-      },
-      {
-        "texto_opcion": "Callers need `READ METADATA` on the secret so that the UDF can resolve its three-part name during execution",
-        "es_correcta": false,
-        "explicacion": "Callers need no privilege on the secret at all; `READ METADATA` would also reveal who has access to it."
-      },
-      {
-        "texto_opcion": "The secret must be moved to a workspace secret scope, because Unity Catalog Python UDFs can read only workspace secret scopes",
-        "es_correcta": false,
-        "explicacion": "The docs describe the reverse: Unity Catalog Python and Scala UDFs read Unity Catalog secrets declared in their `SECRETS` clause with `databricks.secrets.get()`; no workspace secret scope is involved."
-      },
-      {
-        "texto_opcion": "The function owner holds `READ SECRET` on the secret; callers get only `EXECUTE` on the function (plus usage privileges)",
+        "texto_opcion": "Write a hashed value such as `sha2(lower(email), 256)` into the published table instead of the email",
         "es_correcta": true,
-        "explicacion": "A UDF that declares a secret in its `SECRETS` clause reads it with the function owner's permissions. The owner needs `READ SECRET` to create the UDF, and callers need only `EXECUTE`, with no privilege on the secret."
+        "explicacion": "Persisting a deterministic hash in the data that leaves the governed environment pseudonymizes it while keeping a stable key for distinct counts and joins."
+      },
+      {
+        "texto_opcion": "Attach a column mask to the email column in the source table",
+        "es_correcta": false,
+        "explicacion": "A column mask is applied at query time in Unity Catalog; the underlying data copied elsewhere still contains real emails."
+      },
+      {
+        "texto_opcion": "Write `uuid()` in place of each email",
+        "es_correcta": false,
+        "explicacion": "A random UUID per row breaks distinct counts because the same customer gets different values."
+      },
+      {
+        "texto_opcion": "Keep the email and add a table comment asking analysts not to use it",
+        "es_correcta": false,
+        "explicacion": "A comment is documentation, not protection."
       }
     ],
     "tags": [
       "6.3",
-      "pseudonymization",
-      "keyed hashing",
-      "UC secrets",
-      "Python UDF"
+      "Hashing",
+      "Pseudonymization"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/security/secrets/unity-catalog-secrets",
-      "https://docs.databricks.com/aws/en/udf/unity-catalog"
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/sha2",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/"
     ]
   },
   {
-    "pregunta": "A SQL warehouse query must encrypt a column with a key held in a secret. The security team wants per-secret access control and audit of every read, so the key is stored as the Unity Catalog secret `main.sec.aes_key`. A developer writes `aes_encrypt(card, secret('main.sec', 'aes_key'))`. How can the key be used from the warehouse?",
+    "pregunta": "Card numbers must be stored encrypted in a Silver table and decrypted later only by an authorized reconciliation job. A developer's draft calls `aes_encrypt(card_number, 'my-hardcoded-key-123456')` in a notebook.\n\nWhat should change?",
     "opciones": [
       {
-        "texto_opcion": "By calling `try_secret('main.sec', 'aes_key')`, which reads Unity Catalog secrets and returns `NULL` if the caller lacks access",
-        "es_correcta": false,
-        "explicacion": "`try_secret` is the non-failing variant of `secret` for the same secret service; it does not add Unity Catalog secret support."
-      },
-      {
-        "texto_opcion": "By setting the key in the warehouse's Spark configuration with a `{{secrets/main.sec/aes_key}}` reference",
-        "es_correcta": false,
-        "explicacion": "Spark configuration references are supported for workspace secret scopes on compute, not for Unity Catalog secrets."
-      },
-      {
-        "texto_opcion": "Only through a Unity Catalog Python or Scala UDF that declares the secret; `secret()` reads workspace secret scopes",
+        "texto_opcion": "Store the key in a Databricks secret scope and read it with `secret('<scope>', '<key>')` in the job, granting READ on the scope only to the job's identity",
         "es_correcta": true,
-        "explicacion": "On SQL warehouses, workspace secret scopes are available through the `secret` function, while Unity Catalog secrets are available only through a Unity Catalog Python or Scala UDF that declares the secret."
+        "explicacion": "aes_encrypt is reversible with the key; keeping the key in a secret scope with restricted access keeps it out of code and limits who can decrypt."
       },
       {
-        "texto_opcion": "By calling `secret('main.sec', 'aes_key')` as written, because the function resolves `catalog.schema` scope names to Unity Catalog secrets",
+        "texto_opcion": "Replace `aes_encrypt` with `sha2`, because SHA-2 is reversible with the same key",
         "es_correcta": false,
-        "explicacion": "The `secret` function extracts values from a workspace secret scope by scope and key; it is not the documented path to Unity Catalog secrets."
+        "explicacion": "sha2 is a one-way hash with no key; the reconciliation job could never recover the card numbers."
+      },
+      {
+        "texto_opcion": "Keep the key in the notebook but restrict the notebook to CAN VIEW for analysts",
+        "es_correcta": false,
+        "explicacion": "Anyone who can view the notebook can read the key and decrypt the data."
+      },
+      {
+        "texto_opcion": "Use `mask(card_number)` because it can be reversed by the reconciliation job",
+        "es_correcta": false,
+        "explicacion": "mask replaces characters and cannot be reversed."
       }
     ],
     "tags": [
       "6.3",
-      "SQL warehouse",
-      "secret function",
-      "UC secrets"
+      "Encryption",
+      "Secrets"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/security/secrets/",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/aes_encrypt",
       "https://docs.databricks.com/aws/en/sql/language-manual/functions/secret",
-      "https://docs.databricks.com/aws/en/security/secrets/unity-catalog-secrets"
+      "https://docs.databricks.com/aws/en/security/secrets/"
     ]
   },
   {
-    "pregunta": "To make a column reversible only for authorized staff, an engineer encrypts it during ingestion:\n\n```sql\nSELECT id, base64(aes_encrypt(email, 'k3y-2024')) AS email_enc\nFROM bronze.customers;\n```\n\nThe query fails with `INVALID_PARAMETER_VALUE.AES_KEY_LENGTH`. What fixes the error?",
+    "pregunta": "Researchers need customers' ages for cohort analysis, but exact birth dates are considered identifying. Members of `privacy_officers` must still see the exact date.\n\nWhich column mask on `birth_date` applies generalization?",
     "opciones": [
       {
-        "texto_opcion": "Replace `aes_encrypt` with `sha2(email, 256)`, which accepts a key of any length",
-        "es_correcta": false,
-        "explicacion": "`sha2` is a one-way hash that takes a bit length, not a key, so the value could no longer be decrypted by authorized staff."
-      },
-      {
-        "texto_opcion": "Pass `'ECB'` as the mode, because the default `GCM` mode requires an initialization vector to be supplied",
-        "es_correcta": false,
-        "explicacion": "`GCM` is the default mode and does not require an explicit IV; the error is about the key length, which any mode checks."
-      },
-      {
-        "texto_opcion": "Use a key that is 16, 24 or 32 bytes long, which selects AES-128, AES-192 or AES-256",
+        "texto_opcion": "Return the exact date for `privacy_officers` and only the first day of the birth year, such as `trunc(birth_date, 'YEAR')`, for everyone else",
         "es_correcta": true,
-        "explicacion": "`aes_encrypt` requires a `BINARY` key of 16, 24 or 32 bytes; the key length determines the algorithm. An 8-byte key raises `AES_KEY_LENGTH`."
+        "explicacion": "Generalization reduces precision to what the analysis needs (year instead of exact date) and still returns a DATE, so the mask type matches the column."
       },
       {
-        "texto_opcion": "Wrap `email` in `base64()` before encrypting, because `aes_encrypt` accepts only base64-encoded input",
+        "texto_opcion": "Return NULL for everyone except `privacy_officers`",
         "es_correcta": false,
-        "explicacion": "The input is a `BINARY` expression and strings are accepted in the documented examples; the problem is the key."
+        "explicacion": "That is suppression; researchers would lose the age information they need."
+      },
+      {
+        "texto_opcion": "Return a random date in the same year for everyone except `privacy_officers`",
+        "es_correcta": false,
+        "explicacion": "Random values are perturbation, not generalization, and non-deterministic masks hurt optimization."
+      },
+      {
+        "texto_opcion": "Return `sha2(CAST(birth_date AS STRING), 256)` for everyone except `privacy_officers`",
+        "es_correcta": false,
+        "explicacion": "A hash hides the age entirely and returns a STRING that does not match the DATE column type."
       }
     ],
     "tags": [
       "6.3",
-      "encryption",
-      "aes_encrypt",
-      "troubleshooting"
+      "Generalization",
+      "Column masks"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/language-manual/functions/aes_encrypt"
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/manually-apply"
     ]
   },
   {
-    "pregunta": "A support view decrypts customer emails with `aes_decrypt` for the `support` group. After a key rotation, a small number of old rows were encrypted under a retired key, and now the entire query fails whenever one of those rows is read. Support wants those rows to show `NULL` while all other rows decrypt normally. What is the simplest change?",
+    "pregunta": "Support agents must see the format of customer phone numbers (letters, digits, separators) to recognise data entry errors, but not the actual digits.\n\nWhich built-in function should the column mask use?",
     "opciones": [
       {
-        "texto_opcion": "Add `'GCM'` explicitly as the mode argument so that rows encrypted with a different key are skipped",
-        "es_correcta": false,
-        "explicacion": "`GCM` is already the default mode; specifying it does not change how wrong-key rows are handled."
-      },
-      {
-        "texto_opcion": "Wrap the call as `try_cast(aes_decrypt(...) AS STRING)` so that rows that fail decryption are converted to `NULL`",
-        "es_correcta": false,
-        "explicacion": "The error is raised by `aes_decrypt` itself before any cast runs, so `try_cast` cannot suppress it."
-      },
-      {
-        "texto_opcion": "Replace `aes_decrypt` with `try_aes_decrypt`, which returns `NULL` when decryption fails for any reason",
+        "texto_opcion": "`mask(phone)`, which replaces upper-case letters with X, lower-case with x and digits with n by default",
         "es_correcta": true,
-        "explicacion": "`try_aes_decrypt` has the same arguments as `aes_decrypt` but returns `NULL` instead of raising an error when decryption fails."
+        "explicacion": "mask substitutes character classes while leaving other characters such as separators unmasked, preserving the format."
       },
       {
-        "texto_opcion": "Pass `'NONE'` as the padding argument, which disables integrity checks during decryption",
+        "texto_opcion": "`sha2(phone, 256)`, which preserves the length and separators of the input",
         "es_correcta": false,
-        "explicacion": "`NONE` padding is simply the padding valid for `GCM`; it does not turn decryption failures into `NULL`."
+        "explicacion": "sha2 returns a fixed-length hex digest; the original format is lost."
+      },
+      {
+        "texto_opcion": "`aes_encrypt(phone, key)`, which returns readable masked text",
+        "es_correcta": false,
+        "explicacion": "aes_encrypt returns encrypted BINARY, not a readable format-preserving value."
+      },
+      {
+        "texto_opcion": "`substring(phone, 1, 3)`, which keeps the first three characters",
+        "es_correcta": false,
+        "explicacion": "This shows real digits and discards the rest of the format."
       }
     ],
     "tags": [
       "6.3",
-      "encryption",
-      "try_aes_decrypt"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/sql/language-manual/functions/try_aes_decrypt",
-      "https://docs.databricks.com/aws/en/sql/language-manual/functions/aes_encrypt"
-    ]
-  },
-  {
-    "pregunta": "A reference code in a free-form field must keep its letters but hide its digits. An engineer tests:\n\n```sql\nSELECT mask('AB-12cd', NULL, NULL, '#');\n```\n\nWhat does the query return?",
-    "opciones": [
-      {
-        "texto_opcion": "`AB###cd`",
-        "es_correcta": false,
-        "explicacion": "The other-character argument defaults to `NULL`, which leaves characters such as `-` unmasked rather than replacing them with the digit character."
-      },
-      {
-        "texto_opcion": "`XX-##xx`",
-        "es_correcta": false,
-        "explicacion": "The defaults `X` and `x` apply only when the arguments are omitted; passing `NULL` explicitly leaves upper- and lowercase letters unmasked."
-      },
-      {
-        "texto_opcion": "`AB-nncd`",
-        "es_correcta": false,
-        "explicacion": "`n` is the default digit replacement, used only when `digitChar` is not supplied; here it is `#`."
-      },
-      {
-        "texto_opcion": "`AB-##cd`",
-        "es_correcta": true,
-        "explicacion": "A `NULL` `upperChar` or `lowerChar` leaves those characters unmasked, digits are replaced with `#`, and `otherChar` defaults to `NULL`, which leaves `-` unchanged."
-      }
-    ],
-    "tags": [
-      "6.3",
-      "masking",
-      "mask function",
-      "code"
+      "Masking",
+      "Built-in functions"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/sql/language-manual/functions/mask"
+    ]
+  },
+  {
+    "pregunta": "A column mask uses `is_member('hr')` to decide who sees salaries. The `hr` group is managed in the identity provider and synced to the account, and the mask behaves inconsistently across workspaces.\n\nWhich function should the mask use?",
+    "opciones": [
+      {
+        "texto_opcion": "`is_account_group_member('hr')`, which checks membership in account-level groups",
+        "es_correcta": true,
+        "explicacion": "is_account_group_member tests account-level group membership and is recommended for Unity Catalog masks and dynamic views."
+      },
+      {
+        "texto_opcion": "`current_user() = 'hr'`, which matches all users in the group",
+        "es_correcta": false,
+        "explicacion": "current_user returns the user's name, not their groups."
+      },
+      {
+        "texto_opcion": "`is_member('hr')` with a workspace-local `hr` group created in each workspace",
+        "es_correcta": false,
+        "explicacion": "Workspace-local groups drift between workspaces; Databricks recommends account-level groups with is_account_group_member."
+      },
+      {
+        "texto_opcion": "`session_user() IN ('hr')`, which reads group membership from the session",
+        "es_correcta": false,
+        "explicacion": "session_user returns the user, not group membership."
+      }
+    ],
+    "tags": [
+      "6.3",
+      "Column masks",
+      "Groups"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/is_member",
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/is_account_group_member",
+      "https://docs.databricks.com/aws/en/views/dynamic"
     ]
   },
   {
@@ -415,34 +412,33 @@
     ]
   },
   {
-    "pregunta": "A column mask on a 4-billion-row table currently reveals the last four SSN digits with `regexp_replace(ssn, '^.{7}', '***-**-')`. Queries on the table have become noticeably slower. Which redesign follows Databricks guidance for masking functions?",
+    "pregunta": "A column mask on a 4-billion-row table reveals the last four SSN digits with `regexp_replace(ssn, '^.{7}', '***-**-')`. Queries on the table have become noticeably slower.\n\nWhich redesign follows Databricks guidance for masking functions?",
     "opciones": [
       {
-        "texto_opcion": "A lookup against a mapping table of pre-masked SSNs joined inside the mask function",
-        "es_correcta": false,
-        "explicacion": "Mapping tables and expression subqueries perform worse than simple expressions; the guidance prefers simple `CASE` and string functions."
-      },
-      {
-        "texto_opcion": "A Python UDF with `re.sub` marked `DETERMINISTIC`, because Python regex is faster than Spark SQL regex",
-        "es_correcta": false,
-        "explicacion": "Databricks recommends SQL UDFs over Python UDFs, which are less performant and harder to optimize."
-      },
-      {
-        "texto_opcion": "`RETURN CASE WHEN ssn RLIKE '^[0-9-]+$' THEN regexp_extract(ssn, '(.{4})$', 1) END` to skip malformed rows early",
-        "es_correcta": false,
-        "explicacion": "This still runs regex functions on every row, which is what the guidance says to avoid."
-      },
-      {
-        "texto_opcion": "`RETURN CONCAT('***-**-', RIGHT(ssn, 4))` in a SQL UDF marked `DETERMINISTIC`",
+        "texto_opcion": "`RETURN CONCAT('***-**-', RIGHT(ssn, 4))` in a SQL UDF",
         "es_correcta": true,
-        "explicacion": "Databricks recommends partial reveal with string operations instead of regex, because regex-based masking scans the entire value for every row. Simple, deterministic, error-safe SQL expressions optimize best."
+        "explicacion": "Databricks recommends simple SQL UDFs and string operations instead of regex, which scans the whole value for every row."
+      },
+      {
+        "texto_opcion": "A lookup into a mapping table of pre-masked SSNs inside the mask function",
+        "es_correcta": false,
+        "explicacion": "Databricks recommends simple CASE expressions over mapping tables or subqueries in masking functions."
+      },
+      {
+        "texto_opcion": "A Python UDF with `re.sub`, because Python regex is faster than SQL",
+        "es_correcta": false,
+        "explicacion": "Python UDFs are less performant than SQL UDFs and offer fewer optimization opportunities."
+      },
+      {
+        "texto_opcion": "Apply a separate mask to every other column too, so the optimizer treats them uniformly",
+        "es_correcta": false,
+        "explicacion": "Each distinct mask adds evaluation cost; masks should be applied only to truly sensitive columns."
       }
     ],
     "tags": [
       "6.3",
-      "partial reveal",
-      "performance",
-      "deterministic"
+      "Column masks",
+      "Performance"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/common-patterns",
@@ -450,38 +446,36 @@
     ]
   },
   {
-    "pregunta": "The column `profile STRUCT<value: STRING, secret: STRING>` must show the `secret` field as `REDACTED` to everyone outside `privileged_users` while keeping `value` visible. Which mask function follows the documented pattern and avoids schema mismatches during `INSERT`, `MERGE` and `UPDATE`?",
+    "pregunta": "Analysts already hold SELECT on `crm.core.customers` and query it directly from notebooks, dashboards and BI tools. Emails must be hidden from everyone except `support` wherever the table is queried.\n\nWhich approach fits?",
     "opciones": [
       {
-        "texto_opcion": "`IF(is_account_group_member('privileged_users'), data, named_struct('value', data.value, 'secret', 'REDACTED'))`",
+        "texto_opcion": "Attach a column mask to the email column of the table",
         "es_correcta": true,
-        "explicacion": "The documented approach rebuilds the struct with `named_struct()`, replacing only the sensitive field, and returns the same STRUCT type as the masked column to avoid schema mismatches."
+        "explicacion": "A column mask is enforced on the table itself at query time, so every access path through Unity Catalog sees masked values."
       },
       {
-        "texto_opcion": "`IF(is_account_group_member('privileged_users'), data, NULL)` applied as a mask on the nested field `profile.secret` only",
+        "texto_opcion": "Create a dynamic view that masks the email and tell analysts to use it",
         "es_correcta": false,
-        "explicacion": "Masks are applied to columns; the documented pattern masks the STRUCT column and rebuilds it, and returning `NULL` would also hide `value`."
+        "explicacion": "Dynamic views suit users without base-table access; analysts with SELECT on the table could still read emails directly."
       },
       {
-        "texto_opcion": "`IF(is_account_group_member('privileged_users'), data, to_json(named_struct('value', data.value)))`",
+        "texto_opcion": "Create a masked copy of the table and keep the original",
         "es_correcta": false,
-        "explicacion": "This returns a JSON string with a different shape, so the mask's return type no longer matches the column's STRUCT type."
+        "explicacion": "The original table remains readable by analysts, and the copy must be maintained."
       },
       {
-        "texto_opcion": "`IF(is_member('privileged_users'), data, named_struct('value', data.value, 'secret', 'REDACTED'))`",
+        "texto_opcion": "Hide the email column in each dashboard's query",
         "es_correcta": false,
-        "explicacion": "`is_member` checks workspace-level groups only; Databricks recommends `is_account_group_member` for Unity Catalog data."
+        "explicacion": "This relies on every query author and does not protect direct table access."
       }
     ],
     "tags": [
       "6.3",
-      "column mask",
-      "STRUCT",
-      "nested fields",
-      "code"
+      "Column masks",
+      "Dynamic views"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/manually-apply",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
       "https://docs.databricks.com/aws/en/views/dynamic"
     ]
   },
@@ -521,38 +515,36 @@
     ]
   },
   {
-    "pregunta": "A table-level row filter was attached to the `employees` table to show only rows whose `department` is `NULL` to contractors. The `department` column is `STRING`, but the function was written as:\n\n```sql\nCREATE FUNCTION hr.sec.dept_filter(dept INT) RETURNS BOOLEAN\nRETURN dept IS NULL;\n```\n\nWith `spark.sql.ansi.enabled = false`, contractors see every row. Why, and what is the recommended fix?",
+    "pregunta": "Contractors must see only rows of `hr.core.employees` whose `department` is `'support'`. The engineer created `hr.sec.support_only(dept STRING) RETURNS BOOLEAN`.\n\nWhich statement applies it as a row filter?",
     "opciones": [
       {
-        "texto_opcion": "The function must be applied with `ON ()` because filters cannot reference typed columns",
-        "es_correcta": false,
-        "explicacion": "`ON ()` is for filters that use no columns; this filter needs the column, passed to a parameter of the matching type."
-      },
-      {
-        "texto_opcion": "`IS NULL` is not allowed in row filter functions, which must compare the filtered column with a literal value of its type",
-        "es_correcta": false,
-        "explicacion": "Any boolean expression can be used; the problem is the parameter type."
-      },
-      {
-        "texto_opcion": "Row filters are skipped when ANSI mode is disabled, so the table is returned unfiltered until `spark.sql.ansi.enabled` is set",
-        "es_correcta": false,
-        "explicacion": "The filter is applied; it receives `NULL` inputs because of the silent cast and therefore returns `TRUE` for every row."
-      },
-      {
-        "texto_opcion": "Non-numeric strings cast to `INT` become `NULL`, so every row passes; declare `dept STRING` and enable ANSI mode",
+        "texto_opcion": "`ALTER TABLE hr.core.employees SET ROW FILTER hr.sec.support_only ON (department)`",
         "es_correcta": true,
-        "explicacion": "Column values are implicitly cast to the UDF parameter type. With ANSI disabled, uncastable values become `NULL` without error. Databricks recommends matching types and enabling ANSI so failed casts raise errors."
+        "explicacion": "Table-level row filters are attached with ALTER TABLE ... SET ROW FILTER, passing the table columns the function needs in ON (...)."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE hr.core.employees ALTER COLUMN department SET MASK hr.sec.support_only`",
+        "es_correcta": false,
+        "explicacion": "SET MASK attaches a column mask, which replaces values instead of filtering rows."
+      },
+      {
+        "texto_opcion": "`GRANT SELECT ON TABLE hr.core.employees WHERE department = 'support' TO contractors`",
+        "es_correcta": false,
+        "explicacion": "GRANT has no WHERE clause; row-level security is implemented with row filters."
+      },
+      {
+        "texto_opcion": "`CREATE VIEW hr.core.employees SET ROW FILTER hr.sec.support_only`",
+        "es_correcta": false,
+        "explicacion": "This is not valid syntax, and row filters cannot be applied to views."
       }
     ],
     "tags": [
       "6.3",
-      "column mask",
-      "type mismatch",
-      "ANSI mode"
+      "Row filters"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/manually-apply"
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/manually-apply",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/"
     ]
   },
   {
@@ -589,74 +581,70 @@
     ]
   },
   {
-    "pregunta": "A team masks salaries with a dynamic view (`CASE WHEN is_account_group_member('hr') THEN salary ELSE NULL END`) instead of a column mask, because the view allows full predicate pushdown. A security reviewer objects. Which documented drawback of dynamic views supports the objection?",
+    "pregunta": "In `sales.core.customers`, EMEA analysts must see only EMEA customers, and for those rows the `phone` column must be hidden from everyone outside `support`.\n\nWhich configuration meets both requirements on the table?",
     "opciones": [
       {
-        "texto_opcion": "Dynamic views copy the masked data into storage when created, so unmasked values remain in the view's files",
-        "es_correcta": false,
-        "explicacion": "Creating a view registers only query text; no data is processed or written."
-      },
-      {
-        "texto_opcion": "Dynamic views cannot be queried from SQL warehouses, so analysts would need clusters with dedicated access mode",
-        "es_correcta": false,
-        "explicacion": "SQL warehouses are a supported compute type for dynamic views."
-      },
-      {
-        "texto_opcion": "Dynamic views lack a `SecureView` barrier, so crafted predicates with side effects can probe masked values",
+        "texto_opcion": "A row filter on the table for the region rule plus a column mask on `phone`",
         "es_correcta": true,
-        "explicacion": "The docs note that dynamic views fully support pushdown, but lack the `SecureView` barrier used by row filters and column masks, so they do not protect against probing attacks."
+        "explicacion": "A table can have a row filter that removes rows and column masks that change values; together they enforce both rules."
       },
       {
-        "texto_opcion": "Dynamic views evaluate `is_account_group_member` against workspace-local groups, so account group membership is ignored",
+        "texto_opcion": "A single column mask on `region` that returns NULL for non-EMEA rows",
         "es_correcta": false,
-        "explicacion": "`is_account_group_member` checks account-level groups; it is `is_member` that checks workspace-level groups."
+        "explicacion": "Masking the region value still returns the rows; it does not filter them."
+      },
+      {
+        "texto_opcion": "Two row filters, one for region and one for phone",
+        "es_correcta": false,
+        "explicacion": "A row filter excludes rows; it cannot hide one column's values, and only one distinct row filter resolves per user and table."
+      },
+      {
+        "texto_opcion": "A column mask on `phone` only, because masks also filter rows",
+        "es_correcta": false,
+        "explicacion": "Masks only change values; non-EMEA rows would remain visible."
       }
     ],
     "tags": [
       "6.3",
-      "dynamic views",
-      "probing",
-      "SecureView"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/abac-vs-rls-cm",
-      "https://docs.databricks.com/aws/en/views/dynamic",
-      "https://docs.databricks.com/aws/en/views/"
-    ]
-  },
-  {
-    "pregunta": "A column mask uses a Python UDF (wrapped in a SQL UDF) to tokenize phone numbers; the same input always produces the same token. Queries that filter on other columns of the table are slow because the mask seems to run before the filters. What should the engineer do first?",
-    "opciones": [
-      {
-        "texto_opcion": "Use ANSI division inside the UDF so that errors stop the scan early on bad rows",
-        "es_correcta": false,
-        "explicacion": "Expressions that can throw errors prevent pushdown; the guidance is to use error-safe functions such as `try_divide`."
-      },
-      {
-        "texto_opcion": "Mark the Python UDF `DETERMINISTIC`, which improves performance and lets query filters run before the mask",
-        "es_correcta": true,
-        "explicacion": "Databricks recommends marking Python UDFs `DETERMINISTIC` when applicable; this lets filters run before the mask. SQL UDFs are preferred where the logic allows."
-      },
-      {
-        "texto_opcion": "Pass every column of the table to the mask through `USING COLUMNS` so the optimizer can prune unused columns",
-        "es_correcta": false,
-        "explicacion": "Databricks cannot optimize away columns passed as UDF arguments, so adding arguments makes performance worse."
-      },
-      {
-        "texto_opcion": "Mark the SQL wrapper `NOT DETERMINISTIC` so that the optimizer caches the Python results between queries",
-        "es_correcta": false,
-        "explicacion": "Non-deterministic functions reduce optimization opportunities; the guidance is to mark deterministic logic as `DETERMINISTIC`."
-      }
-    ],
-    "tags": [
-      "6.3",
-      "Python UDF",
-      "deterministic",
-      "mask performance"
+      "Row filters",
+      "Column masks"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/",
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/manually-apply"
+    ]
+  },
+  {
+    "pregunta": "An engineer tries to protect a reporting view with `ALTER VIEW ... ALTER COLUMN ssn SET MASK ...` and the statement fails.\n\nWhat should the engineer do instead?",
+    "opciones": [
+      {
+        "texto_opcion": "Apply the column mask to the SSN column of the underlying table, or build the masking logic into a dynamic view",
+        "es_correcta": true,
+        "explicacion": "Table-level row filters and column masks cannot be applied to views; masks go on base tables, or the view itself can implement the logic."
+      },
+      {
+        "texto_opcion": "Recreate the view with `WITH SCHEMA BINDING` so that it accepts column masks",
+        "es_correcta": false,
+        "explicacion": "Schema binding does not change the limitation; column masks cannot be applied to views."
+      },
+      {
+        "texto_opcion": "Grant the analysts MODIFY on the view so the mask can be attached",
+        "es_correcta": false,
+        "explicacion": "MODIFY applies to table data and does not allow masks on views."
+      },
+      {
+        "texto_opcion": "Create the mask function as a temporary function first",
+        "es_correcta": false,
+        "explicacion": "Masks require Unity Catalog functions; a temporary function does not change the view limitation."
+      }
+    ],
+    "tags": [
+      "6.3",
+      "Column masks",
+      "Views"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/"
     ]
   },
   {
@@ -694,73 +682,70 @@
     ]
   },
   {
-    "pregunta": "An HMAC tokenization UDF reads the Unity Catalog secret `sec.keys.hmac` through its `SECRETS` clause. A data science team uses dedicated access mode clusters and must see tokenized customer IDs, not raw ones, in every table where the column is tagged `pii : customer_id`. Which design works on their compute?",
+    "pregunta": "A deterministic hash is used to pseudonymize customer IDs across many tables. Security wants to be able to rotate the hashing later without breaking hashes already stored for historical data.\n\nWhich function design follows the documented pattern?",
     "opciones": [
       {
-        "texto_opcion": "Call the Python UDF from a SQL function used as an ABAC column mask on the tag, which is enforced on serverless compute",
+        "texto_opcion": "`SHA2(CONCAT(val, CAST(version AS STRING)), 256)` with a version parameter that is incremented on rotation",
         "es_correcta": true,
-        "explicacion": "UDFs that use Unity Catalog secrets cannot be called directly on dedicated access mode compute, but they can be called from a SQL function used as an ABAC column mask, which Databricks enforces on serverless compute."
+        "explicacion": "Concatenating a version before hashing keeps results stable for each version, so new hashes can be produced without changing historical ones."
       },
       {
-        "texto_opcion": "Store the key in a workspace secret scope and reference it in the dedicated clusters' Spark configuration for the UDF to read",
+        "texto_opcion": "`uuid()`, regenerated whenever a rotation is needed",
         "es_correcta": false,
-        "explicacion": "Unity Catalog Python UDFs cannot read workspace secret scopes, and a key in Spark config is exposed to anyone who can read it on the cluster."
+        "explicacion": "uuid() is random per call, so the same ID would not get the same pseudonym across tables."
       },
       {
-        "texto_opcion": "Grant the data scientists `READ SECRET` on `sec.keys.hmac` so the UDF can run with their identity on dedicated clusters",
+        "texto_opcion": "`SHA2(val, 256)`, rehashing every historical table on each rotation",
         "es_correcta": false,
-        "explicacion": "The issue is compute support, not privileges, and granting `READ SECRET` exposes the key to users who must not see it."
+        "explicacion": "Rewriting all history on each rotation is costly and breaks the requirement not to change historical hashes."
       },
       {
-        "texto_opcion": "Have the data scientists call the Python UDF directly in their notebooks on the dedicated clusters, granting them `EXECUTE` only",
+        "texto_opcion": "`mask(val)`, which changes its output pattern on each rotation",
         "es_correcta": false,
-        "explicacion": "Direct invocation of these UDFs is not supported on dedicated access mode compute."
+        "explicacion": "mask is a fixed character substitution and loses uniqueness, so it is not a pseudonym."
       }
     ],
     "tags": [
       "6.3",
-      "UC secrets",
-      "dedicated compute",
-      "ABAC",
-      "very hard"
+      "Hashing",
+      "Pseudonymization"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/security/secrets/unity-catalog-secrets",
-      "https://docs.databricks.com/aws/en/udf/unity-catalog"
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/common-patterns"
     ]
   },
   {
-    "pregunta": "A data team pseudonymizes customer identifiers before publishing two Silver tables to an analytics sandbox. In `orders`, `customer_id` is `INT`; in `tickets`, ingested from a different source, it is `BIGINT`. Both tables use the same expression:\n\n```sql\nSELECT xxhash64(customer_id) AS customer_key, * EXCEPT (customer_id)\nFROM ...\n```\n\nAnalysts report that joining the two tables on `customer_key` returns no matches, although the underlying IDs are numerically equal. Which change BEST fixes the pseudonyms so they match across tables?",
+    "pregunta": "A tokenization function used in a column mask always returns the same token for the same input. The engineer wants the query optimizer to make the best use of this.\n\nWhat should be declared on the function?",
     "opciones": [
       {
-        "texto_opcion": "Cast to one common type before hashing in both pipelines, e.g. `xxhash64(CAST(customer_id AS BIGINT))`",
+        "texto_opcion": "`DETERMINISTIC`, which tells the engine the function always returns the same result for the same input",
         "es_correcta": true,
-        "explicacion": "The xxhash64 documentation states that the hash value depends on the input data type and recommends explicitly casting values to the desired type when stable hash values across data types are needed. Casting both sides to the same type makes equal IDs produce equal pseudonyms."
+        "explicacion": "Marking masking functions DETERMINISTIC helps the engine optimize queries and, for Python UDFs, lets filters run before the mask."
       },
       {
-        "texto_opcion": "Wrap the expression in a SQL UDF declared `DETERMINISTIC` so equal IDs always yield the same key",
+        "texto_opcion": "`NOT DETERMINISTIC`, so results are cached between queries",
         "es_correcta": false,
-        "explicacion": "xxhash64 is already deterministic for a given typed input; the mismatch comes from the differing input data types, which a DETERMINISTIC flag does not normalize."
+        "explicacion": "NOT DETERMINISTIC tells the engine results may change, which limits optimization rather than enabling caching."
       },
       {
-        "texto_opcion": "Replace `xxhash64` with `hash(customer_id)` in both pipelines, since it returns a smaller `INTEGER` value",
+        "texto_opcion": "`LANGUAGE PYTHON`, because Python functions are cached between queries",
         "es_correcta": false,
-        "explicacion": "`hash` also documents that its result depends on the input data type (`hash(1::INT)` and `hash(1::BIGINT)` differ), so the INT and BIGINT tables would still get different keys."
+        "explicacion": "Python UDFs are less performant than SQL UDFs and are not cached between queries; the language does not declare determinism."
       },
       {
-        "texto_opcion": "Keep the keys and join on `CAST(t.customer_key AS BIGINT) = o.customer_key` to align the column types",
+        "texto_opcion": "No declaration; the engine always infers determinism for Python UDFs",
         "es_correcta": false,
-        "explicacion": "Both `customer_key` columns are already `BIGINT` (xxhash64 returns BIGINT); the values themselves differ because they were computed from different input types, so casting the output changes nothing."
+        "explicacion": "The engine relies on the DETERMINISTIC declaration; Databricks recommends marking Python UDFs DETERMINISTIC when applicable."
       }
     ],
     "tags": [
       "6.3",
-      "pseudonymization",
-      "hash type dependence"
+      "Tokenization",
+      "Performance"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/language-manual/functions/xxhash64",
-      "https://docs.databricks.com/aws/en/sql/language-manual/functions/hash"
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/common-patterns",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/"
     ]
   }
 ]

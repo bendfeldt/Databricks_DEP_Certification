@@ -133,25 +133,25 @@
     ]
   },
   {
-    "pregunta": "Priya owns the catalog `analytics`. A colleague creates the table `analytics.web.sessions` and owns it. No\nother grants exist for Priya. She runs `SELECT * FROM analytics.web.sessions`.\n\nWhat happens, and why?",
+    "pregunta": "Priya owns the catalog `analytics`. A colleague creates and owns the table `analytics.web.sessions`. Priya has no other grants and runs `SELECT * FROM analytics.web.sessions`.\n\nWhat happens?",
     "opciones": [
       {
-        "texto_opcion": "The query succeeds, because catalog owners hold ALL PRIVILEGES, which inherits down to all current and future tables",
+        "texto_opcion": "The query succeeds, because catalog owners hold ALL PRIVILEGES on every table in the catalog",
         "es_correcta": false,
-        "explicacion": "Owners are not explicitly granted ALL PRIVILEGES, and their capabilities apply to the owned object only, not data in child tables."
+        "explicacion": "Owners have all capabilities only on the object they own; that does not give data privileges on child tables."
       },
       {
-        "texto_opcion": "The query fails; ownership does not inherit, but as catalog owner she can manage child objects and grant herself SELECT",
+        "texto_opcion": "The query fails; ownership does not inherit, but as catalog owner she can manage the table and grant herself access",
         "es_correcta": true,
-        "explicacion": "Ownership does not inherit downward, so she has no data privileges on the table; catalog owners can implicitly manage all child objects (no MANAGE grant is recorded), so she can grant herself SELECT (and USE SCHEMA)."
+        "explicacion": "Ownership does not inherit downward, so she has no data privileges on the table, but a catalog owner can manage all child objects, including granting herself SELECT and USE SCHEMA."
       },
       {
-        "texto_opcion": "The query succeeds, because ownership of a catalog is inherited, making her an owner of every schema and table in it",
+        "texto_opcion": "The query succeeds, because she automatically becomes owner of every schema and table created in her catalog",
         "es_correcta": false,
-        "explicacion": "Ownership does not inherit downward; she does not become the owner of child objects created by others."
+        "explicacion": "Ownership does not inherit downward; the principal that creates an object becomes its owner."
       },
       {
-        "texto_opcion": "The query fails, and only the table owner or a metastore admin can grant her access; the catalog owner has no rights on it",
+        "texto_opcion": "The query fails, and only the table owner can grant her access, because catalog owners have no rights on child tables",
         "es_correcta": false,
         "explicacion": "Owners of the parent catalog or schema can manage privileges on contained objects."
       }
@@ -159,45 +159,44 @@
     "tags": [
       "7.2",
       "Ownership",
-      "Inheritance",
-      "MANAGE"
+      "Inheritance"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts"
     ]
   },
   {
-    "pregunta": "Security auditors must inspect privilege grants, row filters, column masks and ABAC policies on every\nobject in the metastore, including catalogs created next year. They must not read data or change anything,\nand the team does not want to maintain usage grants for them on each catalog.\n\nWhich single grant meets the requirement?",
+    "pregunta": "The `marketing` group needs read access to every table in the schema `prod.marketing`, including tables added in the future, but must not see the other schemas in the `prod` catalog. Which grants follow least privilege and need no maintenance as tables are added?",
     "opciones": [
       {
-        "texto_opcion": "GRANT MANAGE ON CATALOG for every catalog to the auditors so they see all grants on child objects",
-        "es_correcta": false,
-        "explicacion": "MANAGE lets them change grants and ownership, violating read-only, and per-catalog grants miss new catalogs."
-      },
-      {
-        "texto_opcion": "GRANT BROWSE on each catalog to the auditors, re-run whenever a new catalog is created",
-        "es_correcta": false,
-        "explicacion": "BROWSE exposes names, descriptions and tags but not grants or policies, and per-catalog grants miss future catalogs."
-      },
-      {
-        "texto_opcion": "GRANT READ METADATA on each catalog, because privileges granted on the metastore never inherit",
-        "es_correcta": false,
-        "explicacion": "Per-catalog grants miss future catalogs; READ METADATA is the documented exception that inherits from the metastore."
-      },
-      {
-        "texto_opcion": "GRANT READ METADATA ON METASTORE to the auditors, once, with no catalog-level usage grants",
+        "texto_opcion": "`USE CATALOG` on `prod`, plus `USE SCHEMA` and `SELECT` on the schema `prod.marketing`",
         "es_correcta": true,
-        "explicacion": "READ METADATA on the metastore inherits to all objects, needs no usage privileges there, and exposes grants and policies without data access or modify rights."
+        "explicacion": "A privilege granted on a schema applies to all current and future tables in it, and USE CATALOG on the parent is required to reach the schema."
+      },
+      {
+        "texto_opcion": "`USE CATALOG`, `USE SCHEMA` and `SELECT` on the catalog `prod`",
+        "es_correcta": false,
+        "explicacion": "Catalog-level grants are inherited by every schema in the catalog, exposing the other schemas."
+      },
+      {
+        "texto_opcion": "`USE CATALOG` on `prod`, `USE SCHEMA` on `prod.marketing`, and `SELECT` on each existing table",
+        "es_correcta": false,
+        "explicacion": "Table-level grants do not cover tables created later, so every new table would need another grant."
+      },
+      {
+        "texto_opcion": "`SELECT` on the schema `prod.marketing` only",
+        "es_correcta": false,
+        "explicacion": "Without USE CATALOG and USE SCHEMA on the parents, SELECT alone does not let users read the tables."
       }
     ],
     "tags": [
       "7.2",
-      "READ METADATA",
-      "Metastore",
-      "Inheritance"
+      "Inheritance",
+      "Least privilege"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/privileges-reference"
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/privileges"
     ]
   },
   {
@@ -304,33 +303,33 @@
     ]
   },
   {
-    "pregunta": "To delegate access administration for a catalog with 40 schemas, an admin runs:\n\n```sql\nGRANT MANAGE ON CATALOG clinical TO `steward@corp.com`;\n```\n\nThe steward has no other privileges on the catalog or its children. What can she do immediately after the grant?",
+    "pregunta": "To delegate access administration for a catalog with 40 schemas, an admin runs:\n\n```sql\nGRANT MANAGE ON CATALOG clinical TO `steward@corp.com`;\n```\n\nThe steward has no other privileges on the catalog. What can she do immediately after the grant?",
     "opciones": [
       {
         "texto_opcion": "Manage privileges only after she is also granted `USE CATALOG` and `USE SCHEMA` on each schema",
         "es_correcta": false,
-        "explicacion": "The documentation states that MANAGE on a catalog requires no usage privileges."
+        "explicacion": "MANAGE on a catalog requires no usage privileges to manage the catalog and its children."
       },
       {
-        "texto_opcion": "Query every table in the catalog, because MANAGE includes all privileges that ownership implies",
+        "texto_opcion": "Query every table in the catalog, because MANAGE includes all the privileges that ownership implies",
         "es_correcta": false,
-        "explicacion": "Unlike ownership, MANAGE does not imply data privileges; reading requires an explicit SELECT that she would grant to herself."
+        "explicacion": "Unlike ownership, MANAGE does not imply data privileges; she would have to grant them to herself."
       },
       {
-        "texto_opcion": "Manage grants on every schema and table in the catalog, but read data only after granting herself SELECT",
+        "texto_opcion": "Manage grants on every schema and table in the catalog, but not read data until she grants herself the data privileges",
         "es_correcta": true,
-        "explicacion": "MANAGE on a container also gives MANAGE on all child objects, requires no usage privileges on a catalog, and does not imply data privileges; holders must grant themselves SELECT explicitly."
+        "explicacion": "MANAGE on a container is inherited by all child objects, but it does not include data access such as SELECT; holders can grant those privileges to themselves."
       },
       {
-        "texto_opcion": "Manage privileges on the catalog object only; each schema needs its own MANAGE grant before she can administer its tables",
+        "texto_opcion": "Manage privileges on the catalog object only, because each schema needs its own MANAGE grant",
         "es_correcta": false,
-        "explicacion": "When MANAGE is granted on a container object the user also gets MANAGE on all child objects."
+        "explicacion": "When MANAGE is granted on a container, the user also gets MANAGE on all child objects."
       }
     ],
     "tags": [
       "7.2",
       "MANAGE",
-      "inheritance"
+      "Inheritance"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts",
@@ -338,138 +337,139 @@
     ]
   },
   {
-    "pregunta": "The group `platform_admins` is granted `ALL PRIVILEGES` on the catalog `lakehouse`. Later, members report they cannot delegate privilege management on child objects to others and cannot let an external engine read schemas through Unity Catalog credential vending. Which statement explains this?",
+    "pregunta": "A data platform team currently grants table privileges to individual analysts. Every time someone joins or leaves the finance department, engineers must update dozens of grants, and some former employees still have access. What should the team do?",
     "opciones": [
       {
-        "texto_opcion": "`ALL PRIVILEGES` on a catalog applies only to the catalog object itself and does not inherit to schemas",
-        "es_correcta": false,
-        "explicacion": "ALL PRIVILEGES covers the object's capabilities and its children; the issue is the specific privileges it excludes."
-      },
-      {
-        "texto_opcion": "`ALL PRIVILEGES` is a snapshot taken at grant time, so privileges added since the grant are missing",
-        "es_correcta": false,
-        "explicacion": "ALL PRIVILEGES is evaluated at permission-check time, so privileges Databricks adds later are included automatically."
-      },
-      {
-        "texto_opcion": "`ALL PRIVILEGES` excludes `MANAGE` and `EXTERNAL USE SCHEMA`, so those must be granted separately",
+        "texto_opcion": "Grant privileges to an account-level `finance` group managed in the identity provider, and manage membership there",
         "es_correcta": true,
-        "explicacion": "The privileges reference states that ALL PRIVILEGES does not include EXTERNAL USE SCHEMA, EXTERNAL USE LOCATION, MANAGE or READ METADATA, so they need separate grants."
+        "explicacion": "Databricks recommends granting access to groups rather than individual users; principals get the group's privileges through membership, so joiners and leavers only change group membership."
       },
       {
-        "texto_opcion": "Group grants of `ALL PRIVILEGES` are limited to data privileges; administrative privileges require a user principal",
+        "texto_opcion": "Grant the privileges at the metastore level so they apply to every new analyst automatically",
         "es_correcta": false,
-        "explicacion": "Privileges can be granted to groups; the exclusions are listed explicitly regardless of the principal type."
+        "explicacion": "Metastore-level grants do not inherit to child objects and do not target specific people."
+      },
+      {
+        "texto_opcion": "Make each analyst the owner of the tables they need, so access follows the person",
+        "es_correcta": false,
+        "explicacion": "Ownership belongs to one principal per object and gives full control; it is not an access-management mechanism for many readers."
+      },
+      {
+        "texto_opcion": "Grant ALL PRIVILEGES on the finance catalog to every analyst once, so no further grants are needed",
+        "es_correcta": false,
+        "explicacion": "This over-grants write and create privileges and still requires per-user grants and revokes."
       }
     ],
     "tags": [
       "7.2",
-      "ALL PRIVILEGES",
-      "MANAGE",
-      "EXTERNAL USE SCHEMA"
+      "Groups",
+      "Best practices"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/best-practices",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/"
+    ]
+  },
+  {
+    "pregunta": "In the `dev` catalog, the `data_eng` group must read every table in every schema, and must also be able to write to the tables of the schema `dev.staging`, including tables created later. Which grants meet the requirement with the fewest statements to maintain?",
+    "opciones": [
+      {
+        "texto_opcion": "`USE CATALOG`, `USE SCHEMA` and `SELECT` on the catalog `dev`, plus `MODIFY` on the schema `dev.staging`",
+        "es_correcta": true,
+        "explicacion": "Catalog-level SELECT and USE SCHEMA are inherited by all current and future schemas and tables, and MODIFY on the schema applies to all current and future tables in `dev.staging` only."
+      },
+      {
+        "texto_opcion": "`USE CATALOG`, `USE SCHEMA`, `SELECT` and `MODIFY` on the catalog `dev`",
+        "es_correcta": false,
+        "explicacion": "MODIFY at catalog level is inherited by every schema, granting write access beyond `dev.staging`."
+      },
+      {
+        "texto_opcion": "`SELECT` and `MODIFY` on each table in `dev.staging`, plus `SELECT` on each other table",
+        "es_correcta": false,
+        "explicacion": "Table-level grants do not cover tables created later and multiply the statements to maintain."
+      },
+      {
+        "texto_opcion": "`USE CATALOG` on `dev` and `MODIFY` on the schema `dev.staging`, since MODIFY implies read access to the catalog",
+        "es_correcta": false,
+        "explicacion": "MODIFY does not imply SELECT, and without catalog-level SELECT and USE SCHEMA the group cannot read the other schemas."
+      }
+    ],
+    "tags": [
+      "7.2",
+      "Inheritance",
+      "Least privilege"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts",
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/privileges"
     ]
   },
   {
-    "pregunta": "A team owns the schema `prod.iot` and wants an external Spark engine to access its tables through Unity Catalog. The schema owner tries `GRANT EXTERNAL USE SCHEMA ON SCHEMA prod.iot TO etl_sp` and it fails. What is the documented reason?",
+    "pregunta": "An account admin grants `CREATE CATALOG` on the metastore to the group `domain_leads`, expecting them to also be able to create schemas in the existing catalog `shared`. They can create new catalogs but get a permission error when creating a schema in `shared`.\n\nWhat explains this?",
     "opciones": [
       {
-        "texto_opcion": "The schema owner must first grant herself `ALL PRIVILEGES`, which includes `EXTERNAL USE SCHEMA`",
+        "texto_opcion": "Only metastore admins can create schemas in catalogs they do not own",
         "es_correcta": false,
-        "explicacion": "ALL PRIVILEGES explicitly excludes EXTERNAL USE SCHEMA."
+        "explicacion": "Any principal with USE CATALOG and CREATE SCHEMA on a catalog can create schemas in it."
       },
       {
-        "texto_opcion": "Only the catalog owner can grant `EXTERNAL USE SCHEMA`; schema owners do not have it by default",
+        "texto_opcion": "Privileges granted on the metastore do not inherit to catalogs; the leads need `USE CATALOG` and `CREATE SCHEMA` on `shared`",
         "es_correcta": true,
-        "explicacion": "The privileges reference says only the catalog owner can grant EXTERNAL USE SCHEMA, and the permissions concepts page notes schema owners do not get it by default."
+        "explicacion": "Metastore-level grants control metastore-scoped operations such as CREATE CATALOG and do not inherit to child objects; creating a schema requires USE CATALOG and CREATE SCHEMA on the catalog."
       },
       {
-        "texto_opcion": "External access is controlled by workspace-catalog binding, so the schema must be bound read-only to the engine",
+        "texto_opcion": "`CREATE CATALOG` inherits only to catalogs created after the grant, so `shared` is excluded",
         "es_correcta": false,
-        "explicacion": "Bindings restrict which workspaces can access a catalog; external engine access is governed by the EXTERNAL USE SCHEMA privilege."
+        "explicacion": "Metastore-level grants do not inherit to any catalogs, existing or new."
       },
       {
-        "texto_opcion": "`EXTERNAL USE SCHEMA` can only be granted on the catalog, never on individual schemas",
+        "texto_opcion": "Schema creation is controlled by workspace-catalog binding rather than by privileges",
         "es_correcta": false,
-        "explicacion": "The privilege is granted on a schema; the restriction is on who can grant it."
+        "explicacion": "Binding limits which workspaces can access a catalog; creating a schema still requires CREATE SCHEMA on the catalog."
       }
     ],
     "tags": [
       "7.2",
-      "EXTERNAL USE SCHEMA",
-      "ownership"
+      "Metastore",
+      "Inheritance"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/privileges",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/privileges"
+    ]
+  },
+  {
+    "pregunta": "Analysts must be able to query the view `gold.v_customer_summary` from a SQL warehouse but must not be able to query its base table `silver.customers`. The view is owned by `gold_owners`, which has SELECT on the base table.\n\nWhich grants should the analysts receive?",
+    "opciones": [
+      {
+        "texto_opcion": "`SELECT` on the view plus `USE CATALOG` and `USE SCHEMA` on its parents, with no grant on `silver.customers`",
+        "es_correcta": true,
+        "explicacion": "On SQL warehouses Unity Catalog checks the view owner's permissions on the underlying table, so users need only SELECT on the view and the usage privileges to reach it."
+      },
+      {
+        "texto_opcion": "`SELECT` on both the view and `silver.customers`, because users always need access to base tables",
+        "es_correcta": false,
+        "explicacion": "This gives analysts direct access to the base table, which violates the requirement; the owner's access is what is checked for the underlying data."
+      },
+      {
+        "texto_opcion": "`SELECT` on the schema that contains `silver.customers`, so the view can resolve the table",
+        "es_correcta": false,
+        "explicacion": "This grants access to every table in that schema, which is broader than needed and exposes the base table."
+      },
+      {
+        "texto_opcion": "Ownership of the view, so that their own permissions are used for the base table",
+        "es_correcta": false,
+        "explicacion": "Ownership gives full control of the view and is not how read access is granted; analysts would also need base table access."
+      }
+    ],
+    "tags": [
+      "7.2",
+      "Views",
+      "Least privilege"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/views/",
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts"
-    ]
-  },
-  {
-    "pregunta": "An account admin grants `CREATE CATALOG` on the metastore to the group `domain_leads`, expecting them to also be able to create schemas and tables inside existing catalogs such as `shared`. Leads can create new catalogs but get permission errors when creating a schema in `shared`. Why?",
-    "opciones": [
-      {
-        "texto_opcion": "The leads must first be made metastore admins, because only admins can create schemas in catalogs they do not own",
-        "es_correcta": false,
-        "explicacion": "Any principal with USE CATALOG and CREATE SCHEMA on a catalog can create schemas in it; admin status is not required."
-      },
-      {
-        "texto_opcion": "`CREATE CATALOG` must be combined with `READ METADATA` on the metastore, which then cascades creation rights to all catalogs",
-        "es_correcta": false,
-        "explicacion": "READ METADATA is the exception that inherits from the metastore, but it grants metadata visibility, not creation rights."
-      },
-      {
-        "texto_opcion": "Metastore-level grants do not inherit; leads need `USE CATALOG` and `CREATE SCHEMA` on `shared`",
-        "es_correcta": true,
-        "explicacion": "The permissions concepts page says metastore-level grants do not inherit to child objects and control metastore-scoped operations like CREATE CATALOG; CREATE SCHEMA is granted on a catalog."
-      },
-      {
-        "texto_opcion": "`CREATE CATALOG` inherits only to catalogs created after the grant, so `shared` is excluded because it already existed",
-        "es_correcta": false,
-        "explicacion": "Metastore-level grants do not inherit to any child catalogs, existing or future."
-      }
-    ],
-    "tags": [
-      "7.2",
-      "metastore grants",
-      "inheritance"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts",
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/privileges"
-    ]
-  },
-  {
-    "pregunta": "`gold.v_customer_summary` is owned by the group `gold_owners`, which has SELECT on the base table `silver.customers`. Analysts have `USE CATALOG`, `USE SCHEMA` and `SELECT` on the view only. Queries from a SQL warehouse succeed, but the same query on a dedicated cluster running Databricks Runtime 15.3 fails. What explains the difference?",
-    "opciones": [
-      {
-        "texto_opcion": "SQL warehouses ignore Unity Catalog permissions on views, so the warehouse query should also have failed",
-        "es_correcta": false,
-        "explicacion": "SQL warehouses enforce Unity Catalog; they check the view owner's permissions on the underlying data, which `gold_owners` has."
-      },
-      {
-        "texto_opcion": "The analysts need `MODIFY` on the view when querying it from classic compute, because the view is resolved there",
-        "es_correcta": false,
-        "explicacion": "Querying a view requires SELECT on it plus the usage privileges; MODIFY is unrelated to reads."
-      },
-      {
-        "texto_opcion": "Views inherit privileges from their base tables, so on dedicated compute analysts must be granted `BROWSE` on `silver`",
-        "es_correcta": false,
-        "explicacion": "Views do not inherit privileges from base tables, and BROWSE grants metadata only; on 15.3 and below users need SELECT on referenced tables."
-      },
-      {
-        "texto_opcion": "Dedicated compute on Runtime 15.3 and below also checks the user's own permissions on the base tables",
-        "es_correcta": true,
-        "explicacion": "On SQL warehouses, standard compute and dedicated compute on 15.4 LTS+ with fine-grained access control, only the view owner's permissions are checked; on 15.3 and below, users also need SELECT on referenced tables."
-      }
-    ],
-    "tags": [
-      "7.2",
-      "views",
-      "base table privileges"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/views/"
     ]
   },
   {
@@ -506,137 +506,137 @@
     ]
   },
   {
-    "pregunta": "An admin configured the catalog `prod_finance` as follows, binding only the production workspace:\n\n```bash\ndatabricks catalogs update prod_finance --isolation-mode ISOLATED\ndatabricks workspace-bindings update-bindings catalog prod_finance --json @prod_only.json\n```\n\nA finance analyst with `USE CATALOG`, `USE SCHEMA` and `SELECT` on the catalog opens a notebook in the development workspace, which uses the same metastore, and queries a table. What happens?",
+    "pregunta": "The catalog `prod_finance` is isolated and bound only to the production workspace. A finance analyst who has `USE CATALOG`, `USE SCHEMA` and `SELECT` on the catalog opens a notebook in the development workspace, which uses the same metastore, and queries one of its tables.\n\nWhat happens?",
     "opciones": [
       {
-        "texto_opcion": "The query succeeds, because Unity Catalog grants follow the user across all workspaces attached to the metastore",
+        "texto_opcion": "The query succeeds, because Unity Catalog grants apply in every workspace attached to the metastore",
         "es_correcta": false,
-        "explicacion": "That is the default OPEN behaviour; with ISOLATED mode and a binding, unbound workspaces are denied."
+        "explicacion": "That is the default open behaviour; once the catalog is bound to specific workspaces, unbound workspaces are denied."
       },
       {
-        "texto_opcion": "The query succeeds only if the analyst also holds `MANAGE` on the catalog, which overrides workspace bindings",
+        "texto_opcion": "The query succeeds only if the analyst also holds `MANAGE` on the catalog",
         "es_correcta": false,
-        "explicacion": "Bindings restrict access regardless of grants; MANAGE allows editing the bindings, not bypassing them."
+        "explicacion": "Bindings restrict access regardless of grants; MANAGE does not bypass them."
       },
       {
-        "texto_opcion": "Access is denied; explicit grants do not override the binding when queried from an unbound workspace",
+        "texto_opcion": "Access is denied, because access from an unbound workspace is denied even with explicit grants",
         "es_correcta": true,
-        "explicacion": "The binding page states that access from an unbound workspace is denied even for users with explicit privilege grants; grants do not bypass the binding."
+        "explicacion": "Workspace-catalog binding restricts a catalog to specific workspaces, and the documentation states that access from an unbound workspace is denied even for users with explicit privilege grants."
       },
       {
-        "texto_opcion": "The query succeeds read-only, because unbound workspaces automatically receive a read-only binding",
+        "texto_opcion": "The query succeeds read-only, because unbound workspaces automatically get read-only access",
         "es_correcta": false,
-        "explicacion": "Read-only is an explicit binding type that must be assigned; unbound workspaces receive no access."
+        "explicacion": "Read-only is an option applied to a bound workspace; unbound workspaces receive no access."
       }
     ],
     "tags": [
       "7.2",
-      "workspace-catalog binding",
-      "privileges"
+      "Workspace binding"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/catalogs/binding"
     ]
   },
   {
-    "pregunta": "A data science workspace attached to the same metastore as production must be able to query the catalog `prod_sales` but must never write to it, even for users who hold `MODIFY` on its tables because of their production duties. The production workspace must keep full access. Which configuration meets this?",
+    "pregunta": "A partner team needs to read a single table, `sales.gold.daily_revenue`. The other tables in the `sales.gold` schema contain sensitive data. Which grants give the team exactly what it needs?",
     "opciones": [
       {
-        "texto_opcion": "Leave the catalog `OPEN` and grant `BROWSE` instead of `SELECT` to the data science workspace",
-        "es_correcta": false,
-        "explicacion": "Privileges are granted to principals, not workspaces, and BROWSE would prevent reading data at all."
-      },
-      {
-        "texto_opcion": "Revoke `MODIFY` on the catalog from data scientists and rely on inheritance to block writes from that workspace",
-        "es_correcta": false,
-        "explicacion": "Privileges follow principals, not workspaces; anyone later granted MODIFY could write. The binding enforces the restriction per workspace."
-      },
-      {
-        "texto_opcion": "Set the catalog to `ISOLATED`, bind production read-write and the data science workspace read-only",
+        "texto_opcion": "`USE CATALOG` on `sales`, `USE SCHEMA` on `sales.gold`, and `SELECT` on `sales.gold.daily_revenue`",
         "es_correcta": true,
-        "explicacion": "Workspace-catalog binding can limit a workspace to read-only access, which blocks all write operations from that workspace to the catalog regardless of grants."
+        "explicacion": "Reading a table requires USE CATALOG on its catalog, USE SCHEMA on its schema, and SELECT on the table; granting SELECT only on the table keeps the other tables private."
       },
       {
-        "texto_opcion": "Create a Delta Sharing share of `prod_sales` for the data science workspace on the same metastore",
+        "texto_opcion": "`USE CATALOG` on `sales` and `SELECT` on the schema `sales.gold`",
         "es_correcta": false,
-        "explicacion": "Sharing is designed for other metastores or recipients; the documented control for per-workspace read-only access is a read-only binding."
+        "explicacion": "SELECT on the schema is inherited by every table in it, and USE SCHEMA is still missing."
+      },
+      {
+        "texto_opcion": "`SELECT` on `sales.gold.daily_revenue` only",
+        "es_correcta": false,
+        "explicacion": "Without USE CATALOG and USE SCHEMA on the parent objects, SELECT on the table is not enough to read it."
+      },
+      {
+        "texto_opcion": "`BROWSE` on the catalog `sales`",
+        "es_correcta": false,
+        "explicacion": "BROWSE lets users discover objects and view metadata, but not read data."
       }
     ],
     "tags": [
       "7.2",
-      "workspace-catalog binding",
-      "read-only"
+      "Usage privileges",
+      "Least privilege"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/catalogs/binding"
-    ]
-  },
-  {
-    "pregunta": "An admin granted the group `ops` `ALL PRIVILEGES` on the schema `main.ops`, and separately granted `SELECT` and `MANAGE` explicitly on the same schema. Later she runs `REVOKE ALL PRIVILEGES ON SCHEMA main.ops FROM ops`. Which privileges does `ops` still hold on the schema afterward?",
-    "opciones": [
-      {
-        "texto_opcion": "`SELECT` and `MANAGE`: an explicitly granted privilege survives the revoke of `ALL PRIVILEGES`",
-        "es_correcta": false,
-        "explicacion": "The REVOKE reference states that revoking ALL PRIVILEGES removes both the ALL PRIVILEGES grant and any individual privileges implied by it, so the explicit SELECT is removed too."
-      },
-      {
-        "texto_opcion": "Only `MANAGE`: privileges implied by `ALL PRIVILEGES` go with it, and `MANAGE` is outside it",
-        "es_correcta": true,
-        "explicacion": "Per the REVOKE and privileges references, revoking ALL PRIVILEGES removes the grant and any individual privileges it implies (including SELECT), while MANAGE, READ METADATA and the EXTERNAL USE privileges are not affected."
-      },
-      {
-        "texto_opcion": "Only `SELECT`: `MANAGE` is part of `ALL PRIVILEGES` and is removed together with it",
-        "es_correcta": false,
-        "explicacion": "ALL PRIVILEGES does not include MANAGE, so revoking it leaves MANAGE in place; SELECT, being implied by ALL PRIVILEGES, is removed."
-      },
-      {
-        "texto_opcion": "None: revoking `ALL PRIVILEGES` removes every privilege the group holds on the schema",
-        "es_correcta": false,
-        "explicacion": "MANAGE, READ METADATA, EXTERNAL USE SCHEMA and EXTERNAL USE LOCATION are not part of ALL PRIVILEGES and are documented as not affected by revoking it."
-      }
-    ],
-    "tags": [
-      "7.2",
-      "REVOKE",
-      "composite privileges"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/sql/language-manual/security-revoke",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts",
       "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/privileges"
     ]
   },
   {
-    "pregunta": "Omar owns the view `gold.v_kpis` and holds `MANAGE` on it. He is leaving the company and tries to transfer ownership directly to his colleague Ana's user account:\n\n```sql\nALTER VIEW gold.v_kpis OWNER TO `ana@corp.com`;\n```\n\nThe command fails. Which statement reflects the documented rules?",
+    "pregunta": "Lee, a member of the `data_eng` group, created the table `prod.etl.orders_clean` from his own account. Lee is now on leave, and other `data_eng` members cannot alter or write to the table, although the group has `USE CATALOG` and `USE SCHEMA` on its parents.\n\nWhat explains this, and what should be done?",
     "opciones": [
       {
-        "texto_opcion": "Omar must first grant Ana `ALL PRIVILEGES` on the view, after which the transfer succeeds",
-        "es_correcta": false,
-        "explicacion": "Granting privileges does not lift the documented restriction on who can transfer view ownership to arbitrary principals."
-      },
-      {
-        "texto_opcion": "View ownership cannot be transferred; the view must be dropped and recreated by Ana",
-        "es_correcta": false,
-        "explicacion": "Ownership of views can be transferred; the restriction is on the target principal for non-admins."
-      },
-      {
-        "texto_opcion": "Ownership transfers require `MANAGE` on the parent schema in addition to ownership of the view",
-        "es_correcta": false,
-        "explicacion": "The restriction applies regardless of schema privileges; it depends on the object type and the target principal."
-      },
-      {
-        "texto_opcion": "Only a metastore admin may transfer a view to any user; Omar may transfer it to a group he is in",
+        "texto_opcion": "Lee is the table's owner because he created it; the schema owner should transfer ownership to `data_eng`",
         "es_correcta": true,
-        "explicacion": "The ownership page says only a metastore admin can transfer ownership of a view, function or model to any principal; other owners and MANAGE holders can transfer only to themselves or a group they belong to."
+        "explicacion": "The principal that creates an object becomes its owner, and Databricks recommends assigning ownership of production objects to groups; owners of the parent schema can transfer ownership of child objects."
+      },
+      {
+        "texto_opcion": "Tables inherit their owner from the schema, so the schema owner must grant `data_eng` `USE SCHEMA` again",
+        "es_correcta": false,
+        "explicacion": "Ownership does not inherit; the creator owns the table, and the group already has USE SCHEMA."
+      },
+      {
+        "texto_opcion": "Tables created by a member of a group are owned by the group, so the error must come from a cluster cache",
+        "es_correcta": false,
+        "explicacion": "Ownership goes to the principal that created the object, not to the groups that principal belongs to."
+      },
+      {
+        "texto_opcion": "Only metastore admins can change a table's owner, so the team must wait for Lee to return",
+        "es_correcta": false,
+        "explicacion": "Ownership can also be transferred by the current owner, users with MANAGE on the object, or the owner of the parent catalog or schema."
       }
     ],
     "tags": [
       "7.2",
-      "ownership",
-      "transfer",
-      "views"
+      "Ownership",
+      "Best practices"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/"
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/manage-privileges/",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/best-practices",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts"
+    ]
+  },
+  {
+    "pregunta": "The owner of the table `hr.payroll.salaries` grants `SELECT` on it to the group `contractors`. Contractors still cannot read the table, because they have no `USE CATALOG` on `hr` or `USE SCHEMA` on `hr.payroll`, and the table owner cannot grant those.\n\nWhy does Unity Catalog work this way?",
+    "opciones": [
+      {
+        "texto_opcion": "Usage privileges let catalog and schema owners control boundaries, so a table owner cannot share access outside them",
+        "es_correcta": true,
+        "explicacion": "Only catalog and schema owners (or users with MANAGE) can grant USE CATALOG and USE SCHEMA, which prevents table owners from granting access outside approved boundaries."
+      },
+      {
+        "texto_opcion": "Because SELECT granted by a table owner only takes effect after a metastore admin approves it",
+        "es_correcta": false,
+        "explicacion": "Grants take effect when made; there is no approval step. The missing piece is the usage privileges on the parents."
+      },
+      {
+        "texto_opcion": "Because table-level grants are ignored whenever a catalog-level grant exists",
+        "es_correcta": false,
+        "explicacion": "Table-level grants are valid; privileges from different levels combine rather than override each other."
+      },
+      {
+        "texto_opcion": "Because groups can only receive privileges on catalogs, not on individual tables",
+        "es_correcta": false,
+        "explicacion": "Privileges can be granted to groups on any securable object, including tables."
+      }
+    ],
+    "tags": [
+      "7.2",
+      "Usage privileges",
+      "Ownership"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/access-control/permissions-concepts"
     ]
   },
   {

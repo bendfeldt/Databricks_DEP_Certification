@@ -1,271 +1,435 @@
 [
   {
-    "pregunta": "How do you query data quality metrics (passed/failed records per expectation) for a pipeline's streaming table?",
+    "pregunta": "A silver streaming table in a Lakeflow Spark Declarative Pipeline has several expectations. The data quality team wants a report of how many records passed and failed each expectation in the latest update.\n\nWhere is this information?",
     "opciones": [
       {
-        "texto_opcion": "Query `system.billing.usage` filtered on `usage_metadata.dlt_pipeline_id`",
-        "es_correcta": false,
-        "explicacion": "Billing usage only, no expectation metrics."
-      },
-      {
-        "texto_opcion": "Open the Spark UI SQL/DataFrame tab for the update and read the metrics of each `Filter` node",
-        "es_correcta": false,
-        "explicacion": "Shows query plans and operator metrics, not pass/fail counts per expectation."
-      },
-      {
-        "texto_opcion": "Query `event_log(TABLE(catalog.schema.silver_orders))` for `flow_progress` events and parse `details:flow_progress.data_quality.expectations`",
+        "texto_opcion": "In `flow_progress` events of the pipeline event log, under `details:flow_progress.data_quality.expectations`",
         "es_correcta": true,
-        "explicacion": "Expectation results are recorded in `flow_progress` events in the pipeline event log."
+        "explicacion": "Expectation metrics (`passed_records`, `failed_records`) are stored in the `data_quality.expectations` object of `flow_progress` events."
       },
       {
-        "texto_opcion": "`DESCRIBE HISTORY silver_orders`, reading `operationMetrics` such as `numOutputRows`",
+        "texto_opcion": "In `system.billing.usage`, under `usage_metadata.dlt_update_id`",
         "es_correcta": false,
-        "explicacion": "Shows Delta commits and row counts, not expectation metrics."
+        "explicacion": "Billing usage records DBUs per update, not expectation results."
+      },
+      {
+        "texto_opcion": "In the Delta transaction history of the streaming table (`DESCRIBE HISTORY`)",
+        "es_correcta": false,
+        "explicacion": "Table history shows write operations and their metrics, not per-expectation pass and fail counts."
+      },
+      {
+        "texto_opcion": "In the driver logs of the pipeline compute",
+        "es_correcta": false,
+        "explicacion": "Driver logs are unstructured and not the documented source of data quality metrics."
       }
     ],
     "tags": [
       "4.3",
-      "Event log",
+      "Pipeline event log",
       "Data quality"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ldp/monitor-event-logs",
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema"
+    ]
+  },
+  {
+    "pregunta": "An engineer builds a health dashboard for a pipeline and wants to show each update's lifecycle (running, completed, failed) and any errors raised.\n\nWhich event log records should the dashboard use?",
+    "opciones": [
+      {
+        "texto_opcion": "`update_progress` events for the update state, plus events with `level = 'ERROR'`",
+        "es_correcta": true,
+        "explicacion": "`update_progress` describes the update lifecycle from starting to completed or failed, and ERROR-level events flag failures that need attention."
+      },
+      {
+        "texto_opcion": "`flow_definition` events, which record each flow's success",
+        "es_correcta": false,
+        "explicacion": "`flow_definition` describes the schema and query plan of flows (graph edges), not update outcomes."
+      },
+      {
+        "texto_opcion": "`user_action` events only",
+        "es_correcta": false,
+        "explicacion": "`user_action` records actions such as starting or canceling updates, not the update's outcome."
+      },
+      {
+        "texto_opcion": "`dataset_definition` events with `level = 'METRICS'`",
+        "es_correcta": false,
+        "explicacion": "Dataset definitions describe sources and targets; METRICS-level events are high-volume metrics, not update status."
+      }
+    ],
+    "tags": [
+      "4.3",
+      "Pipeline event log",
+      "Pipeline health"
+    ],
+    "fuente": [
       "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema",
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
+    ]
+  },
+  {
+    "pregunta": "A platform team wants to build an AI/BI dashboard over the event logs of many production pipelines, query them with SQL, and control who can read them with Unity Catalog permissions.\n\nWhat should they configure?",
+    "opciones": [
+      {
+        "texto_opcion": "Publish each pipeline's event log to a named Unity Catalog table in the pipeline settings, then query the tables",
+        "es_correcta": true,
+        "explicacion": "Publishing the event log in the pipeline's advanced settings writes it to a named table in a chosen catalog and schema that can be queried and governed like other tables."
+      },
+      {
+        "texto_opcion": "Export the event log from the pipeline UI to CSV each day",
+        "es_correcta": false,
+        "explicacion": "Manual exports are not governed or automated."
+      },
+      {
+        "texto_opcion": "Enable cluster log delivery and parse the driver logs",
+        "es_correcta": false,
+        "explicacion": "Driver logs are unstructured and do not replace the structured event log."
+      },
+      {
+        "texto_opcion": "Query `event_log()` from each analyst's own account",
+        "es_correcta": false,
+        "explicacion": "By default only the pipeline's run-as user can query the event log, and this gives no central governed object."
+      }
+    ],
+    "tags": [
+      "4.3",
+      "Pipeline event log",
+      "Publishing"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
+    ]
+  },
+  {
+    "pregunta": "A materialized view in a pipeline is expected to refresh incrementally, but last night's update took far longer than usual. The engineer wants to know whether the refresh was incremental or a full recompute, and why.\n\nWhere should they look?",
+    "opciones": [
+      {
+        "texto_opcion": "The `planning_information` events in the pipeline event log",
+        "es_correcta": true,
+        "explicacion": "`planning_information` events record the refresh technique chosen for materialized views and the reasons a flow could not be incrementalized."
+      },
+      {
+        "texto_opcion": "The `autoscale` events in the pipeline event log",
+        "es_correcta": false,
+        "explicacion": "Autoscale events describe cluster resizing on classic compute, not refresh techniques."
+      },
+      {
+        "texto_opcion": "`system.lakeflow.pipelines`",
+        "es_correcta": false,
+        "explicacion": "This system table records pipeline definitions, not per-flow refresh planning."
+      },
+      {
+        "texto_opcion": "The Spark UI SQL tab of the last update",
+        "es_correcta": false,
+        "explicacion": "The Spark UI shows physical execution, not the documented decision between incremental and full refresh."
+      }
+    ],
+    "tags": [
+      "4.3",
+      "Pipeline event log",
+      "Materialized views"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs",
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema"
+    ]
+  },
+  {
+    "pregunta": "A Unity Catalog pipeline runs as a service principal. The data quality team must read its event log, but the platform team does not want to share the underlying event log table directly.\n\nWhat is the documented approach?",
+    "opciones": [
+      {
+        "texto_opcion": "Publish the event log to a named table, create a view over it, and grant SELECT on the view",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends creating a view over the event log table before granting privileges, because sharing the table directly can expose schema metadata under some compute settings."
+      },
+      {
+        "texto_opcion": "Add the data quality team to the pipeline's CAN MANAGE permission",
+        "es_correcta": false,
+        "explicacion": "Manage permission on the pipeline gives far more than read access to events."
+      },
+      {
+        "texto_opcion": "Grant SELECT directly on the hidden `event_log_<pipeline_id>` table",
+        "es_correcta": false,
+        "explicacion": "The default hidden table is accessed through `event_log()`, and sharing the table directly is what the documentation advises against."
+      },
+      {
+        "texto_opcion": "Change the pipeline's run-as identity to the data quality team's group",
+        "es_correcta": false,
+        "explicacion": "Changing the run-as identity changes the pipeline's permissions, not read access to its events."
+      }
+    ],
+    "tags": [
+      "4.3",
+      "Pipeline event log",
+      "Access control"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
+    ]
+  },
+  {
+    "pregunta": "A Unity Catalog pipeline uses the default event log settings and has not published its event log. Its owner wants to query the events with SQL but cannot find the table in Catalog Explorer.\n\nHow should the owner query it?",
+    "opciones": [
+      {
+        "texto_opcion": "Run `SELECT * FROM event_log('<pipeline_id>')` as the pipeline's run-as user",
+        "es_correcta": true,
+        "explicacion": "By default the event log is a hidden Delta table that is not visible in Catalog Explorer; the run-as user queries it with the `event_log()` function."
+      },
+      {
+        "texto_opcion": "Query `system.lakeflow.pipelines` filtered on the pipeline ID",
+        "es_correcta": false,
+        "explicacion": "This system table holds pipeline definitions, not the event log entries."
+      },
+      {
+        "texto_opcion": "Read the event log JSON files from the workspace DBFS root",
+        "es_correcta": false,
+        "explicacion": "For Unity Catalog pipelines the event log is a Delta table accessed via `event_log()`, not files in DBFS."
+      },
+      {
+        "texto_opcion": "Create a Delta table over the pipeline's storage location with `CREATE TABLE ... LOCATION`",
+        "es_correcta": false,
+        "explicacion": "Registering paths is unnecessary and not the documented way to query the event log."
+      }
+    ],
+    "tags": [
+      "4.3",
+      "Pipeline event log",
+      "event_log function"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs",
       "https://docs.databricks.com/aws/en/sql/language-manual/functions/event_log"
     ]
   },
   {
-    "pregunta": "Which event log event types are most useful to monitor overall pipeline update health and failures?",
+    "pregunta": "To save space, an engineer plans to drop the schema that holds a pipeline's published event log and let the pipeline recreate it later.\n\nWhat does the documentation say about this plan?",
     "opciones": [
       {
-        "texto_opcion": "`planning_information` events, which record the refresh technique chosen for each materialized view update",
-        "es_correcta": false,
-        "explicacion": "Explains refresh techniques for materialized views, not overall update outcome."
-      },
-      {
-        "texto_opcion": "`update_progress` events (states such as RUNNING, COMPLETED, FAILED) plus events with `level = 'ERROR'`",
+        "texto_opcion": "Do not delete the event log or its parent schema, because future pipeline updates might fail",
         "es_correcta": true,
-        "explicacion": "These show whether updates succeeded and why they failed."
+        "explicacion": "The documentation warns not to delete the event log or its parent catalog or schema; the event log location is also the schema location for Auto Loader queries in the pipeline."
       },
       {
-        "texto_opcion": "`user_action` events, which record who started, stopped or edited the pipeline",
+        "texto_opcion": "It is safe, because the event log is recreated automatically on the next update",
         "es_correcta": false,
-        "explicacion": "Records user actions, not whether updates succeeded."
+        "explicacion": "Databricks warns that deleting the event log might cause future updates to fail."
       },
       {
-        "texto_opcion": "`cluster_resources` events, which record autoscaling decisions and executor counts",
+        "texto_opcion": "It is safe if the pipeline uses serverless compute",
         "es_correcta": false,
-        "explicacion": "Shows autoscaling/resource decisions, not overall outcome."
+        "explicacion": "The warning applies regardless of compute type."
+      },
+      {
+        "texto_opcion": "It is the recommended way to reset a pipeline's data quality metrics",
+        "es_correcta": false,
+        "explicacion": "There is no such recommendation; deleting the event log is explicitly discouraged."
       }
     ],
     "tags": [
       "4.3",
-      "Event log",
-      "Health"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema",
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
-    ]
-  },
-  {
-    "pregunta": "A team wants to build a dashboard over the event logs of many pipelines with SQL and access controls. What should they configure?",
-    "opciones": [
-      {
-        "texto_opcion": "Export Spark UI history server logs for each update into a volume and query them with `read_files`",
-        "es_correcta": false,
-        "explicacion": "Spark UI data does not include pipeline-level semantics such as updates or expectations."
-      },
-      {
-        "texto_opcion": "Copy the event log JSON files from each pipeline's storage location into a Delta table daily",
-        "es_correcta": false,
-        "explicacion": "Manual and fragile."
-      },
-      {
-        "texto_opcion": "Enable `spark.eventLog.enabled` in each pipeline's Spark configuration and build the dashboards from those log files",
-        "es_correcta": false,
-        "explicacion": "Spark event logs are unrelated to the pipeline event log."
-      },
-      {
-        "texto_opcion": "Publish each pipeline's event log to a Unity Catalog table in its settings, then query and govern it like any table",
-        "es_correcta": true,
-        "explicacion": "Publishing the event log to UC makes it queryable and governable from SQL warehouses and dashboards."
-      }
-    ],
-    "tags": [
-      "4.3",
-      "Event log",
-      "Unity Catalog"
+      "Pipeline event log",
+      "Operations"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
     ]
   },
   {
-    "pregunta": "How can you find whether a materialized view refresh was incremental or a full recompute?",
+    "pregunta": "An engineer builds a query over the event log to report each pipeline update's start time, end time and final status.\n\nWhich events provide these values?",
     "opciones": [
       {
-        "texto_opcion": "Run `SHOW TBLPROPERTIES` on the materialized view and look for a refresh-mode property",
-        "es_correcta": false,
-        "explicacion": "No table property records the technique used for each refresh."
-      },
-      {
-        "texto_opcion": "Check the cluster event log for `RESIZING` events during the refresh",
-        "es_correcta": false,
-        "explicacion": "Shows cluster events only."
-      },
-      {
-        "texto_opcion": "Compare the materialized view's `numFiles` and `sizeInBytes` from `DESCRIBE DETAIL` before and after each refresh",
-        "es_correcta": false,
-        "explicacion": "Size changes are inconclusive about the refresh technique."
-      },
-      {
-        "texto_opcion": "Read the `planning_information` events in the pipeline event log, which record the chosen refresh technique",
+        "texto_opcion": "`create_update` for the start time, and the terminal `update_progress` state (COMPLETED, FAILED or CANCELED) for the end time and status",
         "es_correcta": true,
-        "explicacion": "The planner records its decision per refresh."
+        "explicacion": "The documented query uses the `create_update` event as the start of an update and the last `update_progress` state for the end and status."
+      },
+      {
+        "texto_opcion": "The first and last `flow_progress` events of any flow",
+        "es_correcta": false,
+        "explicacion": "Flow events describe individual flows; they do not reliably mark the start and end of the whole update."
+      },
+      {
+        "texto_opcion": "`user_action` events with START and STOP actions",
+        "es_correcta": false,
+        "explicacion": "Updates started by schedules or jobs may have no user action, and user actions do not record the final status."
+      },
+      {
+        "texto_opcion": "`runtime_details` for the start and `planning_information` for the end",
+        "es_correcta": false,
+        "explicacion": "These events describe the runtime version and refresh planning, not update timing or status."
       }
     ],
     "tags": [
       "4.3",
-      "Event log",
-      "Materialized views"
+      "Pipeline event log",
+      "Pipeline health"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/incremental-refresh",
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs",
       "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema"
     ]
   },
   {
-    "pregunta": "A Unity Catalog pipeline runs as a service principal with the default event log settings. The data quality team cannot query `event_log('<pipeline-id>')`, and the platform team wants them to read the events through a governed object without exposing schema metadata. What is the documented approach?",
+    "pregunta": "A pipeline uses `expect_or_drop` on a silver table. The team wants to chart how many records are dropped by expectations in each update.\n\nWhich event log field provides this?",
     "opciones": [
       {
-        "texto_opcion": "Add the data quality team as pipeline owners, because only owners can call the `event_log()` function",
-        "es_correcta": false,
-        "explicacion": "Changing ownership changes the credentials the pipeline runs with; it is not the way to give readers access to events."
-      },
-      {
-        "texto_opcion": "Publish the event log to a named table in a chosen schema, create a view over it, and grant SELECT on the view",
+        "texto_opcion": "`details:flow_progress.data_quality.dropped_records` in `flow_progress` events",
         "es_correcta": true,
-        "explicacion": "By default only the run-as user can query the hidden event log. Publishing names the table, and Databricks recommends creating a view before modifying privileges because sharing the table directly can expose schema metadata."
+        "explicacion": "The number of records dropped because they failed one or more expectations is stored in the `data_quality` object of `flow_progress` events."
       },
       {
-        "texto_opcion": "Copy the event log nightly into a new table with `CREATE TABLE AS SELECT` and grant SELECT on the copy",
+        "texto_opcion": "`details:update_progress.dropped_records` in `update_progress` events",
         "es_correcta": false,
-        "explicacion": "A nightly copy adds latency and maintenance; the documented approach is publishing the event log and exposing it through a view."
+        "explicacion": "`update_progress` events describe the update lifecycle and do not carry data quality counts."
       },
       {
-        "texto_opcion": "Grant SELECT on the hidden table `event_log_<pipeline_id>` from Catalog Explorer, where it appears under the pipeline's default schema",
+        "texto_opcion": "`details:flow_definition.dropped_records` in `flow_definition` events",
         "es_correcta": false,
-        "explicacion": "The hidden event log is not visible in Catalog Explorer, and granting the table directly is discouraged in favour of a view."
+        "explicacion": "`flow_definition` events describe schemas and query plans, not data quality results."
+      },
+      {
+        "texto_opcion": "The `num_deleted_rows` metric of the target table",
+        "es_correcta": false,
+        "explicacion": "Deleted rows count CDC deletes applied to the target, not records dropped by expectations."
       }
     ],
     "tags": [
       "4.3",
-      "event log",
-      "access",
-      "publishing"
+      "Pipeline event log",
+      "Data quality"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
     ]
   },
   {
-    "pregunta": "An engineer searches Catalog Explorer for the event log of pipeline `ec2a0ff4-d2a5-4c8c-bf1d-d9f12f10e749`, which uses Unity Catalog default publishing mode and has not published its event log. Which statement is correct?",
+    "pregunta": "A pipeline ingests millions of small files with Auto Loader and updates have become slow. The engineer suspects that file listing is the bottleneck.\n\nWhich event log records help confirm this?",
     "opciones": [
       {
-        "texto_opcion": "It is a managed table named `ec2a0ff4-d2a5-4c8c-bf1d-d9f12f10e749_events` visible in Catalog Explorer under the `system` catalog",
-        "es_correcta": false,
-        "explicacion": "The event log is written to the pipeline's default catalog and schema with the `event_log_` prefix, and it is hidden from Catalog Explorer."
-      },
-      {
-        "texto_opcion": "It does not exist until the event log is published; unpublished pipelines keep events only in the UI for 7 days",
-        "es_correcta": false,
-        "explicacion": "Every pipeline writes its event log by default; publishing only gives it a chosen name and location."
-      },
-      {
-        "texto_opcion": "It is stored as JSON files under the pipeline storage location `system/events` and can be read with `spark.read.json`",
-        "es_correcta": false,
-        "explicacion": "Unity Catalog pipelines in the default publishing mode write the event log to a hidden Delta table in the pipeline's default catalog and schema, which is queried with `event_log()`, not read as JSON files."
-      },
-      {
-        "texto_opcion": "It is hidden table `event_log_ec2a0ff4_d2a5_4c8c_bf1d_d9f12f10e749`, read via `event_log()`",
+        "texto_opcion": "`operation_progress` events of type `AUTO_LOADER_LISTING`, including their `duration_ms` and number of files listed",
         "es_correcta": true,
-        "explicacion": "The default hidden event log uses the pipeline ID with dashes replaced by underscores, does not appear in Catalog Explorer, and must be accessed with the `event_log()` function."
+        "explicacion": "Auto Loader events use the `operation_progress` event type with types such as `AUTO_LOADER_LISTING`, and include status, duration and file counts."
+      },
+      {
+        "texto_opcion": "`autoscale` events showing executor counts",
+        "es_correcta": false,
+        "explicacion": "Autoscale events describe cluster resizing, not file listing time."
+      },
+      {
+        "texto_opcion": "`user_action` events for the update",
+        "es_correcta": false,
+        "explicacion": "User actions record who started or stopped the pipeline."
+      },
+      {
+        "texto_opcion": "`dataset_definition` events of the bronze table",
+        "es_correcta": false,
+        "explicacion": "Dataset definitions describe table schemas, not ingestion timing."
       }
     ],
     "tags": [
       "4.3",
-      "event log",
-      "hidden table",
-      "naming"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
-    ]
-  },
-  {
-    "pregunta": "To reclaim space, an engineer plans to drop the schema that holds a pipeline's published event log and recreate the event log later. The pipeline also uses Auto Loader without an explicit schema location. What does the documentation say about this plan?",
-    "opciones": [
-      {
-        "texto_opcion": "It is safe, because the pipeline recreates the event log and the inferred Auto Loader schema automatically on the next update",
-        "es_correcta": false,
-        "explicacion": "The docs warn that deleting the event log might result in the pipeline failing to update in future runs."
-      },
-      {
-        "texto_opcion": "It is safe if the pipeline is first switched to development mode, which writes events to a temporary location",
-        "es_correcta": false,
-        "explicacion": "Development mode affects compute reuse and retries; it does not change where the event log is stored or protect it from deletion."
-      },
-      {
-        "texto_opcion": "It is safe if `VACUUM` is run first with zero retention, so no files remain referenced by the pipeline",
-        "es_correcta": false,
-        "explicacion": "Vacuuming does not make deleting the event log safe and does not address Auto Loader's schema location."
-      },
-      {
-        "texto_opcion": "Do not delete it: future updates may fail, and the event log location is also Auto Loader's schema location",
-        "es_correcta": true,
-        "explicacion": "The event log docs warn against deleting the event log or its parent catalog or schema, and state that the event log location is the schema location for the pipeline's Auto Loader queries."
-      }
-    ],
-    "tags": [
-      "4.3",
-      "event log",
-      "operations",
+      "Pipeline event log",
       "Auto Loader"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs",
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema"
     ]
   },
   {
-    "pregunta": "An engineer is building a query over the event log to report each pipeline update's start time, end time and final status. Which events provide these values?",
+    "pregunta": "A continuous streaming pipeline is falling behind its sources. The team wants to chart how much unprocessed data is waiting for each flow over time.\n\nWhich event log metric should they use?",
     "opciones": [
       {
-        "texto_opcion": "`user_action` events, taking the START action as the start and the next user action as the end",
-        "es_correcta": false,
-        "explicacion": "`user_action` events record actions a user took (such as CREATE and START) with the user name; updates triggered by a job are not user actions, and no user action records an update's end or final status."
-      },
-      {
-        "texto_opcion": "`flow_progress` events with status STARTING for the start and IDLE for the end of the update",
-        "es_correcta": false,
-        "explicacion": "Flow progress describes individual flows, not the overall update, and IDLE is a flow status rather than the end of an update."
-      },
-      {
-        "texto_opcion": "`create_update` for the start and the terminal `update_progress` state for end and status",
+        "texto_opcion": "`details:flow_progress.metrics.backlog_bytes` from `flow_progress` events",
         "es_correcta": true,
-        "explicacion": "The documented update-history query takes the start from the `create_update` event and the end and status from the last `update_progress` event in a terminal state."
+        "explicacion": "Pipelines track backlog in `flow_progress.metrics.backlog_bytes`; availability can depend on the source type and runtime."
       },
       {
-        "texto_opcion": "`runtime_details` events, which record the update's start, end and result",
+        "texto_opcion": "`details:cluster_resources.avg_num_queued_tasks`",
         "es_correcta": false,
-        "explicacion": "`runtime_details` reports the runtime version and environment, not timing or result."
+        "explicacion": "Queued tasks measure scheduling pressure on classic compute, not data waiting in the source."
+      },
+      {
+        "texto_opcion": "`details:update_progress.state`",
+        "es_correcta": false,
+        "explicacion": "The update state shows lifecycle status, not backlog size."
+      },
+      {
+        "texto_opcion": "`details:planning_information.cost`",
+        "es_correcta": false,
+        "explicacion": "Planning cost relates to materialized view refresh decisions, not streaming backlog."
       }
     ],
     "tags": [
       "4.3",
-      "event log",
-      "update duration",
-      "update_progress"
+      "Pipeline event log",
+      "Streaming"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
+    ]
+  },
+  {
+    "pregunta": "A team migrated a pipeline from classic compute with enhanced autoscaling to serverless compute. Their dashboard built on `autoscale` and `cluster_resources` events is now empty.\n\nWhat explains this?",
+    "opciones": [
+      {
+        "texto_opcion": "These events are produced only for pipelines that run on classic compute",
+        "es_correcta": true,
+        "explicacion": "The event log schema states that `autoscale` and `cluster_resources` metrics are populated only for classic compute pipelines."
+      },
+      {
+        "texto_opcion": "Serverless pipelines do not write an event log",
+        "es_correcta": false,
+        "explicacion": "Serverless pipelines still write an event log; only these compute-specific events are absent."
+      },
+      {
+        "texto_opcion": "The event log must be republished after a compute change",
+        "es_correcta": false,
+        "explicacion": "Changing compute does not require republishing the event log."
+      },
+      {
+        "texto_opcion": "The events moved to `system.compute.node_timeline`",
+        "es_correcta": false,
+        "explicacion": "Serverless compute utilization is not exposed in `node_timeline`, which covers classic all-purpose and jobs compute."
+      }
+    ],
+    "tags": [
+      "4.3",
+      "Pipeline event log",
+      "Compute"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema",
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
+    ]
+  },
+  {
+    "pregunta": "An auditor asks who manually started, stopped or edited the `billing_pipeline` over the last quarter.\n\nWhich event log records answer this?",
+    "opciones": [
+      {
+        "texto_opcion": "`user_action` events, which record the action and the user name",
+        "es_correcta": true,
+        "explicacion": "`user_action` events capture user actions on the pipeline such as creating it or starting and canceling updates, with the user's name."
+      },
+      {
+        "texto_opcion": "`flow_progress` events",
+        "es_correcta": false,
+        "explicacion": "Flow progress events describe flow execution, not who acted on the pipeline."
+      },
+      {
+        "texto_opcion": "`runtime_details` events",
+        "es_correcta": false,
+        "explicacion": "Runtime details record the Databricks Runtime version used by an update."
+      },
+      {
+        "texto_opcion": "`hook_progress` events",
+        "es_correcta": false,
+        "explicacion": "Hook progress events describe the status of event hooks."
+      }
+    ],
+    "tags": [
+      "4.3",
+      "Pipeline event log",
+      "Auditing"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ldp/monitor-event-logs",
@@ -273,312 +437,132 @@
     ]
   },
   {
-    "pregunta": "A materialized view in a pipeline was fully recomputed last night instead of being refreshed incrementally. The engineer queries `details:planning_information` and finds `cost_model_rejection_subtype = CHANGESET_SIZE_THRESHOLD_EXCEEDED`. What does this tell them?",
+    "pregunta": "A team builds production alerts on event log fields. A reviewer flags an alert that reads a payload whose events show `maturity_level = 'EVOLVING'`.\n\nWhat is the documented guidance?",
     "opciones": [
       {
-        "texto_opcion": "Too many base table rows changed, so the cost model chose a full refresh",
+        "texto_opcion": "Avoid building monitoring or alerts on EVOLVING or DEPRECATED events, because their schemas can change or stop being produced",
         "es_correcta": true,
-        "explicacion": "The CostModelRejectionSubType enum defines CHANGESET_SIZE_THRESHOLD_EXCEEDED as a full refresh chosen because too many rows in the base tables changed."
+        "explicacion": "The schema reference states EVOLVING schemas might change and DEPRECATED events might stop, and it is not recommended to build monitoring on them."
       },
       {
-        "texto_opcion": "The query is non-deterministic, so the plan cannot be incrementalized",
+        "texto_opcion": "EVOLVING events are the recommended source because they contain the newest metrics",
         "es_correcta": false,
-        "explicacion": "Non-determinism is reported through plan-not-deterministic details, not as a cost-model rejection."
+        "explicacion": "Newer does not mean stable; the documentation recommends against alerting on them."
       },
       {
-        "texto_opcion": "The base table itself exceeded a size threshold, so the view must be partitioned to restore incremental refresh",
+        "texto_opcion": "Set the pipeline to the PREVIEW channel so EVOLVING events become STABLE",
         "es_correcta": false,
-        "explicacion": "Base table size is reported as TABLE_SIZE_THRESHOLD_EXCEEDED."
+        "explicacion": "The channel does not change an event's maturity level."
       },
       {
-        "texto_opcion": "The query contains too many joins to be incrementalized, so it will always be fully recomputed",
+        "texto_opcion": "Filter on `level = 'METRICS'` to get the stable version of the payload",
         "es_correcta": false,
-        "explicacion": "That reason is reported as NUM_JOINS_THRESHOLD_EXCEEDED, not as a changeset size rejection."
+        "explicacion": "`level` describes severity or metrics volume, not schema stability."
       }
     ],
     "tags": [
       "4.3",
-      "event log",
-      "planning_information",
-      "materialized views"
+      "Pipeline event log",
+      "Alerting"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema",
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
-    ]
-  },
-  {
-    "pregunta": "A pipeline ingests millions of small files with Auto Loader, and updates have become slow. The engineer suspects file listing. Which event log query shows how long Auto Loader listing operations took in the latest update?",
-    "opciones": [
-      {
-        "texto_opcion": "`operation_progress` events of type `AUTO_LOADER_LISTING`, reading their `status` and `duration_ms`",
-        "es_correcta": true,
-        "explicacion": "Auto Loader processing produces operation_progress events with type AUTO_LOADER_LISTING or AUTO_LOADER_BACKFILL, including status, duration_ms, source path and files listed."
-      },
-      {
-        "texto_opcion": "`cluster_resources` events, comparing `avg_num_queued_tasks` before and after each listing",
-        "es_correcta": false,
-        "explicacion": "Cluster resource events describe task slots and autoscaling on classic compute, not Auto Loader operations."
-      },
-      {
-        "texto_opcion": "`flow_progress` events filtered on `metrics.backlog_files`, whose timestamps measure listing duration",
-        "es_correcta": false,
-        "explicacion": "Backlog files measure outstanding files, not the time spent listing."
-      },
-      {
-        "texto_opcion": "`stream_progress` events, reading `durationMs.latestOffset` as the listing time of each file",
-        "es_correcta": false,
-        "explicacion": "Stream progress reflects micro-batch timings; the documented source for Auto Loader listing operations is operation_progress."
-      }
-    ],
-    "tags": [
-      "4.3",
-      "event log",
-      "Auto Loader",
-      "operation_progress"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs",
       "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema"
     ]
   },
   {
-    "pregunta": "A streaming pipeline reads one table from Kinesis and another from Delta. The team wants a single chart of how far behind each flow is, using event log metrics. Which statement about backlog metrics is correct?",
+    "pregunta": "A pipeline is written entirely in SQL. The team wants to send a Slack message from within the pipeline whenever an update fails, without an external poller.\n\nWhat is the documented approach?",
     "opciones": [
       {
-        "texto_opcion": "Backlog metrics are only in `stream_progress` events, as `numInputRows` per source",
-        "es_correcta": false,
-        "explicacion": "`numInputRows` is not present in stream_progress events, and backlog metrics are reported in flow_progress metrics."
-      },
-      {
-        "texto_opcion": "They are `flow_progress` metrics that vary by source; backlog bytes is common to both flows",
+        "texto_opcion": "Add a Python source file to the pipeline that defines an event hook with `@dp.on_event_hook`",
         "es_correcta": true,
-        "explicacion": "The FlowMetrics table lists backlog bytes for every source, backlog seconds for Kinesis and backlog files for Delta and Auto Loader, so a common chart should use backlog bytes."
+        "explicacion": "Event hooks are Python callbacks that run when events are logged; SQL pipelines can add them in a separate Python source file."
       },
       {
-        "texto_opcion": "Backlog metrics are emitted only for continuous pipelines, so triggered updates report no backlog values",
+        "texto_opcion": "Define the hook in SQL with `CREATE EVENT HOOK`",
         "es_correcta": false,
-        "explicacion": "Which backlog metrics are reported depends on the streaming source type, as the documented per-source FlowMetrics table shows; it is not tied to continuous mode."
+        "explicacion": "Python is the only language supported for event hooks; there is no SQL syntax."
       },
       {
-        "texto_opcion": "Every source reports `backlog_records`, so the chart can use records for both flows",
+        "texto_opcion": "Add an expectation with `ON VIOLATION FAIL UPDATE` that sends the message",
         "es_correcta": false,
-        "explicacion": "Backlog records are reported for sources such as Kafka and Pub/Sub, not for Kinesis or Delta."
+        "explicacion": "Expectations validate data; they cannot send notifications."
+      },
+      {
+        "texto_opcion": "Event hooks are not supported in SQL pipelines; rewrite the pipeline in Python",
+        "es_correcta": false,
+        "explicacion": "Hooks can be added in a separate Python file without rewriting the SQL code."
       }
     ],
     "tags": [
       "4.3",
-      "event log",
-      "backlog",
-      "streaming sources"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema",
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
-    ]
-  },
-  {
-    "pregunta": "A team migrated a pipeline from classic compute with enhanced autoscaling to serverless compute. Their dashboard of `autoscale` and `cluster_resources` events is now empty. What explains this?",
-    "opciones": [
-      {
-        "texto_opcion": "Serverless pipelines publish these events only to the `pipeline_events` system table, not to the per-pipeline log",
-        "es_correcta": false,
-        "explicacion": "The events are not produced at all for serverless pipelines; they are classic-compute events."
-      },
-      {
-        "texto_opcion": "These events are only produced for pipelines that run on classic compute",
-        "es_correcta": true,
-        "explicacion": "The event log schema states that cluster_resources and autoscale events are only populated for pipelines running on classic compute."
-      },
-      {
-        "texto_opcion": "The events now have `level = 'METRICS'` and are hidden from SQL queries",
-        "es_correcta": false,
-        "explicacion": "METRICS-level events are stored in the Delta table and remain queryable; they are only hidden from the pipelines UI."
-      },
-      {
-        "texto_opcion": "Enhanced autoscaling must be re-enabled in the serverless pipeline settings to restore the events",
-        "es_correcta": false,
-        "explicacion": "Enhanced autoscaling events relate to classic compute; there is no autoscaling setting that produces them on serverless."
-      }
-    ],
-    "tags": [
-      "4.3",
-      "event log",
-      "autoscaling",
-      "serverless"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema",
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
-    ]
-  },
-  {
-    "pregunta": "An auditor asks who manually started or stopped the `billing_pipeline` over the last quarter, as opposed to updates started by a job. Which approach answers this from the event log?",
-    "opciones": [
-      {
-        "texto_opcion": "Query `runtime_details` events, which record the user that requested each runtime version",
-        "es_correcta": false,
-        "explicacion": "`runtime_details` reports the runtime and environment version, not who acted on the pipeline."
-      },
-      {
-        "texto_opcion": "Query `flow_definition` events, whose `origin.user_name` records who edited and started each flow",
-        "es_correcta": false,
-        "explicacion": "Flow definition events describe each flow's inputs, outputs and plan, not user actions."
-      },
-      {
-        "texto_opcion": "Read `run_as` in `create_update`, which identifies the user who clicked Start for each update",
-        "es_correcta": false,
-        "explicacion": "`run_as` is the identity the update runs on behalf of, typically the pipeline owner or a service principal, which is not necessarily the user who triggered it; `user_action.user_name` records that."
-      },
-      {
-        "texto_opcion": "`user_action` events for action and user, plus `create_update` `cause` to spot job-started updates",
-        "es_correcta": true,
-        "explicacion": "User actions such as CREATE and START are recorded with the user name, and `create_update` records whether an update was started by a job task or by a user."
-      }
-    ],
-    "tags": [
-      "4.3",
-      "event log",
-      "auditing",
-      "user_action"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs",
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema"
-    ]
-  },
-  {
-    "pregunta": "A team builds production alerts on event log fields. A reviewer flags one alert that reads the `stream_progress` payload, whose events show `maturity_level = 'EVOLVING'`. What is the documented guidance?",
-    "opciones": [
-      {
-        "texto_opcion": "EVOLVING events are stored only for 7 days, so alerts must run at least weekly",
-        "es_correcta": false,
-        "explicacion": "Maturity level is unrelated to retention; it describes the stability of the event schema."
-      },
-      {
-        "texto_opcion": "`maturity_level` only affects whether the event appears in the UI; any level is safe for SQL alerts",
-        "es_correcta": false,
-        "explicacion": "Maturity describes schema stability, which is exactly what matters for queries and alerts that parse fields."
-      },
-      {
-        "texto_opcion": "Do not alert on EVOLVING or DEPRECATED events; their schemas can change or disappear",
-        "es_correcta": true,
-        "explicacion": "The event log schema documents that EVOLVING schemas are not stable and DEPRECATED events may stop at any time, and it recommends not basing monitoring or alerts on them."
-      },
-      {
-        "texto_opcion": "EVOLVING events are the most reliable for alerts because they are updated most often with new fields",
-        "es_correcta": false,
-        "explicacion": "Frequent change is the risk: EVOLVING means the schema is not stable and might change."
-      }
-    ],
-    "tags": [
-      "4.3",
-      "event log",
-      "maturity_level",
-      "alerting"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema",
-      "https://docs.databricks.com/aws/en/ldp/event-hooks"
-    ]
-  },
-  {
-    "pregunta": "A pipeline is written entirely in SQL. The team wants a Slack message whenever an update reaches the STOPPING state, implemented inside the pipeline without an external poller. What is the documented way?",
-    "opciones": [
-      {
-        "texto_opcion": "Define `CREATE EVENT HOOK notify_slack ON update_progress` in one of the SQL source files",
-        "es_correcta": false,
-        "explicacion": "There is no SQL syntax for event hooks; Python is the only supported language."
-      },
-      {
-        "texto_opcion": "Add a Python source file defining an `@dp.on_event_hook` function that checks the update state",
-        "es_correcta": true,
-        "explicacion": "Event hooks can only be defined in Python; for SQL pipelines, a separate Python source file is added and its hooks apply to the entire pipeline."
-      },
-      {
-        "texto_opcion": "Define the hook in a notebook outside the pipeline and attach it with the `pipelines.eventHooks` setting",
-        "es_correcta": false,
-        "explicacion": "Hooks must be part of the pipeline's source code to run; no such configuration attaches external notebooks."
-      },
-      {
-        "texto_opcion": "Add an expectation with `ON VIOLATION FAIL UPDATE` and configure email notifications for failures",
-        "es_correcta": false,
-        "explicacion": "Expectations validate records, and this would fail updates rather than notify on a state transition."
-      }
-    ],
-    "tags": [
-      "4.3",
-      "event hooks",
-      "SQL pipelines",
-      "alerting"
+      "Pipeline event log",
+      "Event hooks"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ldp/event-hooks"
     ]
   },
   {
-    "pregunta": "A pipeline defines two event hooks: one posts to Slack and one calls a slow internal API that sometimes hangs. The Slack messages stop arriving during some updates. Which statement explains this and how to monitor it?",
+    "pregunta": "An analyst created a streaming table with `CREATE STREAMING TABLE` in Databricks SQL, outside of any pipeline definition. They now want to see its refresh events and errors.\n\nHow can they query them?",
     "opciones": [
       {
-        "texto_opcion": "Hooks are triggered only for `hook_progress` events, so the Slack hook only fires when another hook reports progress",
-        "es_correcta": false,
-        "explicacion": "Hooks are not triggered for hook_progress events at all, to prevent circular dependencies."
-      },
-      {
-        "texto_opcion": "Hooks run synchronously with the update, so the slow hook pauses all flows and the update times out before Slack is called",
-        "es_correcta": false,
-        "explicacion": "Hooks execute asynchronously from pipeline updates; they do not pause flows."
-      },
-      {
-        "texto_opcion": "Hooks run one at a time, asynchronously from the update, so a hanging hook blocks others; watch `hook_progress`",
+        "texto_opcion": "Run `SELECT * FROM event_log(TABLE(catalog.schema.my_streaming_table))` as the table's owner",
         "es_correcta": true,
-        "explicacion": "Only one hook runs at a time, a hook that runs indefinitely blocks all others, and hook failures and disabling are visible as hook_progress events."
+        "explicacion": "The `event_log` table-valued function accepts a streaming table or materialized view name and can be called by the table's owner."
       },
       {
-        "texto_opcion": "Hooks run in parallel threads, so the Slack hook stopped because the API hook consumed all driver memory",
+        "texto_opcion": "Query `system.access.audit` for `refreshTable` events",
         "es_correcta": false,
-        "explicacion": "The docs state hooks run synchronously with each other, one at a time."
+        "explicacion": "Audit logs record actions on objects, not the refresh events and errors in the event log."
+      },
+      {
+        "texto_opcion": "Streaming tables created in Databricks SQL have no event log",
+        "es_correcta": false,
+        "explicacion": "Streaming tables and materialized views in Databricks SQL are backed by pipelines and have an event log."
+      },
+      {
+        "texto_opcion": "Run `DESCRIBE HISTORY` on the table and filter on errors",
+        "es_correcta": false,
+        "explicacion": "Table history shows commits, not refresh errors or flow metrics."
       }
     ],
     "tags": [
       "4.3",
-      "event hooks",
-      "execution model",
-      "hook_progress"
+      "Pipeline event log",
+      "event_log function"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/event-hooks"
+      "https://docs.databricks.com/aws/en/sql/language-manual/functions/event_log"
     ]
   },
   {
-    "pregunta": "An engineer queries a pipeline's event log through the `event_log_raw` view to chart rows written per flow and wrote:\n\n```sql\nSELECT origin.flow_name,\n       details:metrics.num_output_rows AS rows_written\nFROM event_log_raw\nWHERE event_type = 'flow_progress'\n```\n\n`rows_written` is always NULL even though the flows write data. What is the fix?",
+    "pregunta": "An engineer queries a pipeline's event log through the `event_log_raw` view to chart rows written per flow:\n\n```sql\nSELECT origin.flow_name,\n       details:metrics.num_output_rows AS rows_written\nFROM event_log_raw\nWHERE event_type = 'flow_progress'\n```\n\n`rows_written` is always NULL even though flows wrote rows. What is the fix?",
     "opciones": [
-      {
-        "texto_opcion": "Read `details:flow_progress.num_output_rows`, because row counts are top-level fields of the flow_progress object",
-        "es_correcta": false,
-        "explicacion": "Row counts are inside the `metrics` object of flow_progress (`details:flow_progress.metrics.num_output_rows`), so this path also returns NULL."
-      },
-      {
-        "texto_opcion": "Filter on `level = 'METRICS'`, because `num_output_rows` is populated only on METRICS-level events",
-        "es_correcta": false,
-        "explicacion": "METRICS marks high-volume events stored only in the Delta table and hidden from the UI; the NULL is caused by the wrong JSON path, not by the event level."
-      },
-      {
-        "texto_opcion": "Parse `details` with `from_json` first, because the `:` path operator cannot read STRING columns",
-        "es_correcta": false,
-        "explicacion": "The documented event log queries read fields such as `details:flow_progress.status` directly with the `:` operator; the NULL comes from the missing `flow_progress` key in the path."
-      },
       {
         "texto_opcion": "Include the event-type key in the path: `details:flow_progress.metrics.num_output_rows`",
         "es_correcta": true,
-        "explicacion": "In the event log the `details` payload is nested under the event-type key, so flow metrics are read as `details:flow_progress.metrics.num_output_rows`, as in the documented flow-metrics query; `details:metrics` does not exist and returns NULL."
+        "explicacion": "The `details` JSON nests fields under a key named after the event type, so the path must start with `flow_progress`."
+      },
+      {
+        "texto_opcion": "Filter on `level = 'METRICS'` instead of `event_type`",
+        "es_correcta": false,
+        "explicacion": "The path is still wrong; metrics live under `details:flow_progress`."
+      },
+      {
+        "texto_opcion": "Use `event_type = 'update_progress'`, which carries row counts",
+        "es_correcta": false,
+        "explicacion": "Row counts are in `flow_progress` events."
+      },
+      {
+        "texto_opcion": "Cast `details` to STRUCT before using the colon operator",
+        "es_correcta": false,
+        "explicacion": "The `:` operator works on JSON strings; the issue is the missing `flow_progress` key."
       }
     ],
     "tags": [
       "4.3",
-      "event log",
-      "flow_progress",
-      "JSON path"
+      "Pipeline event log",
+      "Querying"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ldp/monitor-event-logs",
@@ -586,34 +570,34 @@
     ]
   },
   {
-    "pregunta": "A regulated pipeline drops invalid rows with `@dp.expect_or_drop`. Compliance asks for an exact, auditable count of every rejected record per day, retained for seven years. An engineer proposes computing the counts from `flow_progress` events in the published event log, using `details:flow_progress.data_quality.dropped_records`.\n\nWhat is the main concern with this design, and what is the better approach?",
+    "pregunta": "A regulated pipeline drops invalid rows with `expect_or_drop`. Compliance asks for an exact, auditable count and copy of every rejected record, retained for seven years. An engineer proposes using the `flow_progress` metrics in the event log.\n\nWhat should the team do?",
     "opciones": [
       {
-        "texto_opcion": "Event log delivery is best-effort; persist rejected rows in a quarantine table and count those, keeping the event log for monitoring",
+        "texto_opcion": "Route invalid rows to a quarantine table and keep it for audits, because event log delivery is best-effort",
         "es_correcta": true,
-        "explicacion": "Correct. The event log documentation states that events are delivered on a best-effort basis, so delivery of every event isn't guaranteed. For an exact audit trail, the documented quarantine pattern routes invalid rows to a table, while the event log remains the source for data quality monitoring."
+        "explicacion": "Events are delivered to the event log on a best-effort basis, so an exact audit trail should come from a quarantine table that stores the rejected records."
       },
       {
-        "texto_opcion": "The `dropped_records` field is only populated at `level = 'WARN'`; filter on that level to make the counts exact and complete",
+        "texto_opcion": "Use the event log metrics, because they are guaranteed to capture every event",
         "es_correcta": false,
-        "explicacion": "`flow_progress` metrics are not tied to WARN level, and changing the filter does not change the best-effort delivery of events, so the counts would still not be guaranteed."
+        "explicacion": "The documentation states event delivery is best-effort and not guaranteed."
       },
       {
-        "texto_opcion": "Expectation metrics are only kept for the latest update; switch to `@dp.expect_or_fail` so failures are kept in history",
+        "texto_opcion": "Read `failed_records` from the Spark UI after each update",
         "es_correcta": false,
-        "explicacion": "The event log keeps flow_progress events of past updates. `expect_or_fail` stops the update on the first invalid record, which changes pipeline behaviour instead of producing an audit trail of rejected rows."
+        "explicacion": "The Spark UI is not retained for years and does not store rejected records."
       },
       {
-        "texto_opcion": "The event log cannot be queried with SQL once published; read the counts from the pipeline UI and export them daily",
+        "texto_opcion": "Increase the event log's retention to seven years with `delta.logRetentionDuration`",
         "es_correcta": false,
-        "explicacion": "A published event log is a Unity Catalog table queryable with SQL. Manual export from the UI is neither exact nor auditable, and the UI does not show METRICS-level events."
+        "explicacion": "Retention does not fix best-effort delivery, and counts alone do not keep the rejected rows."
       }
     ],
     "tags": [
       "4.3",
-      "event log",
-      "data quality",
-      "best-effort delivery"
+      "Pipeline event log",
+      "Data quality",
+      "Quarantine"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ldp/monitor-event-logs",
@@ -621,34 +605,67 @@
     ]
   },
   {
-    "pregunta": "An engineer ports a StreamingQueryListener dashboard to pipeline `stream_progress` events for a Kafka-sourced flow. Two issues appear: the `processedRowsPerSecond` panel is empty, and some `endOffset` values look cut off. Which statement explains both?",
+    "pregunta": "A pipeline update ended in a FAILED state. The pipeline has 15 flows and the on-call engineer wants to find which flow failed and its error message using the event log.\n\nWhich query approach fits?",
     "opciones": [
       {
-        "texto_opcion": "`stream_progress` omits the input and processed row-rate metrics, and large Kafka offsets can be truncated and flagged",
+        "texto_opcion": "Filter `flow_progress` events for the update on a FAILED status and read `origin.flow_name` and the `error` field",
         "es_correcta": true,
-        "explicacion": "The docs list these differences from StreamingQueryListener: the rate metrics are absent, and Kafka, Kinesis and some connector offsets can be truncated with `...Truncated` Boolean fields."
+        "explicacion": "`flow_progress` events describe each flow's lifecycle through completed or failed, and failure details are in the event's error field."
       },
       {
-        "texto_opcion": "The metrics are only emitted at `level = 'METRICS'`, and offsets are truncated because the event log stores strings up to 256 characters",
+        "texto_opcion": "Filter `update_progress` events and read `origin.flow_name`",
         "es_correcta": false,
-        "explicacion": "The missing rates are absent by design rather than filtered by level, and truncation is flagged per offset field rather than by a fixed string length."
+        "explicacion": "`update_progress` describes the whole update, not which flow failed."
       },
       {
-        "texto_opcion": "Both appear because `stream_progress` is a DEPRECATED event; switch to `flow_progress.metrics.backlog_records`",
+        "texto_opcion": "Filter `flow_definition` events for the update",
         "es_correcta": false,
-        "explicacion": "The issues are documented differences of stream_progress, and backlog records measure lag rather than throughput."
+        "explicacion": "Flow definitions describe query plans and schemas, not run outcomes."
       },
       {
-        "texto_opcion": "`processedRowsPerSecond` is reported only for Delta sources, and truncated offsets mean the flow skipped data",
+        "texto_opcion": "Query `system.billing.usage` for the update's `dlt_update_id`",
         "es_correcta": false,
-        "explicacion": "The rate metrics are absent for stream_progress in general, and truncation affects reporting of offsets, not the data processed."
+        "explicacion": "Billing data records DBUs, not flow failures."
       }
     ],
     "tags": [
       "4.3",
-      "event log",
-      "stream_progress",
-      "Kafka"
+      "Pipeline event log",
+      "Troubleshooting"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema",
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
+    ]
+  },
+  {
+    "pregunta": "An engineer must document, for the latest update of a pipeline, each flow's output dataset and its input datasets.\n\nWhich event type provides this?",
+    "opciones": [
+      {
+        "texto_opcion": "`flow_definition`, using its `output_dataset` and `input_datasets` fields",
+        "es_correcta": true,
+        "explicacion": "Lineage information is in `flow_definition` events, whose details contain the output dataset and input datasets of each flow."
+      },
+      {
+        "texto_opcion": "`flow_progress`, using its row metrics",
+        "es_correcta": false,
+        "explicacion": "Flow progress describes execution and metrics, not lineage."
+      },
+      {
+        "texto_opcion": "`create_update`, using the update configuration",
+        "es_correcta": false,
+        "explicacion": "`create_update` captures update configuration, not per-flow inputs and outputs."
+      },
+      {
+        "texto_opcion": "`operation_progress`, using the Auto Loader source path",
+        "es_correcta": false,
+        "explicacion": "This covers Auto Loader operations, not the lineage of every flow."
+      }
+    ],
+    "tags": [
+      "4.3",
+      "Pipeline event log",
+      "Lineage"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ldp/monitor-event-logs",
@@ -656,103 +673,69 @@
     ]
   },
   {
-    "pregunta": "An engineer must list, for the latest update of a pipeline, each flow's output dataset and its input datasets to document internal lineage. Which event type and fields provide this?",
+    "pregunta": "A team publishes a pipeline's event log to a Unity Catalog table and has created a view `event_log_raw` over it. They want a separate job that processes new events incrementally to forward ERROR events to an incident tool.\n\nWhat is the documented approach?",
     "opciones": [
       {
-        "texto_opcion": "`dataset_definition` events, reading `num_flows` and `expectations`",
-        "es_correcta": false,
-        "explicacion": "Dataset definitions describe dataset type, number of flows and expectations, not the inputs of each flow."
-      },
-      {
-        "texto_opcion": "`flow_definition` events: `output_dataset` and `input_datasets`",
+        "texto_opcion": "Read the view as a stream with `spark.readStream.table(\"event_log_raw\")` and filter on `level = 'ERROR'`",
         "es_correcta": true,
-        "explicacion": "Lineage information is in flow_definition events, whose details include the output dataset, the input datasets, the flow type and the schema."
+        "explicacion": "In Unity Catalog, views support streaming queries, and the documentation shows streaming from a view defined over the event log table."
       },
       {
-        "texto_opcion": "`create_update` events, reading the complete pipeline configuration",
+        "texto_opcion": "Run a batch query of the full event log every minute and send all ERROR events",
         "es_correcta": false,
-        "explicacion": "create_update captures configuration used to start the update, not per-flow inputs and outputs."
+        "explicacion": "This reprocesses old events repeatedly and resends duplicates instead of processing new events incrementally."
       },
       {
-        "texto_opcion": "`flow_progress` events, reading `metrics.source_metrics.source_name`",
+        "texto_opcion": "Enable change data feed on the hidden event log table",
         "es_correcta": false,
-        "explicacion": "Source metrics identify streaming sources for monitoring progress, not the full set of dataset dependencies."
+        "explicacion": "The documented approach is a view over the published table; altering the event log table itself is not recommended."
+      },
+      {
+        "texto_opcion": "Use COPY INTO from the event log's storage path",
+        "es_correcta": false,
+        "explicacion": "The event log is a Delta table read through the view, not files to be copied."
       }
     ],
     "tags": [
       "4.3",
-      "event log",
-      "lineage",
-      "flow_definition"
+      "Pipeline event log",
+      "Streaming"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs"
+    ]
+  },
+  {
+    "pregunta": "A pipeline on the `CURRENT` channel started producing a different result, although its code has not changed. The engineer wants to check whether the latest update ran on a different Databricks Runtime version than the previous one.\n\nWhich event type should they query?",
+    "opciones": [
+      {
+        "texto_opcion": "`runtime_details`, which records the runtime used for each update, including the Databricks Runtime version",
+        "es_correcta": true,
+        "explicacion": "`runtime_details` events provide details on the runtime used for a pipeline update, such as `dbr_version`."
+      },
+      {
+        "texto_opcion": "`create_update`, which stores only the pipeline's channel name",
+        "es_correcta": false,
+        "explicacion": "`create_update` captures the update configuration; the documented source for the runtime version is `runtime_details`."
+      },
+      {
+        "texto_opcion": "`deprecation`, which lists the runtime version",
+        "es_correcta": false,
+        "explicacion": "Deprecation events list deprecated features in use, not the runtime version."
+      },
+      {
+        "texto_opcion": "`cluster_resources`, which records the image",
+        "es_correcta": false,
+        "explicacion": "Cluster resource events describe task slots and executors on classic compute."
+      }
+    ],
+    "tags": [
+      "4.3",
+      "Pipeline event log",
+      "Troubleshooting"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ldp/monitor-event-logs",
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema"
-    ]
-  },
-  {
-    "pregunta": "An engineer builds an operations view over a published pipeline event log table. While cross-checking, she notices that a large share of rows, including most `flow_progress` rows that carry row counts and expectation results, never appear in the pipeline's event panel in the UI, although update and error messages do.\n\nWhat explains the difference?",
-    "opciones": [
-      {
-        "texto_opcion": "Those rows have `level = 'METRICS'`, which are kept only in the event log Delta table and are not shown in the pipelines UI",
-        "es_correcta": true,
-        "explicacion": "The event log schema page lists level values INFO, WARN, ERROR and METRICS, and states that METRICS events are stored only in the Delta table and don't appear in the pipelines UI."
-      },
-      {
-        "texto_opcion": "Those rows have `maturity_level = 'EVOLVING'`, and the UI hides events whose schema is not yet stable",
-        "es_correcta": false,
-        "explicacion": "`maturity_level` describes the stability of the event schema for building monitoring; the documented reason metrics rows are absent from the UI is their METRICS level."
-      },
-      {
-        "texto_opcion": "The UI shows only events whose `origin.flow_name` is NULL, so flow-level events are visible only in SQL",
-        "es_correcta": false,
-        "explicacion": "Flow-level events such as flow failures do appear in the UI; it is the METRICS level that is stored only in the Delta table."
-      },
-      {
-        "texto_opcion": "The UI only displays events from the latest update, while the published table keeps the history of all updates",
-        "es_correcta": false,
-        "explicacion": "The UI difference described is tied to the event level, not to update recency; METRICS events are excluded from the UI regardless of update."
-      }
-    ],
-    "tags": [
-      "4.3",
-      "Event log",
-      "level"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema"
-    ]
-  },
-  {
-    "pregunta": "A pipeline on the `CURRENT` channel started producing a different result on Tuesday, although its source code has not changed since the previous week. The engineer wants to confirm from the event log whether Tuesday's update ran on a different Databricks Runtime version than Monday's update, before opening a support ticket.\n\nWhich event type should she query for each update?",
-    "opciones": [
-      {
-        "texto_opcion": "`runtime_details`, which records the runtime used for each update, including its Databricks Runtime version and image key",
-        "es_correcta": true,
-        "explicacion": "The event log schema page describes `runtime_details` as the runtime information for the update, including the DBR version and image key, so comparing it between the two updates answers the question."
-      },
-      {
-        "texto_opcion": "`flow_definition`, whose `explain_text` and `schema` fields include the runtime that compiled each flow",
-        "es_correcta": false,
-        "explicacion": "`flow_definition` holds a flow's schema, query plan, inputs and output for lineage; it is not where the update's runtime version is recorded."
-      },
-      {
-        "texto_opcion": "`planning_information`, which explains why the update chose a different execution engine than the previous one",
-        "es_correcta": false,
-        "explicacion": "`planning_information` explains incremental versus full refresh decisions for materialized views and REPLACE WHERE flows, not runtime versions."
-      },
-      {
-        "texto_opcion": "`cluster_resources`, which reports the runtime version alongside task slot metrics for each update",
-        "es_correcta": false,
-        "explicacion": "`cluster_resources` provides task slot and autoscaler information, and only for classic compute; it is not the runtime record."
-      }
-    ],
-    "tags": [
-      "4.3",
-      "Event log",
-      "runtime_details"
-    ],
-    "fuente": [
       "https://docs.databricks.com/aws/en/ldp/monitor-event-log-schema"
     ]
   }

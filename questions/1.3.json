@@ -168,105 +168,100 @@
     ]
   },
   {
-    "pregunta": "Analysts query a serverless SQL warehouse. They need a governed function `main.utils.parse_address(s STRING)` whose Python body imports an internal wheel stored at `/Volumes/platform/libs/wheels/addr-1.2.0-py3-none-any.whl`. Governance requires that analysts get `EXECUTE` on the function only. They must not get `READ VOLUME` on the libraries volume.\n\nWhich definition satisfies the requirement?",
+    "pregunta": "A daily ETL job converts a `STRING` column in `yyyy-MM-dd` format to a date for 1 billion rows. The engineer wrote a Python UDF that calls `datetime.strptime`, and the job is slow. What should they do?",
     "opciones": [
       {
-        "texto_opcion": "`CREATE FUNCTION main.utils.parse_address(s STRING) RETURNS STRING RETURN ...` written in SQL, with the wheel attached to the SQL warehouse as a library",
-        "es_correcta": false,
-        "explicacion": "SQL UDF bodies are SQL expressions and cannot import Python packages, and SQL warehouses do not let you attach libraries."
-      },
-      {
-        "texto_opcion": "`CREATE FUNCTION ... LANGUAGE PYTHON ENVIRONMENT (dependencies = '[\"/Volumes/.../addr-1.2.0-py3-none-any.whl\"]', environment_version = '6') AS $$ ... $$`",
+        "texto_opcion": "Replace the UDF with the built-in `to_date` function, because built-in Spark functions are optimized for distributed processing",
         "es_correcta": true,
-        "explicacion": "If the UDF definition explicitly sets environment_version to 6 or above, callers need EXECUTE on the UDF but not READ VOLUME on the source volume."
+        "explicacion": "Databricks recommends built-in Spark functions over UDFs for large, regularly running workloads such as ETL; they run in the engine without Python serialization."
       },
       {
-        "texto_opcion": "`CREATE FUNCTION ... LANGUAGE PYTHON ENVIRONMENT (dependencies = '[\"/Volumes/.../addr-1.2.0-py3-none-any.whl\"]', environment_version = 'None') AS $$ ... $$`",
+        "texto_opcion": "Convert the UDF to a Pandas UDF, because Pandas UDFs are always faster than built-in functions",
         "es_correcta": false,
-        "explicacion": "If environment_version is omitted, set to None or set below 6, callers must also have READ VOLUME on the volume that holds the dependency."
+        "explicacion": "Pandas UDFs reduce Python overhead compared with row-at-a-time UDFs, but they are not faster than a built-in function that runs natively in the engine."
       },
       {
-        "texto_opcion": "A session-scoped function registered in a notebook with `spark.udf.register('parse_address', fn)` after `%pip install /Volumes/.../addr-1.2.0-py3-none-any.whl`",
+        "texto_opcion": "Register the Python UDF in Unity Catalog so it runs inside the SQL engine",
         "es_correcta": false,
-        "explicacion": "A session-scoped UDF exists only in the notebook's Spark session. It is not a Unity Catalog object, so analysts on a SQL warehouse cannot call it and it cannot be governed with EXECUTE."
+        "explicacion": "A Unity Catalog Python UDF still runs Python code; registering it adds governance, not native execution."
+      },
+      {
+        "texto_opcion": "Add more workers, because Python UDF cost is fixed per row regardless of the function used",
+        "es_correcta": false,
+        "explicacion": "Scaling out adds cost without removing the UDF overhead; the built-in function removes it."
+      }
+    ],
+    "tags": [
+      "1.3",
+      "UDFs",
+      "Built-in functions"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/udf/"
+    ]
+  },
+  {
+    "pregunta": "Sales reps must see only rows of `sales.orders` where `region` matches their region group, while members of `sales_admins` see every row. The rule must apply to every query on the table, from any compute. What should the engineer implement?",
+    "opciones": [
+      {
+        "texto_opcion": "A SQL UDF that returns a BOOLEAN based on group membership and `region`, applied with `ALTER TABLE ... SET ROW FILTER`",
+        "es_correcta": true,
+        "explicacion": "A Unity Catalog row filter is a SQL UDF returning BOOLEAN that is evaluated for every query on the table."
+      },
+      {
+        "texto_opcion": "A Python UDF registered with `spark.udf.register` that analysts call in their `WHERE` clauses",
+        "es_correcta": false,
+        "explicacion": "A session-scoped UDF is not enforced; users could simply not call it."
+      },
+      {
+        "texto_opcion": "A column mask that returns NULL for rows from other regions",
+        "es_correcta": false,
+        "explicacion": "A column mask changes column values; it does not remove rows from the result."
+      },
+      {
+        "texto_opcion": "A `CREATE TEMPORARY FUNCTION` filter defined at the start of each dashboard query",
+        "es_correcta": false,
+        "explicacion": "Temporary functions exist only for the session and are not enforced on the table."
+      }
+    ],
+    "tags": [
+      "1.3",
+      "UDFs",
+      "Row filters"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/manually-apply"
+    ]
+  },
+  {
+    "pregunta": "A Unity Catalog Python UDF returns `len(s.split())`. A query fails intermittently with `TypeError: 'NoneType' object has no attribute 'split'`, even though it is written as `WHERE body IS NOT NULL AND main.util.word_count(body) > 50`. What is the correct fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Handle NULL inside the UDF (return `None` when `s is None`), because Spark does not guarantee the evaluation order of predicates",
+        "es_correcta": true,
+        "explicacion": "Spark SQL does not guarantee left-to-right evaluation or short-circuiting, so a UDF can receive NULL despite the filter; the docs recommend null checks in the UDF."
+      },
+      {
+        "texto_opcion": "Add `RETURNS NULL ON NULL INPUT` to the definition so the UDF is skipped for NULLs",
+        "es_correcta": false,
+        "explicacion": "Python UDFs do not support automatic null-input skipping through `RETURNS NULL ON NULL INPUT`."
+      },
+      {
+        "texto_opcion": "Swap the predicates so the UDF call comes after the null check",
+        "es_correcta": false,
+        "explicacion": "The order in the query text does not control evaluation order; the predicates already appear in that order."
+      },
+      {
+        "texto_opcion": "Move the null filter into a CTE so it runs before the UDF",
+        "es_correcta": false,
+        "explicacion": "The optimizer can still reorder or push down expressions, so this does not guarantee the UDF never sees NULL."
       }
     ],
     "tags": [
       "1.3",
       "UDFs",
       "Unity Catalog functions",
-      "Python UDF",
-      "Dependencies",
-      "Governance"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/udf/unity-catalog"
-    ]
-  },
-  {
-    "pregunta": "A scoring function must run inside queries on a pro SQL warehouse and on serverless notebooks, governed by Unity Catalog. Each call has to build an expensive client object (about 2 seconds to initialize) and then score rows. The table has 50 million rows, so initializing once per row is not acceptable, and output must stay 1:1 with input rows.\n\nWhich implementation fits best?",
-    "opciones": [
-      {
-        "texto_opcion": "A scalar Unity Catalog Python UDF without a handler, where the function body builds the client and then scores the single input value it receives",
-        "es_correcta": false,
-        "explicacion": "A scalar UDF body runs for each row, so the 2-second initialization would run for every one of the 50 million rows."
-      },
-      {
-        "texto_opcion": "A Unity Catalog SQL UDF that wraps `ai_query()` so the warehouse optimizer can inline it, with the client configured as a model serving endpoint",
-        "es_correcta": false,
-        "explicacion": "This replaces the requirement (a custom Python client) with a different design. SQL UDFs cannot construct Python objects."
-      },
-      {
-        "texto_opcion": "A session-scoped `@pandas_udf` of type `Iterator[pd.Series] -> Iterator[pd.Series]` that builds the client once before looping over batches",
-        "es_correcta": false,
-        "explicacion": "The iterator pandas UDF amortizes setup, but it is session-scoped. It is not registered in Unity Catalog, so SQL warehouse users cannot call it under governance."
-      },
-      {
-        "texto_opcion": "A Unity Catalog Python UDF with `PARAMETER STYLE PANDAS` and a `HANDLER` that builds the client once, then yields a Series per batch",
-        "es_correcta": true,
-        "explicacion": "Batch Unity Catalog Python UDFs are governed, run on pro and serverless SQL warehouses and on serverless compute, process pandas batches 1:1, and let you reuse state across batches."
-      }
-    ],
-    "tags": [
-      "1.3",
-      "UDFs",
-      "Batch Python UDF",
-      "Unity Catalog functions",
-      "Performance"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/udf/python-batch-udf"
-    ]
-  },
-  {
-    "pregunta": "A Unity Catalog Python UDF is defined as:\n\n```sql\nCREATE FUNCTION main.util.word_count(s STRING) RETURNS INT\nLANGUAGE PYTHON AS $$ return len(s.split()) $$;\n```\n\nA query fails intermittently with `TypeError: 'NoneType' object has no attribute 'split'`, even though it filters nulls first:\n\n```sql\nSELECT * FROM reviews WHERE body IS NOT NULL AND main.util.word_count(body) > 50;\n```\n\nWhat is the correct fix?",
-    "opciones": [
-      {
-        "texto_opcion": "Rewrite the predicate as `CASE WHEN body IS NULL THEN 0 ELSE main.util.word_count(body) END > 50` to force the null check first",
-        "es_correcta": false,
-        "explicacion": "The docs state that wrapping the call in `IF` or `CASE WHEN` does not prevent a Python UDF from receiving NULL input."
-      },
-      {
-        "texto_opcion": "Add `RETURNS NULL ON NULL INPUT` to the function definition so that the engine skips the UDF for NULL arguments",
-        "es_correcta": false,
-        "explicacion": "Databricks `CREATE FUNCTION` has no `RETURNS NULL ON NULL INPUT` characteristic; the UC UDF docs say Python functions must handle NULL (`None`) inputs themselves."
-      },
-      {
-        "texto_opcion": "Filter nulls in a CTE and call the UDF in the outer query so that the filter is applied before the UDF runs",
-        "es_correcta": false,
-        "explicacion": "The optimizer can still push down and reorder predicates across the CTE, so the UDF can still receive NULL input."
-      },
-      {
-        "texto_opcion": "Return `None` inside the UDF when `s is None`, since the evaluation order of the predicates is not guaranteed",
-        "es_correcta": true,
-        "explicacion": "Databricks SQL does not guarantee evaluation order or left-to-right short-circuiting of `AND`; the docs say to check for NULL inside the Python UDF."
-      }
-    ],
-    "tags": [
-      "1.3",
-      "UDFs",
-      "Null handling",
-      "Unity Catalog Python UDF"
+      "NULL handling"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/udf/unity-catalog",
@@ -308,137 +303,138 @@
     ]
   },
   {
-    "pregunta": "A Series-to-Series pandas UDF that builds large intermediate arrays runs out of memory in the JVM on a classic cluster with dedicated access mode. A colleague suggests lowering `spark.sql.execution.arrow.maxRecordsPerBatch`. The team later plans to run the same job on serverless compute. Which statement is correct?",
+    "pregunta": "An engineer wrote a Python function in a notebook and wants to call it from `%sql` cells in the same notebook during exploratory work. It does not need to be shared. What is the simplest approach?",
     "opciones": [
       {
-        "texto_opcion": "The setting has no effect on either platform, because pandas UDFs always process each partition as a single Arrow batch",
-        "es_correcta": false,
-        "explicacion": "Spark splits partitions into Arrow record batches, and on classic compute the number of records per batch can be tuned with this setting."
-      },
-      {
-        "texto_opcion": "The setting must be applied on both platforms, because serverless also requires an explicit Arrow batch size for pandas UDFs",
-        "es_correcta": false,
-        "explicacion": "On serverless the platform manages Arrow batch sizing internally; the configuration has no impact there."
-      },
-      {
-        "texto_opcion": "Lowering the setting changes results, because each batch is treated as a separate group, so the UDF must be converted to `applyInPandas`",
-        "es_correcta": false,
-        "explicacion": "A Series-to-Series UDF is applied row-wise across batches and the results are concatenated, so batch size does not change the output."
-      },
-      {
-        "texto_opcion": "It reduces Arrow batch size on the dedicated cluster but has no effect on serverless, which manages batch sizing",
+        "texto_opcion": "Register it with `spark.udf.register(\"fn_name\", fn)` and call `fn_name()` in the SQL cells",
         "es_correcta": true,
-        "explicacion": "The pandas UDF page says the setting limits records per Arrow batch to avoid OOM, and notes it has no impact on serverless compute, where the platform manages Arrow batch sizing."
+        "explicacion": "`spark.udf.register` creates a session-scoped UDF that can be called from Spark SQL in the same session."
+      },
+      {
+        "texto_opcion": "Create it in Unity Catalog with `CREATE FUNCTION ... LANGUAGE PYTHON` and grant `EXECUTE`",
+        "es_correcta": false,
+        "explicacion": "This works but adds governance and persistence that are not needed for exploratory use in one notebook."
+      },
+      {
+        "texto_opcion": "Wrap it in `@pandas_udf`, which makes it callable from SQL automatically",
+        "es_correcta": false,
+        "explicacion": "A Pandas UDF still has to be registered before SQL can call it by name."
+      },
+      {
+        "texto_opcion": "Save the function in a `.py` file in the workspace; SQL cells import it automatically",
+        "es_correcta": false,
+        "explicacion": "SQL cells cannot import Python modules; the function must be registered as a UDF."
       }
     ],
     "tags": [
       "1.3",
-      "Pandas UDF",
-      "Arrow batch size",
-      "Serverless"
+      "UDFs",
+      "Session-scoped UDFs"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/udf/pandas"
+      "https://docs.databricks.com/aws/en/udf/python",
+      "https://docs.databricks.com/aws/en/udf/"
     ]
   },
   {
-    "pregunta": "A team needs a governed Python function that computes an HMAC of email addresses with a signing key, callable from serverless notebooks and a pro SQL warehouse. The key is stored as the Unity Catalog secret `sec.keys.hmac_key`. The key must never appear in function definitions or query text. Which definition is correct?",
+    "pregunta": "Analysts on a SQL warehouse need a governed function `main.utils.parse_phone(s STRING)` whose logic relies on the third-party Python package `phonenumbers`. How should the engineer create it?",
     "opciones": [
       {
-        "texto_opcion": "A UC Python UDF without an `ENVIRONMENT` clause whose body calls `dbutils.secrets.get(scope, key)` to read a workspace secret at runtime",
-        "es_correcta": false,
-        "explicacion": "Unity Catalog secrets are distinct from workspace-level Databricks secrets, and UC UDFs read declared secrets through `databricks.secrets.get`, which requires environment version 6 or above."
-      },
-      {
-        "texto_opcion": "A UC SQL UDF that calls `secret('keys', 'hmac_key')` and passes the result to `sha2`, adding `SECRETS (sec.keys.hmac_key)` to the definition",
-        "es_correcta": false,
-        "explicacion": "The `SECRETS` clause applies to Python and Scala functions; the documented pattern for this requirement is a Python UDF with a declared UC secret."
-      },
-      {
-        "texto_opcion": "A UC Python UDF with `SECRETS (sec.keys.hmac_key)`, `ENVIRONMENT (environment_version = '6')`, and a body that calls `databricks.secrets.get(...)`",
+        "texto_opcion": "A Unity Catalog Python UDF whose `ENVIRONMENT` clause lists `phonenumbers` under `dependencies`",
         "es_correcta": true,
-        "explicacion": "Scalar and batch UC Python UDFs can read secrets declared in the `SECRETS` clause, with `environment_version` explicitly set to 6 or above; the body retrieves them with `databricks.secrets.get()`."
+        "explicacion": "Unity Catalog Python UDFs can declare pip dependencies in the `ENVIRONMENT` section, so the function works wherever it is called."
       },
       {
-        "texto_opcion": "A session-scoped `@udf` in each notebook that reads the secret, registered for SQL use with `spark.udf.register`",
+        "texto_opcion": "A SQL UDF that imports `phonenumbers` with an `IMPORT` clause",
         "es_correcta": false,
-        "explicacion": "A session-scoped UDF is not governed in Unity Catalog and is not available to a SQL warehouse, so it does not meet the shared, governed requirement."
+        "explicacion": "SQL UDFs are written in SQL and cannot import Python packages."
+      },
+      {
+        "texto_opcion": "A session-scoped UDF after `%pip install phonenumbers` in a notebook",
+        "es_correcta": false,
+        "explicacion": "A session-scoped UDF is not visible to SQL warehouses or other users."
+      },
+      {
+        "texto_opcion": "Install `phonenumbers` as a library on the SQL warehouse",
+        "es_correcta": false,
+        "explicacion": "SQL warehouses do not take user-installed libraries; dependencies belong in the UDF definition."
       }
     ],
     "tags": [
       "1.3",
-      "Unity Catalog Python UDF",
-      "Secrets",
-      "Pseudonymization"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/udf/unity-catalog"
-    ]
-  },
-  {
-    "pregunta": "A platform team registers several Unity Catalog Python UDFs owned by the same service principal. One of them, `run_rule`, evaluates customer-supplied rule expressions with `eval()` and sets an environment variable to choose a parser mode. The others are simple string-cleaning functions. On Databricks Runtime 18.1 and above, how should the team define these UDFs?",
-    "opciones": [
-      {
-        "texto_opcion": "Add the `STRICT ISOLATION` characteristic to `run_rule` only and leave the string-cleaning UDFs with the default shared isolation",
-        "es_correcta": true,
-        "explicacion": "UDFs with the same owner and session share an isolation environment by default; the docs recommend `STRICT ISOLATION` for UDFs that run input as code or modify environment variables, and say most UDFs do not need it."
-      },
-      {
-        "texto_opcion": "Register `run_rule` as a session-scoped UDF instead, because Unity Catalog Python UDFs cannot call `eval()` or modify environment variables",
-        "es_correcta": false,
-        "explicacion": "Such UDFs are allowed in Unity Catalog; the documented approach is to run them with `STRICT ISOLATION`."
-      },
-      {
-        "texto_opcion": "Add `STRICT ISOLATION` to every UDF, because shared isolation environments are not supported for UDFs owned by service principals",
-        "es_correcta": false,
-        "explicacion": "Shared isolation is the default for UDFs with the same owner and session; it is not restricted by owner type, and isolating every UDF increases memory use."
-      },
-      {
-        "texto_opcion": "Mark `run_rule` as `NOT DETERMINISTIC`, because non-deterministic UDFs always run in their own Python environment",
-        "es_correcta": false,
-        "explicacion": "Determinism affects query optimizations such as caching and constant folding; it does not control isolation."
-      }
-    ],
-    "tags": [
-      "1.3",
-      "Unity Catalog Python UDF",
-      "STRICT ISOLATION"
+      "UDFs",
+      "Unity Catalog functions",
+      "Dependencies"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/udf/unity-catalog"
     ]
   },
   {
-    "pregunta": "A Unity Catalog Python UDF `main.util.normalize_iso_country(code STRING)` maps country codes with a fixed dictionary. In dashboard queries it is called repeatedly with the same literal values, and the query profile shows the function being evaluated more often than the team expects. The function was created without any characteristic clauses. What change follows Databricks guidance?",
+    "pregunta": "Each input row has a `tags` string such as `\"a:1;b:2;c:3\"`. The engineer needs a Python function, used in a notebook, that returns one output row with two columns (`key`, `value`) for every pair in the string. Which construct fits?",
     "opciones": [
       {
-        "texto_opcion": "Nothing; Databricks infers determinism for Python UDFs by analyzing the function body when the function is created",
-        "es_correcta": false,
-        "explicacion": "Determinism is derived from the body only for SQL functions; for Python functions the default is `NOT DETERMINISTIC`."
-      },
-      {
-        "texto_opcion": "Add `CONTAINS SQL` to the definition, which tells the optimizer that the function can be constant-folded like a built-in expression",
-        "es_correcta": false,
-        "explicacion": "`CONTAINS SQL`/`READS SQL DATA` describe whether the function reads data from tables; they do not declare determinism."
-      },
-      {
-        "texto_opcion": "Recreate it with the `DETERMINISTIC` clause, because Python functions default to `NOT DETERMINISTIC` when it is omitted",
+        "texto_opcion": "A Python UDTF: a class decorated with `@udtf(returnType=\"key: string, value: string\")` whose `eval` method yields one tuple per pair",
         "es_correcta": true,
-        "explicacion": "For Python, Scala and Java functions, the default is `NOT DETERMINISTIC`; the docs recommend adding `DETERMINISTIC` when outputs are consistent so query optimizations can apply."
+        "explicacion": "UDTFs return multiple rows and columns per input; the `eval` method uses `yield` to emit each output row."
       },
       {
-        "texto_opcion": "Add `STRICT ISOLATION`, which keeps one Python process per function so results can be cached between calls",
+        "texto_opcion": "A scalar Python UDF returning a `STRING` with the pairs joined by commas",
         "es_correcta": false,
-        "explicacion": "Strict isolation prevents interference between UDFs; it does not enable result reuse and adds overhead."
+        "explicacion": "A scalar UDF returns exactly one value per input row, not multiple rows."
+      },
+      {
+        "texto_opcion": "A Series-to-scalar Pandas UDF used with `groupBy().agg()`",
+        "es_correcta": false,
+        "explicacion": "That aggregates many rows into one value, the opposite of what is needed."
+      },
+      {
+        "texto_opcion": "A SQL UDF returning `BOOLEAN` applied as a row filter",
+        "es_correcta": false,
+        "explicacion": "Row filters decide which rows are visible; they do not generate new rows."
       }
     ],
     "tags": [
       "1.3",
-      "Unity Catalog Python UDF",
+      "UDFs",
+      "UDTFs"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/udf/python-udtf",
+      "https://docs.databricks.com/aws/en/udf/"
+    ]
+  },
+  {
+    "pregunta": "A Unity Catalog Python UDF `main.util.normalize_country(code STRING)` maps codes with a fixed dictionary, so the same input always returns the same output. It is used heavily in dashboard queries. Which change follows Databricks guidance to let the optimizer improve performance?",
+    "opciones": [
+      {
+        "texto_opcion": "Recreate the function with the `DETERMINISTIC` clause",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends adding `DETERMINISTIC` when a function returns the same output for the same input, which allows query optimizations."
+      },
+      {
+        "texto_opcion": "Convert it to a temporary function so it is cached in each session",
+        "es_correcta": false,
+        "explicacion": "Temporary functions are session-scoped and lose governance; they do not add optimization."
+      },
+      {
+        "texto_opcion": "Add a `COMMENT` describing the dictionary",
+        "es_correcta": false,
+        "explicacion": "A comment documents the function but does not affect optimization."
+      },
+      {
+        "texto_opcion": "Grant `EXECUTE` to `account users` so results can be shared between users",
+        "es_correcta": false,
+        "explicacion": "Privileges control who can call the function, not how it is optimized."
+      }
+    ],
+    "tags": [
+      "1.3",
+      "UDFs",
+      "Unity Catalog functions",
       "DETERMINISTIC"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-sql-function",
       "https://docs.databricks.com/aws/en/udf/unity-catalog"
     ]
   },
@@ -477,71 +473,69 @@
     ]
   },
   {
-    "pregunta": "An engineer tries to create:\n\n```sql\nCREATE FUNCTION main.util.mask_tail(s STRING, keep INT DEFAULT 4)\nRETURNS STRING\nLANGUAGE PYTHON\nAS $$ return None if s is None else '*' * max(len(s) - keep, 0) + s[-keep:] $$;\n```\n\nCallers should be able to omit `keep`. The statement is rejected. Which change produces a function with an optional `keep` argument?",
+    "pregunta": "An engineer writes a scalar Pandas UDF that adds 10% tax to an `amount` column. Which definition is correct?",
     "opciones": [
       {
-        "texto_opcion": "Move `DEFAULT 4` into an `ENVIRONMENT` clause so that the Python runtime supplies it when the argument is omitted",
-        "es_correcta": false,
-        "explicacion": "The `ENVIRONMENT` clause defines dependencies and environment version; it does not provide parameter defaults."
-      },
-      {
-        "texto_opcion": "Implement it as a `LANGUAGE SQL` function, since parameter defaults are supported for SQL functions only",
+        "texto_opcion": "`@pandas_udf(\"double\")` on `def add_tax(v: pd.Series) -> pd.Series: return v * 1.1`",
         "es_correcta": true,
-        "explicacion": "The CREATE FUNCTION reference states that `DEFAULT` is supported for `LANGUAGE SQL` only."
+        "explicacion": "A Series-to-Series Pandas UDF takes a pandas Series and returns a Series of the same length, processed in Arrow batches."
       },
       {
-        "texto_opcion": "Put `keep INT DEFAULT 4` first in the parameter list, because only leading parameters can have default values",
+        "texto_opcion": "`@pandas_udf(\"double\")` on `def add_tax(v: float) -> float: return v * 1.1`",
         "es_correcta": false,
-        "explicacion": "The rule is the opposite: once a parameter has a default, all following parameters must also have defaults; and Python functions do not support defaults at all."
+        "explicacion": "Pandas UDFs operate on pandas Series per batch; scalar Python type hints describe a row-at-a-time function, not a Series-to-Series Pandas UDF."
       },
       {
-        "texto_opcion": "Add `PARAMETER STYLE PANDAS` with a handler, because batch Python functions accept optional arguments",
+        "texto_opcion": "`@udf(\"double\")` on `def add_tax(v: pd.Series) -> pd.Series: return v * 1.1`",
         "es_correcta": false,
-        "explicacion": "Batch style changes how data is passed to the handler; it does not add support for `DEFAULT` parameters."
+        "explicacion": "`@udf` creates a row-at-a-time UDF that receives one value per call, not a Series."
+      },
+      {
+        "texto_opcion": "`@pandas_udf(\"double\")` on `def add_tax(v: pd.Series) -> float: return v.sum() * 1.1`",
+        "es_correcta": false,
+        "explicacion": "Returning a scalar from a Series defines a Series-to-scalar (aggregate) UDF, not a per-row transformation."
       }
     ],
     "tags": [
       "1.3",
       "UDFs",
-      "DEFAULT parameters",
-      "CREATE FUNCTION"
+      "Pandas UDFs"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-sql-function"
+      "https://docs.databricks.com/aws/en/udf/pandas"
     ]
   },
   {
-    "pregunta": "A session-scoped Python UDTF must read every row of an input table and emit one summary row with the total row count and the first argument:\n\n```python\n@udtf(returnType=\"total: int, tag: string\")\nclass CountRows:\n    def __init__(self):\n        self._total = 0\n    def eval(self, tag, row: Row):\n        self._tag = tag\n        self._total += 1\n    ____________\n```\n\nIt is called as `SELECT * FROM count_rows('daily', TABLE(events))`. What completes the class?",
+    "pregunta": "An engineer must process each partition of a DataFrame with pandas code that filters rows and sometimes emits extra rows, so the output length differs from the input. No grouping is needed. Which API fits?",
     "opciones": [
       {
-        "texto_opcion": "`def finish(self): return [(self._total, self._tag)]`",
-        "es_correcta": false,
-        "explicacion": "The UDTF lifecycle method that runs after all rows is `terminate`, and output rows are produced with `yield`."
-      },
-      {
-        "texto_opcion": "`def analyze(self): yield self._total, self._tag`",
-        "es_correcta": false,
-        "explicacion": "`analyze` is a static method that computes the output schema at call time; it does not emit result rows."
-      },
-      {
-        "texto_opcion": "`def terminate(self): yield self._total, self._tag`",
+        "texto_opcion": "`df.mapInPandas(func, schema)`, where `func` takes and yields an iterator of pandas DataFrames",
         "es_correcta": true,
-        "explicacion": "`eval` runs once per input-table row and `terminate` runs once at the end; either can yield rows, and state kept in the instance can be emitted from `terminate`."
+        "explicacion": "`mapInPandas` transforms an iterator of pandas DataFrames into another and can return output of arbitrary length."
       },
       {
-        "texto_opcion": "`def eval_end(self): return self._total, self._tag`",
+        "texto_opcion": "A Series-to-Series Pandas UDF applied with `withColumn`",
         "es_correcta": false,
-        "explicacion": "There is no `eval_end` method; rows are yielded from `eval` or from `terminate`."
+        "explicacion": "Series-to-Series UDFs must return the same number of rows as their input."
+      },
+      {
+        "texto_opcion": "`df.groupBy(...).applyInPandas(func, schema)`",
+        "es_correcta": false,
+        "explicacion": "`applyInPandas` is for grouped data; the requirement has no grouping and would force an unnecessary shuffle."
+      },
+      {
+        "texto_opcion": "A SQL UDF called in a `SELECT` list",
+        "es_correcta": false,
+        "explicacion": "A scalar SQL UDF returns one value per row and cannot add or remove rows."
       }
     ],
     "tags": [
       "1.3",
-      "Python UDTF",
-      "Table arguments",
-      "terminate"
+      "UDFs",
+      "Pandas function APIs"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/udf/python-udtf"
+      "https://docs.databricks.com/aws/en/pandas/pandas-function-apis"
     ]
   },
   {
@@ -579,105 +573,106 @@
     ]
   },
   {
-    "pregunta": "On a serverless SQL warehouse, an engineer creates a scalar Unity Catalog Python UDF that loads a lookup dictionary once and then uses it for each call:\n\n```sql\nCREATE FUNCTION main.util.region_of(code STRING) RETURNS STRING\nLANGUAGE PYTHON\nHANDLER 'lookup'\nAS $$\nREGIONS = {\"DE\": \"EMEA\", \"US\": \"AMER\", \"JP\": \"APAC\"}\ndef lookup(code):\n    return REGIONS.get(code)\n$$;\n```\n\nThe function does not work as intended. What must be added?",
+    "pregunta": "A team needs a governed Python function that analysts can call from SQL warehouses and that processes rows in pandas batches to reduce per-row overhead, while keeping one output row per input row. What should they create?",
     "opciones": [
       {
-        "texto_opcion": "`DETERMINISTIC`, because the warehouse re-initializes module-level code for every row unless the function is deterministic",
-        "es_correcta": false,
-        "explicacion": "Determinism affects optimizations such as caching; initialization code runs once per Python environment regardless."
-      },
-      {
-        "texto_opcion": "`PARAMETER STYLE PANDAS`, because `HANDLER` can only be used with batch Python UDFs that receive iterators of Series",
-        "es_correcta": false,
-        "explicacion": "Since Databricks Runtime 18.1, `HANDLER` is also valid for row-at-a-time scalar Python UDFs; the missing piece is the environment version."
-      },
-      {
-        "texto_opcion": "`ENVIRONMENT (environment_version = '6')`, which scalar Python UDFs with a named handler need on SQL warehouses",
+        "texto_opcion": "A Batch Unity Catalog Python UDF using `PARAMETER STYLE PANDAS` and a `HANDLER` that yields a Series per batch",
         "es_correcta": true,
-        "explicacion": "The UC UDF docs state that on serverless compute and pro/serverless SQL warehouses, a scalar UDF with a named handler must explicitly set `environment_version` to 6 or above; code outside the handler then runs once per environment."
+        "explicacion": "Batch Unity Catalog Python UDFs are governed, run on SQL warehouses and process data in pandas batches with 1:1 row parity."
       },
       {
-        "texto_opcion": "`STRICT ISOLATION`, because module-level variables such as `REGIONS` are only kept when each UDF runs in its own environment",
+        "texto_opcion": "A session-scoped `@pandas_udf` registered in a notebook",
         "es_correcta": false,
-        "explicacion": "Code outside the handler runs when each Python environment initializes the UDF; strict isolation is for UDFs that execute code or change system state."
+        "explicacion": "Session-scoped UDFs are not visible to SQL warehouses or other users."
+      },
+      {
+        "texto_opcion": "A Unity Catalog SQL table function returning `TABLE(...)`",
+        "es_correcta": false,
+        "explicacion": "A table function returns a set of rows in `FROM`, not a per-row batch-processed value, and is written in SQL."
+      },
+      {
+        "texto_opcion": "`applyInPandas` exposed through a view",
+        "es_correcta": false,
+        "explicacion": "`applyInPandas` is a DataFrame API and cannot be called by analysts from SQL."
       }
     ],
     "tags": [
       "1.3",
-      "Unity Catalog Python UDF",
-      "Named handler",
-      "environment_version"
+      "UDFs",
+      "Unity Catalog functions",
+      "Batch Python UDFs"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/udf/unity-catalog",
-      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-sql-function"
+      "https://docs.databricks.com/aws/en/udf/python-batch-udf",
+      "https://docs.databricks.com/aws/en/udf/"
     ]
   },
   {
-    "pregunta": "A Batch Unity Catalog Python UDF is defined as follows:\n\n```sql\nCREATE FUNCTION main.util.flag_outliers(v DOUBLE) RETURNS BOOLEAN\nLANGUAGE PYTHON\nPARAMETER STYLE PANDAS\nHANDLER 'h'\nAS $$\nimport pandas as pd\ndef h(batches):\n    for s in batches:\n        s = s.dropna()\n        yield (s - s.mean()).abs() > 3 * s.std()\n$$;\n```\n\nQueries over columns containing NULLs fail. What is wrong?",
+    "pregunta": "A Batch Unity Catalog Python UDF is defined as follows:\n\n```sql\nCREATE FUNCTION main.util.flag_outliers(v DOUBLE) RETURNS BOOLEAN\nLANGUAGE PYTHON\nPARAMETER STYLE PANDAS\nHANDLER 'h'\nAS $$\ndef h(batches):\n    for s in batches:\n        s = s.dropna()\n        yield (s - s.mean()).abs() > 3 * s.std()\n$$;\n```\n\nQueries over columns that contain NULLs fail. What is wrong?",
     "opciones": [
       {
-        "texto_opcion": "`PARAMETER STYLE PANDAS` requires at least two parameters, so a single-argument UDF must use the scalar style",
-        "es_correcta": false,
-        "explicacion": "Batch UDFs support a single parameter, in which case the handler receives an iterator over a `pandas.Series`."
-      },
-      {
-        "texto_opcion": "The handler must `return` a single Series rather than `yield`, because a batch UDF is called once per partition",
-        "es_correcta": false,
-        "explicacion": "The handler accepts an iterator of batches and yields a Series per batch; yielding is the documented contract."
-      },
-      {
-        "texto_opcion": "Batch UDFs cannot return `BOOLEAN`, so the return type must be changed to `STRING` and parsed by the caller",
-        "es_correcta": false,
-        "explicacion": "Nothing restricts the return type to strings; the failure comes from the mismatched row count."
-      },
-      {
-        "texto_opcion": "The handler drops rows, but a batch UDF must yield a Series with the same number of rows as each input batch",
+        "texto_opcion": "The handler drops rows, but each yielded Series must have the same number of rows as its input batch",
         "es_correcta": true,
-        "explicacion": "Batch UC Python UDFs must return the same number of rows as the input; the handler yields one Series per batch with matching length, and NULLs arrive as pandas missing values to handle."
+        "explicacion": "Batch UDFs keep 1:1 input/output row parity; `dropna()` shortens the Series, so the output no longer matches the batch."
+      },
+      {
+        "texto_opcion": "A batch UDF must `return` one Series instead of yielding per batch",
+        "es_correcta": false,
+        "explicacion": "Batch UDF handlers take an iterator of batches and yield one output per batch."
+      },
+      {
+        "texto_opcion": "Batch UDFs cannot return `BOOLEAN`",
+        "es_correcta": false,
+        "explicacion": "The return type is not the issue; the row count mismatch is."
+      },
+      {
+        "texto_opcion": "`PARAMETER STYLE PANDAS` requires at least two parameters",
+        "es_correcta": false,
+        "explicacion": "Batch UDFs can take a single parameter."
       }
     ],
     "tags": [
       "1.3",
-      "Batch Unity Catalog Python UDF",
-      "Handler contract"
+      "UDFs",
+      "Unity Catalog functions",
+      "Batch Python UDFs"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/udf/python-batch-udf"
     ]
   },
   {
-    "pregunta": "A Unity Catalog Python UDF calls an internal enrichment API with `requests.get(\"https://enrich.corp.example:8443/v1/...\")`. It works when the engineer calls the API from a dedicated-access cluster notebook, but when the UDF runs in a serverless job, calls time out. The API's hostname is resolvable and allowed by the workspace's network rules. What is the most likely cause?",
+    "pregunta": "A Python function that explodes a JSON array into one row per element is used in several notebooks. The team now wants analysts on SQL warehouses to call it in a `FROM` clause, governed by Unity Catalog permissions. What should they create?",
     "opciones": [
       {
-        "texto_opcion": "The UDF must be marked `NOT DETERMINISTIC` before it can open network connections from serverless compute",
-        "es_correcta": false,
-        "explicacion": "Python UDFs default to `NOT DETERMINISTIC` already; determinism does not govern network access."
-      },
-      {
-        "texto_opcion": "The `requests` library is not available in the UDF environment, so it must be added through the `ENVIRONMENT` clause",
-        "es_correcta": false,
-        "explicacion": "A missing library would fail with an import error, not a network timeout."
-      },
-      {
-        "texto_opcion": "On serverless compute, Python UDFs can only use network ports 80, 443 and 53, so traffic to port 8443 is blocked",
+        "texto_opcion": "A Unity Catalog Python UDTF: `CREATE FUNCTION ... RETURNS TABLE (...) LANGUAGE PYTHON HANDLER '<class>'`",
         "es_correcta": true,
-        "explicacion": "The UC UDF docs state that Python UDFs allow TCP/UDP traffic over ports 80, 443 and 53 on serverless compute and standard access mode compute."
+        "explicacion": "Unity Catalog UDTFs are governed objects invoked in a `FROM` clause and are supported on SQL warehouses."
       },
       {
-        "texto_opcion": "Unity Catalog Python UDFs cannot make outbound HTTP calls at all, so the logic must move to a session-scoped UDF",
+        "texto_opcion": "A session-scoped `@udtf` class registered with `spark.udtf.register` in a notebook",
         "es_correcta": false,
-        "explicacion": "The docs show a UC Python UDF calling an external API with `requests`; outbound calls are allowed on the permitted ports."
+        "explicacion": "Session-scoped UDTFs are isolated to the current notebook or job and are not available on SQL warehouses."
+      },
+      {
+        "texto_opcion": "A scalar Unity Catalog Python UDF returning `ARRAY<STRING>`",
+        "es_correcta": false,
+        "explicacion": "A scalar UDF returns one value per row; it cannot be used as a table in `FROM`."
+      },
+      {
+        "texto_opcion": "A view over the source table with a `LATERAL VIEW` placeholder",
+        "es_correcta": false,
+        "explicacion": "A view cannot hold the Python parsing logic."
       }
     ],
     "tags": [
       "1.3",
-      "Unity Catalog Python UDF",
-      "External APIs",
-      "Network"
+      "UDFs",
+      "UDTFs",
+      "Unity Catalog functions"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/udf/unity-catalog"
+      "https://docs.databricks.com/aws/en/udf/udtf-unity-catalog"
     ]
   },
   {
@@ -715,38 +710,37 @@
     ]
   },
   {
-    "pregunta": "A session-scoped PySpark UDF loads a 2.5 GB lookup structure into each Python worker and works on a classic dedicated cluster with large workers. After the notebook moves to serverless compute, the query fails with `UDF_PYSPARK_USER_CODE_ERROR.MEMORY_LIMIT_SERVERLESS`. An engineer proposes switching the notebook's Environment **Memory** setting to high memory.\n\nWhat should the team know?",
+    "pregunta": "An engineer creates `main.utils.clean_sku` and runs `GRANT EXECUTE ON FUNCTION main.utils.clean_sku TO analysts`. Analysts still cannot call the function. Assuming no other grants, what else do they need?",
     "opciones": [
       {
-        "texto_opcion": "High memory raises REPL memory only; each serverless UDF sandbox is capped at 1 GiB, so reduce the UDF's memory footprint",
+        "texto_opcion": "`USE CATALOG` on `main` and `USE SCHEMA` on `main.utils`",
         "es_correcta": true,
-        "explicacion": "The Python UDF page states the serverless limit is 1 GiB per sandbox, managed by Databricks, raising `MEMORY_LIMIT_SERVERLESS`. The serverless dependencies page says the high memory setting increases REPL memory, not Spark session memory."
+        "explicacion": "To run a Unity Catalog UDF, users need `EXECUTE` on the function plus usage on its schema and catalog."
       },
       {
-        "texto_opcion": "Lower `spark.sql.execution.arrow.maxRecordsPerBatch` so that each Python worker holds fewer rows and stays below the serverless limit",
+        "texto_opcion": "`SELECT` on the function",
         "es_correcta": false,
-        "explicacion": "Smaller Arrow batches reduce the rows per batch, but each worker still loads the 2.5 GB lookup structure, which alone exceeds the 1 GiB per-sandbox limit on serverless compute."
+        "explicacion": "Functions are granted with `EXECUTE`, not `SELECT`."
       },
       {
-        "texto_opcion": "High memory raises the limit for every Python process in the session, including UDF workers, from 1 GiB to 32 GB, which fixes the error",
+        "texto_opcion": "`MODIFY` on `main.utils`",
         "es_correcta": false,
-        "explicacion": "High memory increases REPL memory to 32 GB total; it does not change the 1 GiB per-sandbox UDF limit that Databricks manages on serverless compute."
+        "explicacion": "`MODIFY` lets users change data in tables; it is not required to call a function."
       },
       {
-        "texto_opcion": "Convert the lookup to a broadcast variable with `sc.broadcast()`, which serverless stores outside the UDF sandbox",
+        "texto_opcion": "Ownership of the function",
         "es_correcta": false,
-        "explicacion": "PySpark UDFs on serverless compute and standard access mode do not support broadcast variables."
+        "explicacion": "Ownership is not required; `EXECUTE` plus catalog and schema usage is enough."
       }
     ],
     "tags": [
       "1.3",
-      "Python UDF",
-      "serverless",
-      "memory limit"
+      "UDFs",
+      "Unity Catalog functions",
+      "Privileges"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/udf/python",
-      "https://docs.databricks.com/aws/en/compute/serverless/dependencies"
+      "https://docs.databricks.com/aws/en/udf/unity-catalog"
     ]
   }
 ]

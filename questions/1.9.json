@@ -169,37 +169,36 @@
     ]
   },
   {
-    "pregunta": "An upstream task builds configuration for 1,800 tables (source, target, filters, merge keys). The serialized JSON is about 400 KB. A For each task must process the tables with concurrency 20, and each iteration needs its own table's full configuration.\n\nWhich design works within Lakeflow Jobs limits?",
+    "pregunta": "An upstream task builds per-table configuration (source, target, filters, merge keys) for 1,800 tables. The serialized JSON is far larger than what a task value or job parameter can hold. A For each task must process every table, and each iteration needs its own table's configuration. What design should the engineer use?",
     "opciones": [
       {
-        "texto_opcion": "Pass the JSON through a job parameter `{{job.parameters.config}}` set by the upstream task, because job parameters have no size limit",
-        "es_correcta": false,
-        "explicacion": "Job parameter values are limited to 10,000 characters, and a task cannot change job parameters during a run anyway."
-      },
-      {
-        "texto_opcion": "Set the full JSON array as a task value and use `{{tasks.build_cfg.values.config}}` as the For each inputs, so the reference resolves at run time",
-        "es_correcta": false,
-        "explicacion": "Task value references can resolve to at most about 48 KB, and this array is about 400 KB."
-      },
-      {
-        "texto_opcion": "Split the array into 10 chunks and use an outer For each over the chunks whose nested task is a second For each over that chunk's tables",
-        "es_correcta": false,
-        "explicacion": "A For each task cannot have another For each task as its nested task."
-      },
-      {
-        "texto_opcion": "Store the configuration in a Delta control table or JSON file, pass only table keys as inputs, and look up `{{input}}` in the nested task",
+        "texto_opcion": "Store the configuration in a Delta control table or JSON file, pass only table keys as Inputs, and look up each `{{input}}` in the nested task",
         "es_correcta": true,
-        "explicacion": "When parameter data is too large to pass directly, store it outside the job and pass a lookup key to each iteration."
+        "explicacion": "For parameter arrays larger than the allowed size, Databricks documents passing a lookup key and reading the full configuration from a larger config file or table."
+      },
+      {
+        "texto_opcion": "Pass the full JSON as a job parameter, because job parameters have no size limit",
+        "es_correcta": false,
+        "explicacion": "Job parameter values are size-limited, so a very large configuration cannot be passed this way."
+      },
+      {
+        "texto_opcion": "Use an outer For each task over chunks whose nested task is a second For each task",
+        "es_correcta": false,
+        "explicacion": "A For each task cannot be the nested task of another For each task."
+      },
+      {
+        "texto_opcion": "Hard-code the JSON in the For each Inputs box",
+        "es_correcta": false,
+        "explicacion": "The Inputs text box is limited in size and a hard-coded list would not reflect the upstream task's output."
       }
     ],
     "tags": [
       "1.9",
-      "Lakeflow Jobs",
       "For each",
-      "Task values",
-      "Limits"
+      "Lookup table"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/for-each",
       "https://docs.databricks.com/aws/en/jobs/tasks/for-each-lookup-example"
     ]
   },
@@ -239,37 +238,37 @@
     ]
   },
   {
-    "pregunta": "A validation notebook sets a Python boolean:\n\n```python\ndbutils.jobs.taskValues.set(key=\"is_valid\", value=all_checks_passed)\n```\n\nA downstream If/else condition task must route to `load_gold` when validation passed. A teammate configured the condition as `{{tasks.validate.values.is_valid}}` `==` `True`, and the true branch never runs even when every check passes. Which condition configuration behaves correctly?",
+    "pregunta": "An If/else condition task `has_new_data` checks whether new files arrived. When it evaluates to true, `transform` must run; when it evaluates to false, `notify_no_data` must run instead. How should `notify_no_data` be configured?",
     "opciones": [
       {
-        "texto_opcion": "`{{tasks.validate.values.is_valid}}` `==` `true`, because boolean task values become the strings \"true\" or \"false\"",
+        "texto_opcion": "Set its **Depends on** to `has_new_data (false)`",
         "es_correcta": true,
-        "explicacion": "The If/else documentation states that non-numeric values are serialized to strings and treated as strings, and a boolean task value is serialized to \"true\" or \"false\". Since `==` is a string comparison, the right operand must be the lowercase string `true`."
+        "explicacion": "Tasks that depend on an If/else task default to the (true) outcome; selecting <task-name> (false) makes a task run when the condition evaluates to false."
       },
       {
-        "texto_opcion": "`{{tasks.validate.values.is_valid}}` `==` `\"True\"` with quotes, because the right operand must be a quoted Python literal",
+        "texto_opcion": "Set its **Depends on** to `has_new_data` and Run if to `AT_LEAST_ONE_FAILED`",
         "es_correcta": false,
-        "explicacion": "The operand is compared as a raw string; the serialized value is lowercase `true`, so `\"True\"` (with or without quotes) does not match it."
+        "explicacion": "A false condition outcome is not a task failure, so a failure-based Run if would not trigger the task."
       },
       {
-        "texto_opcion": "`{{tasks.validate.values.is_valid}}` `>=` `1`, because booleans are converted to 1 and 0 for numeric comparison",
+        "texto_opcion": "Add a second If/else task with the opposite condition and no dependency on `has_new_data`",
         "es_correcta": false,
-        "explicacion": "Booleans are serialized to the strings \"true\"/\"false\", not to numbers, so a numeric comparison against 1 does not reflect the validation result."
+        "explicacion": "This duplicates logic; the documented way is to depend on the (false) outcome of the same If/else task."
       },
       {
-        "texto_opcion": "`{{tasks.validate.output.is_valid}}` `==` `True`, because boolean task values are exposed under the `output` namespace",
+        "texto_opcion": "Set its **Depends on** to `transform` with Run if `ALL_DONE`",
         "es_correcta": false,
-        "explicacion": "Task values are referenced with `tasks.<task>.values.<key>`; the `output` namespace is for SQL task results and other task-specific outputs, and the capitalized `True` would still not match."
+        "explicacion": "When the condition is false, transform is excluded, and a task whose dependencies are all excluded is excluded too."
       }
     ],
     "tags": [
       "1.9",
       "If/else",
-      "task values",
-      "boolean"
+      "False branch"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/jobs/tasks/if-else"
+      "https://docs.databricks.com/aws/en/jobs/if-else",
+      "https://docs.databricks.com/aws/en/jobs/run-if"
     ]
   },
   {
@@ -308,72 +307,70 @@
     ]
   },
   {
-    "pregunta": "A metadata-driven job uses a SQL task `list_tables` that runs `SELECT src, tgt, merge_key FROM ops.ingest_control WHERE active`. A For each task uses `{{tasks.list_tables.output.rows}}` as Inputs and the nested notebook reads `{{input.src}}`. It worked for months, but after onboarding a new business unit the control table has 2,600 active rows and the job no longer processes every active table. What is the best change?",
+    "pregunta": "A metadata-driven job has a SQL task `list_tables` that runs `SELECT src, tgt FROM ops.ingest_control WHERE active`. A For each task must run an ingestion notebook once per returned row. How should the For each task and its nested task be configured?",
     "opciones": [
       {
-        "texto_opcion": "Replace `output.rows` with `output.first_row`, which returns the complete result set as one JSON array",
-        "es_correcta": false,
-        "explicacion": "`output.first_row` returns only the first row of the SQL task output and is subject to the same limits."
-      },
-      {
-        "texto_opcion": "Keep each For each input under 1,000 rows, for example by batching the control table or passing lookup keys",
+        "texto_opcion": "Inputs `{{tasks.list_tables.output.rows}}`; the nested task reads `{{input.src}}` and `{{input.tgt}}`",
         "es_correcta": true,
-        "explicacion": "SQL task output referenced through dynamic values is limited to 1,000 rows and 48 KB, so 2,600 rows cannot be passed as Inputs; the For each docs recommend passing a lookup to a larger config when parameters exceed the limit."
+        "explicacion": "output.rows exposes the rows of an upstream SQL task, and {{input.<key>}} references fields of each object passed to an iteration."
       },
       {
-        "texto_opcion": "Store the rows in a job parameter, since job parameter values have no size limit when referenced as `{{job.parameters.<name>}}`",
+        "texto_opcion": "Inputs `{{tasks.list_tables.output.first_row}}`; the nested task reads `{{input}}`",
         "es_correcta": false,
-        "explicacion": "Job parameter values are limited to 10,000 characters according to the For each documentation, far smaller than 2,600 rows of configuration."
+        "explicacion": "first_row returns only the first row of the SQL output, so only one table would be processed."
       },
       {
-        "texto_opcion": "Raise the For each concurrency to 100 so that all 2,600 iterations are scheduled before the SQL output expires",
+        "texto_opcion": "Inputs `{{tasks.list_tables.values.rows}}`; the nested task reads `{{input.src}}`",
         "es_correcta": false,
-        "explicacion": "Concurrency only controls how many iterations run in parallel; it does not change the 1,000-row/48 KB limit on SQL task output."
+        "explicacion": "values references task values set with dbutils.jobs.taskValues.set; a SQL task's result is referenced through output."
+      },
+      {
+        "texto_opcion": "A SQL task cannot feed a For each task; add a Python notebook that rereads the table and sets a task value",
+        "es_correcta": false,
+        "explicacion": "SQL task output can be referenced directly with dynamic value references, which is the documented control-table pattern."
       }
     ],
     "tags": [
       "1.9",
       "For each",
-      "SQL task output",
-      "limits"
+      "SQL task output"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/jobs/dynamic-value-references",
-      "https://docs.databricks.com/aws/en/jobs/tasks/for-each"
+      "https://docs.databricks.com/aws/en/jobs/for-each"
     ]
   },
   {
-    "pregunta": "An engineer pastes a hard-coded JSON array of 450 objects such as `{\"table\": \"sales_eu_daily\", \"mode\": \"merge\"}` (about 13,000 characters) into the **Inputs** box of a For each task and cannot save the task. The list changes rarely, is generated by a Python notebook in the same job, and is well under 48 KB. Which approach follows the documented limits?",
+    "pregunta": "A For each task iterates over this Inputs array: `[{\"table\": \"sales\", \"mode\": \"merge\"}, {\"table\": \"orders\", \"mode\": \"append\"}]`. The nested notebook task needs both the table name and the load mode for its iteration. How should the nested task's parameters be set?",
     "opciones": [
       {
-        "texto_opcion": "Minify the JSON and base64-encode it in Inputs to fit the 5,000-character limit",
-        "es_correcta": false,
-        "explicacion": "Base64 makes the payload larger, not smaller, and Inputs must be a JSON array the For each task can iterate on."
-      },
-      {
-        "texto_opcion": "Split the array into three For each tasks nested inside a parent For each task that iterates over the three chunks",
-        "es_correcta": false,
-        "explicacion": "A For each task cannot be the nested task of another For each task."
-      },
-      {
-        "texto_opcion": "Move the array into a job parameter and set Inputs to `{{job.parameters.tables}}`, since job parameters accept up to 48 KB",
-        "es_correcta": false,
-        "explicacion": "Job parameter values are limited to 10,000 characters, which is below the 13,000-character array."
-      },
-      {
-        "texto_opcion": "Set the list as a task value in the notebook and reference `{{tasks.<task>.values.<key>}}` in Inputs",
+        "texto_opcion": "`table` = `{{input.table}}` and `mode` = `{{input.mode}}`",
         "es_correcta": true,
-        "explicacion": "The Inputs box is limited to 5,000 characters, but a task value reference can resolve to a value up to 48 KB, so referencing a task value set by the upstream notebook fits the 13,000-character list."
+        "explicacion": "When iterating over a list of objects, {{input.<key>}} references individual fields of the current object."
+      },
+      {
+        "texto_opcion": "`table` = `{{input[0]}}` and `mode` = `{{input[1]}}`",
+        "es_correcta": false,
+        "explicacion": "Positional indexing is not the documented syntax; fields of an object are referenced by key with {{input.<key>}}."
+      },
+      {
+        "texto_opcion": "`table` = `{{tasks.for_each.values.table}}` and `mode` = `{{tasks.for_each.values.mode}}`",
+        "es_correcta": false,
+        "explicacion": "Task value references read values set by tasks; the current iteration's value is referenced with {{input}}."
+      },
+      {
+        "texto_opcion": "Only one value can be passed per iteration, so split the array into two For each tasks",
+        "es_correcta": false,
+        "explicacion": "Inputs can be arrays of arbitrarily complex JSON objects, and each field can be referenced."
       }
     ],
     "tags": [
       "1.9",
       "For each",
-      "Inputs",
-      "parameter limits"
+      "Inputs"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/jobs/tasks/for-each"
+      "https://docs.databricks.com/aws/en/jobs/for-each"
     ]
   },
   {
@@ -480,72 +477,71 @@
     ]
   },
   {
-    "pregunta": "During a source-system migration, an engineer disables the task `count_changes` in a job instead of deleting it. That task sets the task value `changed` used by the If/else task `any_changes` (`{{tasks.count_changes.values.changed}} > 0`). The next scheduled run fails at `any_changes`. Which statement explains the behavior?",
+    "pregunta": "A For each task passes each table name to a nested notebook task through a task parameter `table_name` set to `{{input}}`. How does the notebook read the value for its iteration?",
     "opciones": [
       {
-        "texto_opcion": "Disabling a task deletes its stored task values, so the reference became literal text",
-        "es_correcta": false,
-        "explicacion": "Task values are per run; the failure is the documented If/else limitation, not deletion of historical values or literal resolution."
-      },
-      {
-        "texto_opcion": "The If/else task inherits the disabled state and is skipped; the failure comes from the downstream tasks that depend on it",
-        "es_correcta": false,
-        "explicacion": "The documentation says the If/else condition task itself fails, not that it is skipped."
-      },
-      {
-        "texto_opcion": "An If/else condition task fails if the upstream task that provides its condition value is disabled",
+        "texto_opcion": "`dbutils.widgets.get(\"table_name\")`",
         "es_correcta": true,
-        "explicacion": "The Disabled tasks documentation lists as a limitation that an If/else condition task fails when the upstream task providing its condition value is disabled (the same applies to For each inputs)."
+        "explicacion": "Notebook tasks receive parameters as widget values, which the notebook reads with dbutils.widgets.get."
       },
       {
-        "texto_opcion": "Disabled tasks are treated as failed, so `any_changes` was marked Upstream failed by the default Run if `ALL_SUCCESS`",
+        "texto_opcion": "`dbutils.jobs.taskValues.get(taskKey=\"for_each\", key=\"table_name\")`",
         "es_correcta": false,
-        "explicacion": "A disabled parent is not treated as a failure; the If/else failure is a documented limitation tied to the missing condition value."
+        "explicacion": "Task values are values set by upstream tasks; task parameters arrive as widgets."
+      },
+      {
+        "texto_opcion": "`spark.conf.get(\"table_name\")`",
+        "es_correcta": false,
+        "explicacion": "Task parameters are not set as Spark configuration properties."
+      },
+      {
+        "texto_opcion": "`sys.argv[1]`",
+        "es_correcta": false,
+        "explicacion": "Command-line arguments are how Python script tasks receive parameters, not notebook tasks."
       }
     ],
     "tags": [
       "1.9",
-      "disabled tasks",
-      "If/else",
-      "limitations"
+      "For each",
+      "Task parameters"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/jobs/disabled-tasks",
-      "https://docs.databricks.com/aws/en/jobs/tasks/if-else"
+      "https://docs.databricks.com/aws/en/jobs/parameters",
+      "https://docs.databricks.com/aws/en/jobs/notebook"
     ]
   },
   {
-    "pregunta": "An If/else task always takes the false branch, even on runs where task `validate` sets `bad_rows` to `0`. The job JSON shows:\n\n```json\n\"condition_task\": {\n  \"left\": \"{tasks.validate.values.bad_rows}\",\n  \"op\": \"EQUAL_TO\",\n  \"right\": \"0\"\n}\n```\n\nNo error is shown when saving or running the job. What is happening?",
+    "pregunta": "A notebook task `count_rows` computes how many new rows were loaded. A later If/else condition task must branch on that number. How should `count_rows` make the number available?",
     "opciones": [
       {
-        "texto_opcion": "Single braces are not a reference, so the operand stays a literal string that never equals \"0\"",
+        "texto_opcion": "Call `dbutils.jobs.taskValues.set(key=\"new_rows\", value=n)` and reference `{{tasks.count_rows.values.new_rows}}` in the condition",
         "es_correcta": true,
-        "explicacion": "Dynamic value references use double curly braces. Syntax errors such as missing braces are silently ignored and treated as literal strings, and `EQUAL_TO` performs string comparison, so the literal never equals \"0\"."
+        "explicacion": "Task values pass small values between tasks of a job run and are referenced with {{tasks.<task_name>.values.<key>}}."
       },
       {
-        "texto_opcion": "The reference is valid, but condition tasks evaluate before upstream tasks finish unless `run_if` is `ALL_DONE`",
+        "texto_opcion": "Write the number to a global temporary view that the If/else task queries",
         "es_correcta": false,
-        "explicacion": "Downstream tasks run after their dependencies; the issue is the single-brace syntax, which is silently treated as a literal string."
+        "explicacion": "If/else tasks evaluate operands such as parameters and task values; they do not run queries."
       },
       {
-        "texto_opcion": "Task values can be referenced only from notebook tasks, so the operand is empty",
+        "texto_opcion": "Set a job parameter from inside the notebook with `dbutils.widgets.text`",
         "es_correcta": false,
-        "explicacion": "Task values can be referenced with dynamic value references by all tasks that support parameters, and If/else operands explicitly support task values."
+        "explicacion": "Creating a widget in a notebook does not change job parameters for later tasks."
       },
       {
-        "texto_opcion": "`EQUAL_TO` compares numerically and the task value is serialized as a string, so the operand types never match",
+        "texto_opcion": "Print the number; the If/else task reads the last line of the notebook output",
         "es_correcta": false,
-        "explicacion": "`==`/`EQUAL_TO` performs string comparison; the problem is that the left operand never resolves because of the missing brace."
+        "explicacion": "Notebook output is not an operand for If/else tasks; task values are the documented mechanism."
       }
     ],
     "tags": [
       "1.9",
-      "dynamic value references",
-      "troubleshooting"
+      "If/else",
+      "Task values"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/jobs/dynamic-value-references",
-      "https://docs.databricks.com/aws/en/jobs/tasks/if-else"
+      "https://docs.databricks.com/aws/en/jobs/task-values",
+      "https://docs.databricks.com/aws/en/jobs/if-else"
     ]
   },
   {
@@ -583,37 +579,36 @@
     ]
   },
   {
-    "pregunta": "A job is triggered by a table update trigger in production, but operators also start it with **Run now with different parameters** for ad hoc reprocessing. On manual runs only, an extra task `notify_manual_run` must execute. The team wants to branch on how the run was started, without adding a job parameter that someone could forget to set. Which If/else configuration is correct?",
+    "pregunta": "A notebook task `dq` sets the task value `error_rate`, for example `0.07`. Downstream, `publish` must run only when the error rate is at most 5%; otherwise `quarantine` must run. Which design fits?",
     "opciones": [
       {
-        "texto_opcion": "`{{job.trigger.type}}` `==` `manual`",
-        "es_correcta": false,
-        "explicacion": "`manual` is not one of the documented values for `job.trigger.type`; manual runs report `one_time`."
-      },
-      {
-        "texto_opcion": "`{{job.trigger.table_update.updated_tables}}` `==` `[]`",
-        "es_correcta": false,
-        "explicacion": "This reference is populated when a table update trigger is configured; checking for an empty list is not a documented way to detect manual runs."
-      },
-      {
-        "texto_opcion": "`{{job.repair_count}}` `>` `0`",
-        "es_correcta": false,
-        "explicacion": "`job.repair_count` counts repair attempts on the run; a manual Run now is not a repair, so this does not detect manual runs."
-      },
-      {
-        "texto_opcion": "`{{job.trigger.type}}` `==` `one_time`",
+        "texto_opcion": "An If/else task `{{tasks.dq.values.error_rate}} <= 0.05`; `publish` depends on (true) and `quarantine` on (false)",
         "es_correcta": true,
-        "explicacion": "The `{{job.trigger.type}}` dynamic value reference returns the trigger type of the run, with documented values including periodic, one_time, run_job_task, file_arrival, continuous, table and model; a manual run is one_time."
+        "explicacion": "The <= operator compares operands numerically, and dependent tasks can be attached to the true and false outcomes of the If/else task."
+      },
+      {
+        "texto_opcion": "An If/else task `{{tasks.dq.values.error_rate}} == 0.05`; `publish` depends on (true)",
+        "es_correcta": false,
+        "explicacion": "== performs a string comparison of the exact value; it would only be true when the rate equals 0.05 exactly."
+      },
+      {
+        "texto_opcion": "Make `dq` fail when the rate is above 5%, set `publish` to Run if `ALL_SUCCESS` and `quarantine` to `ALL_DONE`",
+        "es_correcta": false,
+        "explicacion": "ALL_DONE runs quarantine every time, and raising errors to drive branching marks the run as failed."
+      },
+      {
+        "texto_opcion": "A For each task over `{{tasks.dq.values.error_rate}}` that runs `publish`",
+        "es_correcta": false,
+        "explicacion": "For each loops over an array of inputs; it does not evaluate a condition."
       }
     ],
     "tags": [
       "1.9",
-      "dynamic value references",
-      "trigger type",
-      "If/else"
+      "If/else",
+      "Numeric comparison"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/jobs/dynamic-value-references"
+      "https://docs.databricks.com/aws/en/jobs/if-else"
     ]
   },
   {
@@ -687,37 +682,38 @@
     ]
   },
   {
-    "pregunta": "Task `audit` calls `dbutils.jobs.taskValues.set(key=\"failed_tables\", value=failed)`, where `failed` is a Python list such as `[\"orders\", \"refunds\"]` or `[]`. An If/else condition task uses `{{tasks.audit.values.failed_tables}}` `!=` `[]` to route to `alert_team`. The If/else task fails on every run instead of evaluating to true or false. What is the documented cause and fix?",
+    "pregunta": "Task `find_tables` sets two task values: `tables`, a list of tables with new data, and `n_tables`, its length. When `n_tables` is 0, the job must skip the loading step entirely instead of starting a loop with no inputs. Which design meets the requirement?",
     "opciones": [
       {
-        "texto_opcion": "The `!=` operator compares operands numerically, so a list cannot be compared; switch the operator to `==` and compare against `null`",
-        "es_correcta": false,
-        "explicacion": "`==` and `!=` perform string comparison, and the problem is the list type of the task value, not the operator."
-      },
-      {
-        "texto_opcion": "Task values cannot hold lists; store the list in a Delta table and have the If/else task query that table directly",
-        "es_correcta": false,
-        "explicacion": "Task values can hold lists (they are used as For each inputs); an If/else task cannot run a query, and the issue is only that lists are not valid operands."
-      },
-      {
-        "texto_opcion": "Only numeric, string and boolean task values are valid operands; set a count like `len(failed)` and compare it with `>` `0`",
+        "texto_opcion": "An If/else task `{{tasks.find_tables.values.n_tables}} > 0`, with a For each task over `{{tasks.find_tables.values.tables}}` depending on its (true) outcome",
         "es_correcta": true,
-        "explicacion": "When referencing task values in an operand, only numeric, string and boolean values are allowed; any other type causes the condition expression to fail. A numeric count compared with `>` performs a numeric comparison."
+        "explicacion": "If/else conditions route the graph based on a task value, and the For each task takes its Inputs from the upstream task value."
       },
       {
-        "texto_opcion": "Wrap the reference in single braces, `{tasks.audit.values.failed_tables}`, so the list is serialized to a string before comparison",
+        "texto_opcion": "A For each task over `{{tasks.find_tables.values.n_tables}}` with concurrency 0 when there are no tables",
         "es_correcta": false,
-        "explicacion": "Single braces are not a dynamic value reference; the operand would stay a literal string and the routing would be wrong."
+        "explicacion": "n_tables is a number, not the array to iterate over, and concurrency does not decide whether the loop runs."
+      },
+      {
+        "texto_opcion": "A For each task whose nested task is an If/else task that checks `{{input}}`",
+        "es_correcta": false,
+        "explicacion": "This still starts the loop and does not branch on the number of tables; the check belongs before the loop."
+      },
+      {
+        "texto_opcion": "Set Run if `AT_LEAST_ONE_SUCCESS` on the For each task",
+        "es_correcta": false,
+        "explicacion": "Run if conditions depend on upstream task success or failure, not on the value of a task value."
       }
     ],
     "tags": [
       "1.9",
-      "Lakeflow Jobs",
       "If/else",
+      "For each",
       "Task values"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/jobs/if-else",
+      "https://docs.databricks.com/aws/en/jobs/for-each",
       "https://docs.databricks.com/aws/en/jobs/task-values"
     ]
   },
