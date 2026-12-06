@@ -33,35 +33,37 @@
     ]
   },
   {
-    "pregunta": "A team sets up Lakeflow Connect ingestion from SQL Server. Finance asks why the bill shows both classic and serverless Lakeflow pipelines DBUs for this one source, and the platform team asks whether it could run in a serverless-only workspace. Which answer is correct?",
+    "pregunta": "A team ingests a SQL Server database with a Lakeflow Connect managed connector. Finance asks why the bill shows both classic compute and serverless Lakeflow pipelines DBUs for this one source. Which explanation is correct?",
     "opciones": [
       {
-        "texto_opcion": "The classic DBUs come from a SQL warehouse that stages rows before writing to Delta, so a serverless warehouse removes them",
-        "es_correcta": false,
-        "explicacion": "No SQL warehouse is involved; the classic charges are from the ingestion gateway."
-      },
-      {
-        "texto_opcion": "The gateway runs serverless, while the pipeline uses classic Photon compute for streaming table writes; either type of workspace works",
-        "es_correcta": false,
-        "explicacion": "The roles are reversed: the gateway is the component that needs classic compute."
-      },
-      {
-        "texto_opcion": "The initial snapshot runs on classic compute, then the connector switches to serverless for change capture; a serverless-only workspace works",
-        "es_correcta": false,
-        "explicacion": "The split is by component (gateway vs pipeline), not by load phase, and the gateway needs classic compute."
-      },
-      {
-        "texto_opcion": "Gateway on classic compute stages changes; pipeline on serverless applies them; serverless-only workspaces cannot host it",
+        "texto_opcion": "The ingestion gateway runs continuously on classic compute to capture changes, and the ingestion pipeline runs on serverless to apply them",
         "es_correcta": true,
-        "explicacion": "For database connectors, gateways run on classic compute and ingestion pipelines on serverless; gateways cannot be deployed in workspaces without classic compute."
+        "explicacion": "For database connectors, the gateway runs on classic compute and the ingestion pipeline runs on serverless compute, so both charges appear."
+      },
+      {
+        "texto_opcion": "The initial snapshot runs on classic compute; after that, everything moves to serverless",
+        "es_correcta": false,
+        "explicacion": "The gateway keeps running on classic compute continuously, not only during the snapshot."
+      },
+      {
+        "texto_opcion": "A SQL warehouse stages the rows before they are written to Delta",
+        "es_correcta": false,
+        "explicacion": "Changes are staged in a Unity Catalog volume by the gateway; no SQL warehouse is involved."
+      },
+      {
+        "texto_opcion": "The destination streaming tables are refreshed by a separate classic cluster",
+        "es_correcta": false,
+        "explicacion": "The ingestion pipeline that writes the destination tables runs on serverless compute."
       }
     ],
     "tags": [
       "2.3",
       "Lakeflow Connect",
-      "Architecture"
+      "architecture",
+      "cost"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/cdc-overview",
       "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/faq"
     ]
   },
@@ -99,27 +101,27 @@
     ]
   },
   {
-    "pregunta": "A MySQL server on Amazon RDS will be ingested with Lakeflow Connect. Its current settings are `binlog_format = MIXED`, `binlog_row_image = MINIMAL` and `binlog_row_value_options = PARTIAL_JSON`. Which changes are required?",
+    "pregunta": "An Amazon RDS for MySQL server will be ingested with Lakeflow Connect. It currently uses `binlog_format = MIXED` and `binlog_row_image = MINIMAL`. What must the DBA change?",
     "opciones": [
       {
-        "texto_opcion": "Set `ROW` and `FULL`, but keep `PARTIAL_JSON` so JSON column updates do not bloat the binary logs",
-        "es_correcta": false,
-        "explicacion": "`PARTIAL_JSON` is explicitly not supported; `binlog_row_value_options` must be empty."
-      },
-      {
-        "texto_opcion": "Set `binlog_format = ROW` only; the row image and row value options do not affect binlog-based change capture",
-        "es_correcta": false,
-        "explicacion": "The connector also requires `binlog_row_image = FULL` and empty `binlog_row_value_options`."
-      },
-      {
-        "texto_opcion": "Set `binlog_format = ROW`, set `binlog_row_image = FULL`, and leave `binlog_row_value_options` empty",
+        "texto_opcion": "Set `binlog_format = ROW` and `binlog_row_image = FULL`",
         "es_correcta": true,
-        "explicacion": "The MySQL connector requires ROW format, FULL row images and empty row value options; PARTIAL_JSON is not supported."
+        "explicacion": "The MySQL connector uses binlog replication and requires binary logging with ROW format and FULL row images."
       },
       {
-        "texto_opcion": "Keep `MIXED`, which logs row events for most DML, and set `binlog_row_image = FULL` so updates carry all columns",
+        "texto_opcion": "Set `binlog_format = ROW` only; the row image does not matter",
         "es_correcta": false,
-        "explicacion": "The binlog format must be ROW; MIXED can log some changes as statements."
+        "explicacion": "The connector also requires binlog_row_image = FULL."
+      },
+      {
+        "texto_opcion": "Keep `MIXED` and set `binlog_row_image = FULL`",
+        "es_correcta": false,
+        "explicacion": "MIXED can log changes as statements; the connector requires ROW format."
+      },
+      {
+        "texto_opcion": "Disable binary logging and enable change tracking on each table",
+        "es_correcta": false,
+        "explicacion": "Change tracking is a SQL Server feature; the MySQL connector reads changes from the binary log."
       }
     ],
     "tags": [
@@ -165,68 +167,68 @@
     ]
   },
   {
-    "pregunta": "A SQL Server database in an Always On Availability Group is ingested with Lakeflow Connect. Most tables use change tracking; a few without primary keys use Microsoft CDC. The gateway connects through the AG listener. After an unplanned failover to another replica, the platform team asks which tables need a full refresh. What is the correct answer?",
+    "pregunta": "A data engineer must continuously replicate inserts, updates and deletes from an operational SQL Server database into Unity Catalog tables, with minimal custom code and low load on the source. Which approach fits?",
     "opciones": [
       {
-        "texto_opcion": "All tables in the pipeline, because change tracking data is not replicated to secondary nodes",
+        "texto_opcion": "A nightly JDBC read of each full table that overwrites the target",
+        "es_correcta": false,
+        "explicacion": "Full reloads are not incremental, add load to the source, and are not continuous."
+      },
+      {
+        "texto_opcion": "A Lakeflow Connect managed SQL Server connector that ingests changes into streaming tables",
         "es_correcta": true,
-        "explicacion": "Databricks documents that change tracking data is not replicated to secondaries, so any source node change, including an AG failover, requires a full refresh of all tables in the pipeline. CDC LSN checkpoints alone would be portable through the listener."
+        "explicacion": "Lakeflow Connect database connectors track changes in the source with change tracking or CDC and apply them incrementally to Delta streaming tables."
       },
       {
-        "texto_opcion": "Only the CDC tables, because their LSN checkpoints are tied to the old primary",
+        "texto_opcion": "A Lakehouse Federation foreign catalog that analysts query directly",
         "es_correcta": false,
-        "explicacion": "It is the reverse: CDC LSN checkpoints are portable across replicas, while change tracking requires the full refresh."
+        "explicacion": "Federation queries the source in place; it does not replicate data into the lakehouse."
       },
       {
-        "texto_opcion": "No tables need a full refresh, because connecting through the AG listener makes every checkpoint portable",
+        "texto_opcion": "Export the tables to CSV and load the files with Auto Loader",
         "es_correcta": false,
-        "explicacion": "Portability through the listener is documented for Microsoft CDC LSN checkpoints, not for change tracking, which is not replicated to secondary nodes."
-      },
-      {
-        "texto_opcion": "Only the change tracking tables need a full refresh; the CDC tables resume normally after the failover",
-        "es_correcta": false,
-        "explicacion": "The CDC tables alone could resume through the listener, but the docs state that when change tracking is used, any source node change, including an AG failover, requires a full refresh of all tables in the pipeline."
+        "explicacion": "File exports add custom work and do not capture deletes as change events."
       }
     ],
     "tags": [
       "2.3",
       "Lakeflow Connect",
-      "SQL Server",
-      "Availability Groups"
+      "SQL Server"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-limits"
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/cdc-overview",
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-source-setup"
     ]
   },
   {
-    "pregunta": "A developer runs the following on a SQL Server source table that Lakeflow Connect ingests:\n```sql\nALTER TABLE dbo.orders ADD priority INT NOT NULL DEFAULT 0 WITH VALUES;\n```\nThe next ingestion update fails for that table with `CDC_INCOMPATIBLE_SCHEMA_CHANGES.ADD_COLUMN_WITH_BACKFILL`. The team wants similar changes in the future to recover without manual action. What should they do?",
+    "pregunta": "A SQL Server column ingested by Lakeflow Connect is changed from `INT` to `BIGINT` at the source. The ingestion pipeline stops applying changes to that table. What is required to resume ingestion of that table?",
     "opciones": [
       {
-        "texto_opcion": "Restart the ingestion gateway so it re-reads the table metadata and resumes change capture",
+        "texto_opcion": "Restart the ingestion gateway",
         "es_correcta": false,
-        "explicacion": "The table stays blocked until a full refresh runs; restarting the gateway does not clear this schema-change condition."
+        "explicacion": "Restarting does not handle the type change; the SQL Server connector needs a full refresh of the affected table."
       },
       {
-        "texto_opcion": "Drop the column in SQL Server and re-add it as nullable without `DEFAULT` so the connector backfills it",
-        "es_correcta": false,
-        "explicacion": "Any column with a `DEFAULT` constraint triggers the error; re-adding a nullable column without one would not populate the historical values the default implies, and the table still needs a refresh."
-      },
-      {
-        "texto_opcion": "Run a full refresh of the table now, and turn on an auto full refresh policy for the pipeline",
+        "texto_opcion": "Run a full refresh of the affected table",
         "es_correcta": true,
-        "explicacion": "Adding a column with a DEFAULT constraint stops the pipeline from applying changes to the table until a full refresh; Databricks documents auto full refresh to run it automatically for such DDL."
+        "explicacion": "For the SQL Server connector, data type changes require a full refresh of the target tables."
       },
       {
-        "texto_opcion": "Enable change tracking and CDC together on the table so that the connector can capture the backfill",
+        "texto_opcion": "Change the destination column type with `ALTER TABLE`",
         "es_correcta": false,
-        "explicacion": "When both are enabled the connector uses change tracking; it does not change how DDL with backfill is handled."
+        "explicacion": "Destination tables are managed by the pipeline; the documented fix for the type change is a full refresh."
+      },
+      {
+        "texto_opcion": "Switch the table to SCD Type 2",
+        "es_correcta": false,
+        "explicacion": "History tracking does not change how schema changes are handled."
       }
     ],
     "tags": [
       "2.3",
       "Lakeflow Connect",
-      "SQL Server",
-      "schema evolution"
+      "schema change",
+      "full refresh"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-limits",
@@ -234,41 +236,41 @@
     ]
   },
   {
-    "pregunta": "Months ago the column `legacy_code` was dropped from a SQL Server table ingested by Lakeflow Connect, and the destination still shows it. Today the DBA adds a new column also named `legacy_code` with a different meaning, and the pipeline fails for that table. Which statement explains this and gives a valid fix?",
+    "pregunta": "A column is dropped from a source table that Lakeflow Connect ingests. Analysts notice the column is still in the destination table. What is the documented behaviour?",
     "opciones": [
       {
-        "texto_opcion": "The old column is kept as `inactive`; run a full refresh or manually drop the inactive column",
+        "texto_opcion": "The column is kept and marked inactive in the destination; it is not deleted automatically",
         "es_correcta": true,
-        "explicacion": "The connector does not delete dropped columns; it marks them inactive through a table property. A later column with a conflicting name fails the pipeline, and the docs list a table full refresh or dropping the inactive column as fixes."
+        "explicacion": "When a column is deleted from the source, the connector does not delete it; it uses a table property to mark it inactive."
       },
       {
-        "texto_opcion": "The connector treats the new column as a rename of the old one; rerun the update so the rename is applied",
+        "texto_opcion": "The pipeline failed, so the column was not removed",
         "es_correcta": false,
-        "explicacion": "Renames require a full refresh, and here the failure comes from the name conflict with the inactive column, not from a rename."
+        "explicacion": "Dropping a column does not fail the pipeline; the column is marked inactive."
       },
       {
-        "texto_opcion": "The destination reached its column limit; deselect unused columns",
+        "texto_opcion": "The column is deleted on the next full refresh of the gateway",
         "es_correcta": false,
-        "explicacion": "There is no documented column limit; the docs state there is no limit on rows or columns per object."
+        "explicacion": "There is no gateway refresh that deletes columns; inactive columns stay until you drop them or fully refresh the table."
       },
       {
-        "texto_opcion": "New columns are never picked up automatically; add the column to the pipeline by selecting it and restarting",
+        "texto_opcion": "The column is renamed with a `_deleted` suffix",
         "es_correcta": false,
-        "explicacion": "New source columns are ingested automatically on the next run unless you opt out; the failure is due to the name conflict."
+        "explicacion": "The connector does not rename columns; it marks them inactive with a table property."
       }
     ],
     "tags": [
       "2.3",
       "Lakeflow Connect",
-      "SQL Server",
-      "inactive columns"
+      "schema evolution"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/faq",
       "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-limits"
     ]
   },
   {
-    "pregunta": "To cut costs, a team stops the Lakeflow Connect ingestion gateway for a SQL Server source every Friday evening and starts it again Monday morning, while the serverless ingestion pipeline keeps its hourly schedule. After a few weeks, several destination tables are missing changes made over weekends. What is the correct remediation?",
+    "pregunta": "To cut costs, a team stops the Lakeflow Connect ingestion gateway for a SQL Server source every Friday evening and starts it on Monday, while the ingestion pipeline keeps its hourly schedule. After a few weeks, several destination tables are missing weekend changes. What is the correct remediation?",
     "opciones": [
       {
         "texto_opcion": "Keep stopping the gateway, and raise the staging volume retention so that weekend changes are kept",
@@ -303,266 +305,229 @@
     ]
   },
   {
-    "pregunta": "A SQL Server table ingested with Microsoft CDC has a `VARCHAR(200)` column `customer_name` whose collation differs from the database collation. After the initial snapshot, values with accented characters match the source, but rows updated later show corrupted characters in the destination. The connector reports no errors. What should the team do to prevent this for future changes?",
+    "pregunta": "A Lakeflow Connect pipeline ingests an entire database schema. The source team later creates a new table in that schema. What happens by default?",
     "opciones": [
       {
-        "texto_opcion": "Enable the auto full refresh policy so corrupted rows are re-snapshotted automatically after each change",
-        "es_correcta": false,
-        "explicacion": "Auto full refresh responds to unsupported DDL, not to collation issues; corrupted values would keep arriving through CDC."
-      },
-      {
-        "texto_opcion": "Change the column to `NVARCHAR` so characters are preserved across code pages, then refresh the table",
+        "texto_opcion": "The new table is ingested automatically on a later run",
         "es_correcta": true,
-        "explicacion": "SQL Server CDC can write an incorrect value to its change table when a CHAR/VARCHAR column uses a different collation than the database, and the connector ingests the captured value. Databricks recommends `NVARCHAR` or `NVARCHAR(MAX)` for such columns."
+        "explicacion": "If you ingest an entire schema, Databricks automatically ingests new tables unless you opt out."
       },
       {
-        "texto_opcion": "Switch the table from change tracking to CDC so the connector reads full row images with collation data",
+        "texto_opcion": "The pipeline fails until someone adds the table manually",
         "es_correcta": false,
-        "explicacion": "The table already uses CDC, and the documented issue is in SQL Server CDC change tables themselves."
+        "explicacion": "Schema-level ingestion picks up new tables; it does not fail."
       },
       {
-        "texto_opcion": "Change the column to the legacy `TEXT` type, which stores the raw bytes without code page conversion",
+        "texto_opcion": "The new table is ignored until the gateway is recreated",
         "es_correcta": false,
-        "explicacion": "The docs recommend `NVARCHAR` instead of `VARCHAR` or the legacy `TEXT` type for columns that must preserve characters across code pages."
+        "explicacion": "No gateway recreation is needed; new tables in an ingested schema are picked up."
+      },
+      {
+        "texto_opcion": "Only the new table's schema is created, with no data",
+        "es_correcta": false,
+        "explicacion": "The connector ingests the new table's data, not just its structure."
       }
     ],
     "tags": [
       "2.3",
       "Lakeflow Connect",
-      "SQL Server",
-      "collation"
+      "schema evolution"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-limits"
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/faq"
     ]
   },
   {
-    "pregunta": "A team ingests 12 SQL Server tables and wants a single pipeline object instead of a gateway-plus-pipeline pair. They do not need continuous capture; a run every two hours is enough, and they would like to avoid paying for always-on classic compute. Their workspace has the integrated CDC connector enabled. Which configuration fits?",
+    "pregunta": "A downstream pipeline must incrementally process changes from a Lakeflow Connect destination table that uses SCD Type 1. A plain streaming read of the table fails during normal ingestion. Which approach does Databricks recommend?",
     "opciones": [
       {
-        "texto_opcion": "A gateway-based pipeline whose gateway runs in triggered mode, started by the same Lakeflow Jobs schedule",
-        "es_correcta": false,
-        "explicacion": "The standard gateway must run continuously; stopping or triggering it risks dropped changes, so it does not avoid always-on classic compute."
-      },
-      {
-        "texto_opcion": "A Lakehouse Federation query over the connection, refreshed every two hours",
-        "es_correcta": false,
-        "explicacion": "Federation queries the source on demand and does not capture inserts, updates and deletes through change tracking or CDC."
-      },
-      {
-        "texto_opcion": "An integrated CDC pipeline (`connector_type: CDC`, `connection_name`) run by a Lakeflow Jobs task",
+        "texto_opcion": "Read the destination table's change data feed and apply the changes with AUTO CDC",
         "es_correcta": true,
-        "explicacion": "An integrated CDC pipeline runs extraction and application in one update that stops after catching up, references a UC connection, can run on classic or serverless compute, and is scheduled with a Lakeflow Jobs task."
+        "explicacion": "Destination tables receive updates and deletes as MERGE commits, so a plain stream fails; Databricks recommends reading the change data feed (enabled on all target tables) or using a materialized view."
       },
       {
-        "texto_opcion": "An integrated CDC pipeline that references the `ingestion_gateway_id` of an existing ingestion gateway",
+        "texto_opcion": "Restart the stream with a new checkpoint after every ingestion run",
         "es_correcta": false,
-        "explicacion": "Integrated pipelines reference a Unity Catalog connection through `connection_name`; `ingestion_gateway_id` belongs to the gateway-based architecture."
+        "explicacion": "The stream would still fail on the next MERGE commit and would reprocess data."
+      },
+      {
+        "texto_opcion": "Read the gateway's staging volume directly",
+        "es_correcta": false,
+        "explicacion": "Staging storage is an internal, temporary location for the connector, not a consumption interface."
+      },
+      {
+        "texto_opcion": "Set `startingVersion` to `latest` on the streaming read",
+        "es_correcta": false,
+        "explicacion": "Starting at the latest version does not stop the stream from failing on later MERGE commits."
       }
     ],
     "tags": [
       "2.3",
       "Lakeflow Connect",
-      "SQL Server",
-      "integrated CDC"
+      "downstream",
+      "change data feed"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-integrated-pipeline",
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/faq"
+    ]
+  },
+  {
+    "pregunta": "A team wants to run a quick proof of concept that joins a few PostgreSQL tables with lakehouse data, without building or paying for an ingestion pipeline yet. Which option fits best?",
+    "opciones": [
+      {
+        "texto_opcion": "Lakehouse Federation, querying the PostgreSQL tables in place through a foreign catalog",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends Lakehouse Federation for ad hoc reporting and proof-of-concept work, because it queries external sources without moving data."
+      },
+      {
+        "texto_opcion": "A Lakeflow Connect PostgreSQL connector with a continuously running gateway",
+        "es_correcta": false,
+        "explicacion": "A managed connector is meant for ongoing incremental ingestion and has a gateway that runs continuously, which the team wants to avoid for now."
+      },
+      {
+        "texto_opcion": "OpenSharing from the PostgreSQL database",
+        "es_correcta": false,
+        "explicacion": "OpenSharing shares data from a Databricks or sharing-enabled platform; it does not query an operational PostgreSQL database."
+      },
+      {
+        "texto_opcion": "A nightly CSV export loaded with Auto Loader",
+        "es_correcta": false,
+        "explicacion": "This builds an ingestion pipeline and adds delay, which the proof of concept does not need."
+      }
+    ],
+    "tags": [
+      "2.3",
+      "Lakeflow Connect",
+      "Lakehouse Federation"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/faq"
+    ]
+  },
+  {
+    "pregunta": "A team sets up several Lakeflow Connect pipelines from the same SQL Server instance. Security requires that database credentials are stored once, governed in Unity Catalog, and never written in pipeline code. What should they create?",
+    "opciones": [
+      {
+        "texto_opcion": "A Unity Catalog connection that stores the database authentication details",
+        "es_correcta": true,
+        "explicacion": "The connection is a Unity Catalog securable object that stores the database authentication details used by the connector."
+      },
+      {
+        "texto_opcion": "A notebook widget that prompts for the password at each run",
+        "es_correcta": false,
+        "explicacion": "Prompting at runtime does not work for scheduled pipelines and is not governed."
+      },
+      {
+        "texto_opcion": "A plain-text configuration file in a Unity Catalog volume",
+        "es_correcta": false,
+        "explicacion": "Storing credentials in a file exposes them and is not the governed mechanism."
+      },
+      {
+        "texto_opcion": "A cluster environment variable on the ingestion pipeline",
+        "es_correcta": false,
+        "explicacion": "The ingestion pipeline is serverless; credentials belong in the Unity Catalog connection."
+      }
+    ],
+    "tags": [
+      "2.3",
+      "Lakeflow Connect",
+      "connection",
+      "security"
+    ],
+    "fuente": [
       "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/cdc-overview"
     ]
   },
   {
-    "pregunta": "A MySQL server has schemas `eu_shop` and `us_shop`, and each contains a table named `customers`. A team wants to ingest both with one Lakeflow Connect pipeline, keeping them as separate tables. Their first pipeline, which writes both to the destination schema `bronze`, fails. What is the documented way to do this?",
+    "pregunta": "A Lakeflow Connect gateway cannot reach an on-premises SQL Server that sits behind a corporate firewall. Where must network connectivity be established?",
     "opciones": [
       {
-        "texto_opcion": "Ingest the whole MySQL server as one schema so the connector prefixes table names with the source schema",
-        "es_correcta": false,
-        "explicacion": "The connector does not prefix names; same-named tables still conflict in a single destination schema."
-      },
-      {
-        "texto_opcion": "Keep both in `bronze`, but set one table to SCD Type 2 so the two tables are stored as separate histories",
-        "es_correcta": false,
-        "explicacion": "The SCD setting only controls whether updates overwrite rows or keep history; it does not resolve the conflict of two same-named tables in one destination schema."
-      },
-      {
-        "texto_opcion": "Use an API-defined multi-destination pipeline that writes each table to a different schema",
+        "texto_opcion": "From the workspace's classic compute network (VPC or VNet), where the gateway runs, to the database, for example over VPN or Direct Connect",
         "es_correcta": true,
-        "explicacion": "Two tables with the same name cannot be ingested into the same destination schema; the docs say they can be ingested to different destination schemas with a multi-destination pipeline, which is API-only."
+        "explicacion": "The ingestion gateway runs on classic compute in the workspace VPC or VNet and must reach the database; any network path, such as VPN, Direct Connect or peering, is supported."
       },
       {
-        "texto_opcion": "Change the MySQL server to lowercase table names so that both tables are treated as case-insensitive",
+        "texto_opcion": "From the serverless ingestion pipeline to the database only",
         "es_correcta": false,
-        "explicacion": "Case handling does not help here: the two names are identical, and the conflict is in the destination schema."
+        "explicacion": "The gateway extracts data from the source; the ingestion pipeline reads from staging storage."
+      },
+      {
+        "texto_opcion": "From the SQL Server to the Databricks control plane, which pulls the data",
+        "es_correcta": false,
+        "explicacion": "Data extraction is done by the gateway in the compute plane, not by the control plane."
+      },
+      {
+        "texto_opcion": "No connectivity is needed because Lakeflow Connect reads exported backups from cloud storage",
+        "es_correcta": false,
+        "explicacion": "Database connectors read change data directly from the database through the gateway."
       }
     ],
     "tags": [
       "2.3",
       "Lakeflow Connect",
-      "MySQL",
-      "multi-destination"
+      "networking"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-limits"
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/cdc-overview"
     ]
   },
   {
-    "pregunta": "A team creates a Lakeflow Connect connection to Amazon RDS for MySQL using the RDS Proxy endpoint, which the application teams also use. **Test Connection** succeeds, but the gateway fails as soon as change data capture starts. Binary log settings meet the requirements. What should they change?",
+    "pregunta": "A team wants the same Lakeflow Connect ingestion pipeline, including its source tables and SCD settings, defined in source control and deployed identically to dev and prod. Which approach fits?",
     "opciones": [
       {
-        "texto_opcion": "Point the connection to a read replica of the instance so that change capture does not go through the proxy",
-        "es_correcta": false,
-        "explicacion": "Read replicas are supported for RDS for MySQL, but the root cause is the proxy endpoint; the documented fix is connecting directly to the database instance."
-      },
-      {
-        "texto_opcion": "Increase binlog retention to 7 days so the gateway can read changes through the proxy connection",
-        "es_correcta": false,
-        "explicacion": "7 days is the recommended retention, but retention does not make a connection-terminating proxy work for change capture."
-      },
-      {
-        "texto_opcion": "Point the connection to the database instance endpoint instead of the proxy endpoint",
+        "texto_opcion": "Define the ingestion pipeline in a Declarative Automation Bundle and deploy it per target",
         "es_correcta": true,
-        "explicacion": "The connector does not support proxies that terminate MySQL connections, such as Amazon RDS Proxy. Through such a proxy Test Connection can succeed but CDC fails when it starts; connect to the instance (or the Aurora writer endpoint)."
+        "explicacion": "Managed connectors support pipeline creation through Databricks APIs and Declarative Automation Bundles, including the scd_type table setting."
       },
       {
-        "texto_opcion": "Recreate the replication user with `mysql_native_password` so the proxy can forward authentication",
+        "texto_opcion": "Create the pipeline in the UI in each workspace and document the steps in a wiki",
         "es_correcta": false,
-        "explicacion": "The connector does not support `mysql_native_password`; it requires `sha256_password` or `caching_sha2_password`."
+        "explicacion": "Manual creation is error-prone and not reproducible from source control."
+      },
+      {
+        "texto_opcion": "Clone the destination tables from dev to prod with DEEP CLONE",
+        "es_correcta": false,
+        "explicacion": "Cloning copies data, not the pipeline definition."
+      },
+      {
+        "texto_opcion": "Export the gateway's staging volume to prod",
+        "es_correcta": false,
+        "explicacion": "Staging holds temporary extracted data; it does not define the pipeline."
       }
     ],
     "tags": [
       "2.3",
       "Lakeflow Connect",
-      "MySQL",
-      "network"
+      "bundles",
+      "deployment"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-limits"
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/faq",
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/scd"
     ]
   },
   {
-    "pregunta": "A DBA creates a dedicated replication user on MySQL 8.0 for Lakeflow Connect using the server's legacy default authentication plugin, `mysql_native_password`. Pipeline setup fails to authenticate. Separately, a colleague says that the **Test Connection** button failed for them even with correct credentials on another MySQL 8.0 server. Which statement is accurate?",
+    "pregunta": "A PostgreSQL table `events` has no primary key and will be ingested with Lakeflow Connect. Which replica identity should the DBA set on it?",
     "opciones": [
       {
-        "texto_opcion": "Switch the connection to OAuth M2M instead of username and password",
+        "texto_opcion": "`REPLICA IDENTITY DEFAULT`",
         "es_correcta": false,
-        "explicacion": "The MySQL connector supports username and password authentication with the listed plugins, not OAuth."
+        "explicacion": "DEFAULT uses the primary key to identify rows, and this table has none."
       },
       {
-        "texto_opcion": "Keep `mysql_native_password` and enable TLS on the connection, which the connector requires for native authentication",
-        "es_correcta": false,
-        "explicacion": "`mysql_native_password` is not supported by the connector at all, regardless of TLS."
-      },
-      {
-        "texto_opcion": "Switch the user to `caching_sha2_password`; Test Connection can still fail with valid credentials",
+        "texto_opcion": "`REPLICA IDENTITY FULL`",
         "es_correcta": true,
-        "explicacion": "The connector does not support `mysql_native_password`. On MySQL 8.0.x both `sha256_password` and `caching_sha2_password` are supported, and a known issue makes Test Connection fail for them while connection and pipeline creation still work."
+        "explicacion": "Databricks requires REPLICA IDENTITY FULL for tables without a primary key, so changes carry the full row."
       },
       {
-        "texto_opcion": "Use `caching_sha2_password`, and treat a failed Test Connection as proof that the plugin is misconfigured",
+        "texto_opcion": "`REPLICA IDENTITY NOTHING`",
         "es_correcta": false,
-        "explicacion": "The plugin choice is correct, but Databricks documents Test Connection failures with these plugins as a known issue, so it does not prove misconfiguration."
-      }
-    ],
-    "tags": [
-      "2.3",
-      "Lakeflow Connect",
-      "MySQL",
-      "authentication"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-limits"
-    ]
-  },
-  {
-    "pregunta": "An RDS for MySQL primary failed and the DBA promoted a replica, then updated the Lakeflow Connect connection to the new server. The next update fails with `INGESTION_GATEWAY_MYSQL_SERVER_UUID_CHANGED`. To save time, an engineer fully refreshes only the five largest tables, but the update still fails. What must be done?",
-    "opciones": [
-      {
-        "texto_opcion": "Run a full refresh of all tables in the pipeline, or reconnect the pipeline to the original server",
-        "es_correcta": true,
-        "explicacion": "Checkpoints are binlog file names and positions that are only meaningful on the server that wrote them. Recovery is to reconnect to the original server or fully refresh all tables, since unrefreshed tables still hold checkpoints from the original server."
+        "explicacion": "NOTHING records no old-row information, so updates and deletes cannot be matched."
       },
       {
-        "texto_opcion": "Wait for the auto full refresh policy, which refreshes the remaining tables at least 24 hours apart",
+        "texto_opcion": "No setting; the connector adds a primary key automatically",
         "es_correcta": false,
-        "explicacion": "Auto full refresh handles unsupported DDL operations; a server UUID change requires refreshing all tables or reconnecting to the original server."
-      },
-      {
-        "texto_opcion": "Reset the staging volume so binlog coordinates are recomputed",
-        "es_correcta": false,
-        "explicacion": "Staging stores extracted data; the failing checkpoints are per table, and the documented recovery does not involve the staging volume."
-      },
-      {
-        "texto_opcion": "Set `binlog_row_image = FULL` on the promoted replica so that its binlog positions match the old primary",
-        "es_correcta": false,
-        "explicacion": "Binlog coordinates are server-specific; no binlog setting makes them carry across servers."
-      }
-    ],
-    "tags": [
-      "2.3",
-      "Lakeflow Connect",
-      "MySQL",
-      "failover"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-limits"
-    ]
-  },
-  {
-    "pregunta": "A MySQL schema with 40 tables is added to a Lakeflow Connect pipeline. After the first run, 38 tables are populated, but `stores` and `delivery_zones` are missing. The event log shows they were skipped. Both tables contain `POINT` and `POLYGON` columns used by a mapping service; the other columns are ordinary types. What explains this, and what is a workable approach?",
-    "opciones": [
-      {
-        "texto_opcion": "Spatial types need `binlog_row_value_options = PARTIAL_JSON`, which captures geometry values as partial changes",
-        "es_correcta": false,
-        "explicacion": "`PARTIAL_JSON` is not supported by the connector and relates to JSON columns, not spatial types."
-      },
-      {
-        "texto_opcion": "Spatial types are ingested as strings, but only after an auto full refresh policy is enabled on the pipeline",
-        "es_correcta": false,
-        "explicacion": "The documented behavior is that tables with spatial columns are skipped; they are not converted to strings."
-      },
-      {
-        "texto_opcion": "Spatial types are unsupported and skip the table; remove or convert those columns at the source",
-        "es_correcta": true,
-        "explicacion": "The MySQL connector does not support spatial data types (GEOMETRY, POINT, POLYGON and others); if spatial columns are present in selected tables, the table is skipped with an error in the event log."
-      },
-      {
-        "texto_opcion": "Spatial types exceed the 10 MiB large-object limit, so the rows are ingested with empty values instead",
-        "es_correcta": false,
-        "explicacion": "The large-object limit produces empty values without skipping the table; spatial columns cause the table to be skipped."
-      }
-    ],
-    "tags": [
-      "2.3",
-      "Lakeflow Connect",
-      "MySQL",
-      "data types"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/mysql-limits"
-    ]
-  },
-  {
-    "pregunta": "A team prepares PostgreSQL tables for Lakeflow Connect. Table `events` has no primary key. Table `documents` has a primary key and a large `TEXT` column that is frequently updated, and the team uses a standard gateway-based pipeline. Which replica identity settings should they use?",
-    "opciones": [
-      {
-        "texto_opcion": "`REPLICA IDENTITY DEFAULT` on both tables, because the connector infers keys for tables without one",
-        "es_correcta": false,
-        "explicacion": "`DEFAULT` relies on a primary key; tables without one need `FULL`, and TOASTable columns also call for `FULL` in a gateway-based pipeline."
-      },
-      {
-        "texto_opcion": "`REPLICA IDENTITY FULL` on `events`, and `REPLICA IDENTITY DEFAULT` on `documents`",
-        "es_correcta": false,
-        "explicacion": "`DEFAULT` fits primary-key tables without TOASTable columns; `documents` has a large `TEXT` column, so it needs `FULL` here."
-      },
-      {
-        "texto_opcion": "`REPLICA IDENTITY FULL` on both `events` and `documents`",
-        "es_correcta": true,
-        "explicacion": "Databricks requires `FULL` for tables without a primary key and for tables with a primary key that include TOASTable columns such as large `TEXT` (DEFAULT is only an option with partial row update mode on an integrated pipeline)."
-      },
-      {
-        "texto_opcion": "`REPLICA IDENTITY NOTHING` on both, because Lakeflow Connect reads full rows from its replication slot",
-        "es_correcta": false,
-        "explicacion": "Each replicated table must have replica identity `FULL` or `DEFAULT`; `NOTHING` is not an accepted setting."
+        "explicacion": "The connector does not alter source tables; replica identity must be configured."
       }
     ],
     "tags": [
@@ -572,12 +537,45 @@
       "replica identity"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/postgresql-source-setup",
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/postgresql-limits"
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/postgresql-source-setup"
     ]
   },
   {
-    "pregunta": "A team deleted an experimental PostgreSQL ingestion pipeline and its gateway two weeks ago. The DBA now reports that disk usage on the primary keeps growing because Write-Ahead Log files are not being removed. No other replication consumers exist. What is the most likely cause and fix?",
+    "pregunta": "A SQL Server table has a primary key, and the DBA has enabled both change tracking and change data capture on it. Which method does the Lakeflow Connect connector use for this table?",
+    "opciones": [
+      {
+        "texto_opcion": "Change data capture, because it records every operation",
+        "es_correcta": false,
+        "explicacion": "When both are enabled, the SQL Server connector uses change tracking."
+      },
+      {
+        "texto_opcion": "Change tracking",
+        "es_correcta": true,
+        "explicacion": "If change tracking and CDC are both enabled, the SQL Server connector uses change tracking, the lighter option recommended for tables with a primary key."
+      },
+      {
+        "texto_opcion": "Both, merging their results",
+        "es_correcta": false,
+        "explicacion": "The connector uses only one method per table; with both enabled it uses change tracking."
+      },
+      {
+        "texto_opcion": "Neither; it falls back to full snapshots",
+        "es_correcta": false,
+        "explicacion": "The connector uses change tracking when it is enabled."
+      }
+    ],
+    "tags": [
+      "2.3",
+      "Lakeflow Connect",
+      "SQL Server",
+      "change tracking"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-source-setup"
+    ]
+  },
+  {
+    "pregunta": "A team deleted an experimental PostgreSQL ingestion pipeline and its gateway two weeks ago. The DBA now reports that disk usage on the primary keeps growing because Write-Ahead Log files are not removed. No other replication consumers exist. What is the most likely cause and fix?",
     "opciones": [
       {
         "texto_opcion": "The pipeline's replication slot still exists; drop it manually to let PostgreSQL recycle WAL",
@@ -611,110 +609,109 @@
     ]
   },
   {
-    "pregunta": "`sales.orders` in PostgreSQL 15 is a partitioned table with monthly partitions, and new partitions are created each month. The team wants all partitions to land in one destination table named `orders` and to keep capturing rows in newly created partitions. Which setup is correct?",
+    "pregunta": "Analysts only need a SQL Server destination refreshed every hour. The ingestion gateway runs continuously. How can the team keep cost low without losing changes?",
     "opciones": [
       {
-        "texto_opcion": "Select each monthly partition, and union them downstream into an `orders` table with a materialized view",
-        "es_correcta": false,
-        "explicacion": "The docs recommend selecting the parent table; per-partition selection creates separate tables and misses new partitions until they are added."
-      },
-      {
-        "texto_opcion": "Select the whole `sales` schema so new partitions are discovered automatically as new tables",
-        "es_correcta": false,
-        "explicacion": "Databricks recommends selecting the parent table instead of the whole schema; partitions would otherwise not land in one destination table."
-      },
-      {
-        "texto_opcion": "Select the parent table with a default publication, and enable inline DDL so partitions are published",
-        "es_correcta": false,
-        "explicacion": "Inline DDL tracks schema changes; without `publish_via_partition_root = true` the publication does not publish changes through the partition root."
-      },
-      {
-        "texto_opcion": "Select the parent table, and create the publication `WITH (publish_via_partition_root = true)`",
+        "texto_opcion": "Schedule the serverless ingestion pipeline hourly while the gateway keeps capturing changes into staging",
         "es_correcta": true,
-        "explicacion": "Databricks says to select the partitioned parent table (not individual partitions) and create the publication with `publish_via_partition_root = true`; rows of all partitions go into one table named after the parent, and new `PARTITION OF` tables do not need a full refresh."
+        "explicacion": "Staging storage lets the ingestion pipeline run on whatever schedule you choose while the gateway continuously captures changes."
+      },
+      {
+        "texto_opcion": "Stop the gateway between hourly runs",
+        "es_correcta": false,
+        "explicacion": "The gateway must run continuously; stopping it can lose changes to source log retention."
+      },
+      {
+        "texto_opcion": "Run the ingestion pipeline in continuous mode",
+        "es_correcta": false,
+        "explicacion": "Continuous mode keeps the pipeline running and costs more than an hourly schedule."
+      },
+      {
+        "texto_opcion": "Replace the pipeline with an hourly Lakehouse Federation query",
+        "es_correcta": false,
+        "explicacion": "Federation queries the source live and does not replicate changes into tables."
       }
     ],
     "tags": [
       "2.3",
       "Lakeflow Connect",
-      "PostgreSQL",
-      "partitioned tables"
+      "scheduling",
+      "cost"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/postgresql-limits",
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/postgresql-source-setup"
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/cdc-overview"
     ]
   },
   {
-    "pregunta": "A 3 TB SQL Server table ingested by Lakeflow Connect needs a full refresh after a data type change. Business users query the destination table all day and complain when it is empty. The DBA also wants snapshots to run only after 20:00 on weekdays to protect the source. Which statement and configuration are correct?",
+    "pregunta": "A 3 TB SQL Server table ingested by Lakeflow Connect needs a full refresh. Business users query the destination table all day. What happens to the destination table during the full refresh?",
     "opciones": [
       {
-        "texto_opcion": "The destination is truncated when the refresh starts; avoid it by enabling SCD Type 2 history tracking",
+        "texto_opcion": "It is truncated when the refresh starts and stays empty until the snapshot finishes",
         "es_correcta": false,
-        "explicacion": "History tracking changes how updates are stored; it does not change full refresh behavior, which already keeps the table available."
+        "explicacion": "For database connectors, the destination keeps its data while the new snapshot is taken."
       },
       {
-        "texto_opcion": "The destination keeps its data, but snapshots can only be scheduled through the gateway's cluster policy",
-        "es_correcta": false,
-        "explicacion": "Snapshot scheduling is configured with `full_refresh_window` in the ingestion definition, not with a cluster policy."
-      },
-      {
-        "texto_opcion": "The table stays queryable during the snapshot; add a `full_refresh_window` starting at hour 20",
+        "texto_opcion": "It keeps its existing data and stays queryable; the snapshot and accumulated changes are applied in one atomic update",
         "es_correcta": true,
-        "explicacion": "For database connectors, the destination streaming table retains its data and stays queryable during the snapshot, then the refresh is applied atomically. A `full_refresh_window` in the `ingestion_definition` schedules when snapshots start."
+        "explicacion": "During the snapshot the destination streaming table retains its data, and after it completes the full refresh is applied in a single update."
       },
       {
-        "texto_opcion": "The destination is truncated when the refresh starts; run it at 20:00 by scheduling a Lakeflow Job for that time",
+        "texto_opcion": "It is dropped and recreated with a new name",
         "es_correcta": false,
-        "explicacion": "Database connector full refreshes do not empty the table during the snapshot; it remains available and is replaced atomically."
+        "explicacion": "Full refresh does not rename or recreate the table under another name."
+      },
+      {
+        "texto_opcion": "It becomes read-only for good and must be recreated",
+        "es_correcta": false,
+        "explicacion": "The table resumes normal updates after the atomic refresh."
       }
     ],
     "tags": [
       "2.3",
       "Lakeflow Connect",
-      "full refresh",
-      "availability"
+      "full refresh"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/full-refresh"
     ]
   },
   {
-    "pregunta": "A PostgreSQL table ingested with Lakeflow Connect stores contract documents in a `bytea` column and extracted text in a `text` column. Auditors find that a few destination rows have an empty `text` value and an empty binary value although the source has data. Pipeline updates show no errors. These rows hold the largest documents. What explains this?",
+    "pregunta": "A SQL Server team regularly adds columns with `DEFAULT` constraints, which stop the Lakeflow Connect pipeline from applying changes to the table until a full refresh runs. They want ingestion to recover from such changes without manual action. What should they enable?",
     "opciones": [
       {
-        "texto_opcion": "Values over 10,485,760 bytes are silently ingested as empty values; the limit is fixed",
+        "texto_opcion": "An auto full refresh policy on the pipeline",
         "es_correcta": true,
-        "explicacion": "Any single large-object value longer than 10,485,760 (bytes for binary and PostgreSQL `text`) is ingested as an empty value; other columns load normally, no error is reported, and the limit is not configurable."
+        "explicacion": "Adding a column with a DEFAULT constraint requires a full refresh; the auto full refresh policy triggers it automatically when unsupported DDL is detected."
       },
       {
-        "texto_opcion": "These rows were skipped by the publication because they exceed the WAL segment size; recreate the publication",
+        "texto_opcion": "SCD Type 2 history tracking",
         "es_correcta": false,
-        "explicacion": "Publications do not drop rows by size, and the documented behavior is that oversized values are ingested as empty while the row is kept."
+        "explicacion": "History tracking does not handle unsupported schema changes."
       },
       {
-        "texto_opcion": "These rows hit the PostgreSQL TOAST limit, which requires `REPLICA IDENTITY FULL` to capture the full value",
+        "texto_opcion": "A Lakeflow Jobs retry policy on the ingestion pipeline",
         "es_correcta": false,
-        "explicacion": "Replica identity affects which old-row values are logged for updates; the documented behavior for oversized values is the 10,485,760 large-object limit."
+        "explicacion": "Retrying does not resolve the schema change; a full refresh is required."
       },
       {
-        "texto_opcion": "The connector maps `text` and `bytea` to strings, which are truncated to 32 KB in streaming tables",
+        "texto_opcion": "Change data capture in addition to change tracking",
         "es_correcta": false,
-        "explicacion": "There is no documented 32 KB truncation; values above the documented large-object limit become empty values."
+        "explicacion": "With both enabled the connector uses change tracking, and neither method avoids the full refresh."
       }
     ],
     "tags": [
       "2.3",
       "Lakeflow Connect",
-      "large objects",
-      "data quality"
+      "full refresh",
+      "schema change"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/postgresql-limits"
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-limits",
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/full-refresh"
     ]
   },
   {
-    "pregunta": "A team must ingest 700 tables from one SQL Server database with Lakeflow Connect. A colleague proposes a single gateway shared by three ingestion pipelines, each with about 233 tables, so they pay for only one classic gateway. Which design follows Databricks guidance?",
+    "pregunta": "A team must ingest 700 tables from one SQL Server database with Lakeflow Connect. A colleague proposes one gateway shared by three ingestion pipelines to pay for only one classic gateway. Which design follows Databricks guidance?",
     "opciones": [
       {
         "texto_opcion": "One gateway shared by three ingestion pipelines, each with about 233 tables, as the colleague proposed",
@@ -722,9 +719,9 @@
         "explicacion": "Gateways cannot be shared across pipelines, so this design is not supported."
       },
       {
-        "texto_opcion": "Seven integrated CDC pipelines sharing one ingestion gateway for the change capture stage",
+        "texto_opcion": "One gateway-pipeline pair per table, 700 pairs in total",
         "es_correcta": false,
-        "explicacion": "Integrated CDC pipelines embed extraction and reference a UC connection; they do not use an ingestion gateway at all."
+        "explicacion": "Databricks recommends up to 250 tables per pipeline, not one pair per table, which would multiply classic gateway cost."
       },
       {
         "texto_opcion": "One gateway-pipeline pair with all 700 tables, because there is no limit on objects per pipeline",

@@ -101,33 +101,34 @@
     ]
   },
   {
-    "pregunta": "A triggered pipeline loads Silver tables once each morning. An engineer starts it by clicking **Run now** in the pipeline editor. After a transient error, the update failed with no retry and the compute stayed up for two hours. The pipeline must stay triggered (not always on). What should change?",
+    "pregunta": "A triggered pipeline loads Silver tables each morning. An engineer starts it by clicking Run now in the pipeline editor. After a transient error the update failed without retrying, and the compute stayed up for two hours. How should the production pipeline be started instead?",
     "opciones": [
       {
-        "texto_opcion": "Set `pipelines.clusterShutdown.delay` to `0s`, because editor updates already retry recoverable errors and only the shutdown delay is wrong",
-        "es_correcta": false,
-        "explicacion": "Editor-started updates disable pipeline retries, so changing the shutdown delay alone does not add retries."
-      },
-      {
-        "texto_opcion": "Start the update from a Lakeflow Jobs pipeline task (or the Pipelines API) on a schedule, instead of Run now in the editor",
+        "texto_opcion": "From a scheduled Lakeflow Jobs pipeline task (or the Pipelines API), which uses automatic retry and restart behavior",
         "es_correcta": true,
-        "explicacion": "Updates from Jobs or the API use automatic retry and restart behavior and shut compute down after the run; editor Run now updates use fast-start behavior that reuses compute and disables retries."
+        "explicacion": "Updates started from Jobs or the API retry recoverable errors and restart the cluster when needed; editor runs of triggered pipelines use fast-start, debugging-focused behavior."
       },
       {
-        "texto_opcion": "Switch the pipeline to continuous mode, because continuous updates use automatic retry and restart even when started from the editor",
+        "texto_opcion": "From the editor again, but with serverless enabled, which always retries failed updates",
         "es_correcta": false,
-        "explicacion": "Continuous updates do retry, but the pipeline would then run all the time, which breaks the triggered, once-a-day cost requirement."
+        "explicacion": "Retry behavior depends on how the update is started, not on whether compute is serverless."
       },
       {
-        "texto_opcion": "Enable serverless compute, because serverless pipelines always retry failed updates no matter how the update was started",
+        "texto_opcion": "Switch the pipeline to continuous mode so it never needs to be started",
         "es_correcta": false,
-        "explicacion": "Run behavior depends on how the update is triggered, not on whether the pipeline uses serverless or classic compute."
+        "explicacion": "The pipeline must stay triggered; continuous mode keeps compute running all the time."
+      },
+      {
+        "texto_opcion": "Run a full refresh each morning so that failed updates are rebuilt automatically",
+        "es_correcta": false,
+        "explicacion": "A full refresh reprocesses all data and does not add retries."
       }
     ],
     "tags": [
       "1.4",
       "Lakeflow Pipelines",
-      "Update run behavior"
+      "Auto Loader",
+      "Pipeline updates"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ldp/updates"
@@ -167,70 +168,68 @@
     ]
   },
   {
-    "pregunta": "A team is designing a streaming table `events` in a Lakeflow pipeline that ingests Kafka topics from the EU and US regions. More regional topics (APAC first) will be added over the coming months. Kafka keeps data for only 7 days, so once the table is live its history cannot be re-read from Kafka. A one-time load of older history from Parquet files is also needed.\n\nWhich design lets the team add new regional topics later without a full refresh of `events`?",
+    "pregunta": "A streaming table `events` in a Lakeflow pipeline ingests Kafka topics for the EU and US regions. More regional topics will be added later, and Kafka keeps only 7 days of data, so the table must not be fully refreshed. Which design lets the team add a region without a full refresh?",
     "opciones": [
       {
-        "texto_opcion": "`dp.create_streaming_table('events')`, one `@dp.append_flow(target='events')` per region, plus a `once=True` flow for the Parquet history",
+        "texto_opcion": "Create the streaming table once and write to it with one append flow per region, adding a new append flow for each new topic",
         "es_correcta": true,
-        "explicacion": "Separate append flows let you add streaming sources to an existing streaming table without a full refresh. A ONCE flow reads a batch source one time, for a backfill."
+        "explicacion": "Multiple append flows can write to one streaming table, and a flow can be added later without a full refresh of the target."
       },
       {
-        "texto_opcion": "Define `events` as a materialized view over all regional topics so that new regions and the Parquet history are recomputed on each refresh",
+        "texto_opcion": "A single `@dp.table` whose query unions all topics, editing the union for each new region",
         "es_correcta": false,
-        "explicacion": "A materialized view recomputes from its sources, and Kafka no longer holds data older than 7 days, so history would be lost. It is also not a fit for unbounded append-only ingestion."
+        "explicacion": "Changing the query of a single streaming flow can require a full refresh, which would lose data beyond Kafka's retention."
       },
       {
-        "texto_opcion": "Create `events` as the target of `dp.create_auto_cdc_flow` from each topic, keyed on `event_id`, and backfill APAC with a snapshot flow",
+        "texto_opcion": "A materialized view over all regional topics",
         "es_correcta": false,
-        "explicacion": "The data is append-only, not CDC. A streaming table that is the target of AUTO CDC can only be written by other AUTO CDC flows, so this adds complexity without solving the problem."
+        "explicacion": "A materialized view recomputes from its sources, which cannot work when Kafka keeps only 7 days."
       },
       {
-        "texto_opcion": "A single `@dp.table` whose query does `unionByName` over the regional topics, adding a branch per new region, plus a one-off `INSERT INTO events` for history",
+        "texto_opcion": "A separate pipeline per region writing to the same table",
         "es_correcta": false,
-        "explicacion": "Adding a source to a UNION query changes the streaming table's query, which requires a full refresh. Kafka would no longer hold the older data, so history would be lost. Separate append flows avoid this."
+        "explicacion": "A table is managed by a single pipeline; multiple flows in one pipeline are the documented way to combine sources."
       }
     ],
     "tags": [
       "1.4",
       "Lakeflow Pipelines",
-      "Append flows",
-      "Kafka",
-      "Backfill"
+      "Auto Loader",
+      "Append flows"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ldp/concepts/flows"
     ]
   },
   {
-    "pregunta": "A Lakeflow pipeline's Auto Loader streaming table reads from an S3 path under a Unity Catalog external location in the default directory listing mode. The directory now holds tens of millions of files, and each daily triggered update spends most of its time discovering files. The cloud team will not grant per-stream permissions to create SNS topics or SQS queues.\n\nWhat should the data engineer do?",
+    "pregunta": "An Auto Loader stream reads from a cloud storage path under a Unity Catalog external location using directory listing. The directory now holds tens of millions of files, and each update spends most of its time discovering files. What does Databricks recommend?",
     "opciones": [
       {
-        "texto_opcion": "Set `cloudFiles.cleanSource = DELETE` with `cloudFiles.cleanSource.retentionDuration = '1 day'` so that processed files no longer have to be listed",
-        "es_correcta": false,
-        "explicacion": "For DELETE, retentionDuration must be greater than 7 days. Cleaning up files also does not replace listing as the way new files are discovered."
-      },
-      {
-        "texto_opcion": "Raise `cloudFiles.maxFilesPerTrigger` to 1,000,000 and set `cloudFiles.fetchParallelism` so that each update lists the directory with more threads",
-        "es_correcta": false,
-        "explicacion": "maxFilesPerTrigger only limits how many files each batch processes, and fetchParallelism applies to reading from the notification queue. Neither removes the full directory listing, which is the bottleneck here."
-      },
-      {
-        "texto_opcion": "Enable file events on the external location and set `cloudFiles.useManagedFileEvents = true` on the stream, keeping it running at least weekly",
+        "texto_opcion": "Enable file events on the external location and set `cloudFiles.useManagedFileEvents` on the stream",
         "es_correcta": true,
-        "explicacion": "With file events there is one queue per external location and no per-stream permissions. If Auto Loader does not run for more than 7 days, it falls back to directory listing."
+        "explicacion": "Databricks recommends migrating directory-listing streams to file notification mode with file events, which avoids repeatedly listing the directory."
       },
       {
-        "texto_opcion": "Set `cloudFiles.useNotifications = true` and provide `cloudFiles.region`, so that Auto Loader creates its own SNS/SQS resources for the stream on first run",
+        "texto_opcion": "Increase `cloudFiles.maxFilesPerTrigger` so each update lists more files at once",
         "es_correcta": false,
-        "explicacion": "Classic file notification mode needs elevated permissions to create a notification service and a queue for each stream, which the cloud team has refused."
+        "explicacion": "This changes batch size, not the cost of discovering files by listing."
+      },
+      {
+        "texto_opcion": "Switch the stream to `spark.read` batch reads of the whole directory",
+        "es_correcta": false,
+        "explicacion": "A batch read reprocesses all files and loses incremental tracking."
+      },
+      {
+        "texto_opcion": "Run a full refresh every week to reset the file list",
+        "es_correcta": false,
+        "explicacion": "A full refresh reprocesses everything and does not reduce listing cost for new files."
       }
     ],
     "tags": [
       "1.4",
-      "Auto Loader",
-      "File events",
       "Lakeflow Pipelines",
-      "Scalability"
+      "Auto Loader",
+      "File notification mode"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/file-notification-mode"
@@ -306,68 +305,69 @@
     ]
   },
   {
-    "pregunta": "An Auto Loader stream in directory listing mode reads JSON from `s3://landing/events/`, an external location. File events cannot be enabled for this bucket. Discovery is slowing down as millions of processed files accumulate. Compliance requires keeping every processed file for one year. Which configuration best addresses both needs on Databricks Runtime 16.4 LTS or above?",
+    "pregunta": "In a Lakeflow pipeline, `silver_orders` must process only rows newly appended to the streaming table `bronze_orders` on each update, instead of re-reading the whole table. How should `silver_orders` read its source?",
     "opciones": [
       {
-        "texto_opcion": "`cloudFiles.maxFileAge = 14 days`, so files older than two weeks are no longer listed during discovery",
-        "es_correcta": false,
-        "explicacion": "`maxFileAge` expires file state in the checkpoint; it does not stop older files being listed, and aggressive values can cause duplicates or missed files."
-      },
-      {
-        "texto_opcion": "`cloudFiles.cleanSource = MOVE` with `cleanSource.moveDestination` set to a bucket in another account for long-term retention",
-        "es_correcta": false,
-        "explicacion": "Cross-bucket and cross-container moves are not supported and result in an error; source and destination must share an external location, volume or mount."
-      },
-      {
-        "texto_opcion": "`cloudFiles.cleanSource = MOVE` with `cleanSource.moveDestination` set to an archive path in the same external location",
+        "texto_opcion": "Define `silver_orders` as a streaming table that reads `bronze_orders` as a stream (`spark.readStream.table` or `STREAM(bronze_orders)` in SQL)",
         "es_correcta": true,
-        "explicacion": "`cleanSource` archives or deletes files after processing to reduce listing cost; `MOVE` retains files for compliance, and the destination must be in the same external location or volume."
+        "explicacion": "A streaming read processes only new appended data since the last update, tracked by the flow's checkpoint."
       },
       {
-        "texto_opcion": "`cloudFiles.cleanSource = DELETE` with bucket versioning enabled, because versioned objects satisfy the one-year retention requirement",
+        "texto_opcion": "Define it as a materialized view with `spark.read.table(\"bronze_orders\")`",
         "es_correcta": false,
-        "explicacion": "`DELETE` is aimed at reducing storage cost; relying on soft-deleted versions is a safeguard against misconfiguration, not the documented way to retain processed files for compliance."
+        "explicacion": "A materialized view computes its result from the full source; it is not an append-only incremental read."
+      },
+      {
+        "texto_opcion": "Use `spark.read.table` and filter on `ingest_time > current_date()`",
+        "es_correcta": false,
+        "explicacion": "A time filter is fragile: it can miss or duplicate rows and still scans the table."
+      },
+      {
+        "texto_opcion": "Use Auto Loader on the `bronze_orders` table's storage location",
+        "es_correcta": false,
+        "explicacion": "Auto Loader ingests files from cloud storage; Delta tables should be read as streaming sources directly."
       }
     ],
     "tags": [
       "1.4",
+      "Lakeflow Pipelines",
       "Auto Loader",
-      "cleanSource",
-      "Retention"
+      "Streaming tables"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production"
+      "https://docs.databricks.com/aws/en/ldp/load",
+      "https://docs.databricks.com/aws/en/ldp/streaming-tables"
     ]
   },
   {
-    "pregunta": "A high-volume Auto Loader stream has run for two years, and its checkpoint's RocksDB file state keeps growing, slowing restarts. A colleague proposes `.option(\"cloudFiles.maxFileAge\", \"3 days\")` because files are always processed within hours of arrival. What is the best guidance?",
+    "pregunta": "An Auto Loader stream normally receives a few hundred files per hour, but after an outage 300,000 files land at once and the first micro-batch is very large and slow. The team wants each micro-batch to stay a predictable size. Which option should they set?",
     "opciones": [
       {
-        "texto_opcion": "Replace it with `cloudFiles.maxFilesPerTrigger = 100`, which also limits how many file entries are retained in the state store",
-        "es_correcta": false,
-        "explicacion": "`maxFilesPerTrigger` controls how many files each micro-batch processes; it does not expire file state."
-      },
-      {
-        "texto_opcion": "Use `3 days`, because once a file's event is expired, Auto Loader cannot see the file again and the state stops growing",
-        "es_correcta": false,
-        "explicacion": "Values below 14 days are not allowed, and expiring state too aggressively can cause duplicate ingestion or missed files."
-      },
-      {
-        "texto_opcion": "Do not set it; instead delete old files from the checkpoint's RocksDB directory with a cloud lifecycle policy",
-        "es_correcta": false,
-        "explicacion": "Cleaning checkpoint files with a lifecycle policy corrupts the stream state, which then has to restart from scratch."
-      },
-      {
-        "texto_opcion": "The minimum allowed is `14 days`; prefer a conservative value such as 90 days to avoid duplicates or missed files",
+        "texto_opcion": "`cloudFiles.maxFilesPerTrigger` (optionally with `cloudFiles.maxBytesPerTrigger`) to cap how much each micro-batch processes",
         "es_correcta": true,
-        "explicacion": "The production guide says `maxFileAge` expires file events to bound state, has a minimum of 14 days, and should be conservative (for example 90 days) to avoid data quality issues."
+        "explicacion": "These options limit the number of files or bytes per micro-batch; the file limit is a hard limit."
+      },
+      {
+        "texto_opcion": "`cloudFiles.schemaEvolutionMode = none` to reduce work per batch",
+        "es_correcta": false,
+        "explicacion": "Schema evolution mode controls schema changes, not batch size."
+      },
+      {
+        "texto_opcion": "`cloudFiles.inferColumnTypes = false` to speed up each batch",
+        "es_correcta": false,
+        "explicacion": "Type inference does not control how many files a micro-batch takes."
+      },
+      {
+        "texto_opcion": "A larger `checkpointLocation` volume",
+        "es_correcta": false,
+        "explicacion": "The checkpoint stores progress; its location does not limit batch size."
       }
     ],
     "tags": [
       "1.4",
+      "Lakeflow Pipelines",
       "Auto Loader",
-      "maxFileAge",
-      "RocksDB state"
+      "Rate limiting"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production"
@@ -408,71 +408,73 @@
     ]
   },
   {
-    "pregunta": "A serverless Lakeflow pipeline ingests clickstream data and must keep tables within about a minute of real time around the clock. Finance asks to lower DBU cost, and the team can accept slower startup after restarts. Today the pipeline has **Pipeline mode** set to continuous and is not orchestrated by a job. What do Databricks docs recommend?",
+    "pregunta": "A serverless Lakeflow pipeline runs in continuous mode, but the business only needs its tables refreshed once an hour. Finance asks to reduce cost. What should the engineer change?",
     "opciones": [
       {
-        "texto_opcion": "Set the pipeline mode to triggered and run it with a continuous job whose schedule clears **Performance optimized**, enabling standard mode",
+        "texto_opcion": "Switch the pipeline to triggered mode and schedule it hourly with a Lakeflow job",
         "es_correcta": true,
-        "explicacion": "Databricks recommends continuous jobs over the built-in continuous mode; the job sets the execution mode, and standard performance mode for a continuous pipeline requires a continuous job."
+        "explicacion": "Triggered pipelines process available data and stop, so compute runs only during updates; docs recommend triggered mode for hourly or daily freshness."
       },
       {
-        "texto_opcion": "Keep built-in continuous mode and set `pipelines.trigger.interval` to 1 minute, which switches the pipeline to standard performance mode",
+        "texto_opcion": "Keep continuous mode and reduce the number of tables in the pipeline",
         "es_correcta": false,
-        "explicacion": "The trigger interval controls how often each flow starts a micro-batch; it does not select the serverless performance mode."
+        "explicacion": "Continuous mode keeps compute always running regardless of table count."
       },
       {
-        "texto_opcion": "Switch the pipeline to triggered mode with a job scheduled every minute, so that each update starts in standard mode",
+        "texto_opcion": "Keep continuous mode and run a full refresh every hour",
         "es_correcta": false,
-        "explicacion": "Standard mode's typical 4 to 6 minute startup on every run cannot meet a one-minute freshness target."
+        "explicacion": "A full refresh reprocesses all data and adds cost."
       },
       {
-        "texto_opcion": "Keep continuous mode and add a job that runs the pipeline with `full_refresh: false` to make the pipeline eligible for standard mode",
+        "texto_opcion": "Convert all streaming tables to materialized views while staying continuous",
         "es_correcta": false,
-        "explicacion": "A triggered job runs the pipeline as a single update; standard mode for continuous workloads requires a continuous job."
+        "explicacion": "Changing table types does not stop the always-running compute of a continuous pipeline."
       }
     ],
     "tags": [
       "1.4",
       "Lakeflow Pipelines",
-      "Continuous job",
-      "Performance mode"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/concepts/pipeline-mode",
-      "https://docs.databricks.com/aws/en/ldp/serverless"
-    ]
-  },
-  {
-    "pregunta": "A continuous Lakeflow pipeline contains a high-volume streaming table `orders_bronze` that must be processed as fast as possible and a materialized view `daily_kpis` that only needs refreshing every hour. The team notices `daily_kpis` refreshing far more often than needed. Which change follows the documented approach?",
-    "opciones": [
-      {
-        "texto_opcion": "Set `pipelines.trigger.interval` to `1 hour` in the pipeline configuration so the materialized view and the streaming table share one schedule",
-        "es_correcta": false,
-        "explicacion": "A pipeline-wide interval would also slow the streaming table, which must keep processing as fast as possible."
-      },
-      {
-        "texto_opcion": "Set `pipelines.trigger.interval` to `1 hour` on `daily_kpis` only, since the setting can apply per table and defaults differ by flow type",
-        "es_correcta": true,
-        "explicacion": "In continuous pipelines, `pipelines.trigger.interval` controls how often each flow updates; Databricks recommends setting it on individual tables because streaming and batch queries have different defaults."
-      },
-      {
-        "texto_opcion": "Switch the pipeline to triggered mode, because `pipelines.trigger.interval` is ignored by materialized views in continuous pipelines",
-        "es_correcta": false,
-        "explicacion": "In a continuous pipeline, `pipelines.trigger.interval` still sets how often a materialized view refreshes."
-      },
-      {
-        "texto_opcion": "Mark `daily_kpis` with `pipelines.reset.allowed = false` so it is skipped by continuous updates until a scheduled job refreshes it",
-        "es_correcta": false,
-        "explicacion": "That property only blocks full refreshes; it does not change how frequently the table is updated."
-      }
-    ],
-    "tags": [
-      "1.4",
-      "Lakeflow Pipelines",
-      "pipelines.trigger.interval"
+      "Auto Loader",
+      "Pipeline mode",
+      "Cost"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ldp/concepts/pipeline-mode"
+    ]
+  },
+  {
+    "pregunta": "An Auto Loader stream fails midway through a batch and is restarted with the same checkpoint location. What happens to the files it already ingested?",
+    "opciones": [
+      {
+        "texto_opcion": "They are not ingested again, because Auto Loader stores discovered file metadata in the checkpoint and resumes with exactly-once guarantees",
+        "es_correcta": true,
+        "explicacion": "Auto Loader persists file metadata in RocksDB in the checkpoint location, so after a failure it resumes where it left off without reprocessing committed files."
+      },
+      {
+        "texto_opcion": "All files in the directory are reprocessed, so the target table must be deduplicated",
+        "es_correcta": false,
+        "explicacion": "Auto Loader tracks processed files in the checkpoint, so committed files are not reprocessed."
+      },
+      {
+        "texto_opcion": "Only files newer than the restart time are processed; files that arrived during the outage are skipped",
+        "es_correcta": false,
+        "explicacion": "Files that arrived during the outage are discovered and processed after restart."
+      },
+      {
+        "texto_opcion": "The engineer must manually list processed files in a control table to avoid duplicates",
+        "es_correcta": false,
+        "explicacion": "No manual state management is needed; the checkpoint provides it."
+      }
+    ],
+    "tags": [
+      "1.4",
+      "Lakeflow Pipelines",
+      "Auto Loader",
+      "Checkpoints",
+      "Exactly-once"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/"
     ]
   },
   {
@@ -545,38 +547,37 @@
     ]
   },
   {
-    "pregunta": "A fraud team wants a Lakeflow pipeline to publish scored transactions to a Kafka topic for an external consumer, in addition to storing them in a streaming table. The pipeline is written in Python. Which implementation is supported?",
+    "pregunta": "A fraud team wants a Python Lakeflow pipeline to publish scored transactions to a Kafka topic for an external consumer, in addition to storing them in a streaming table. Which implementation is supported?",
     "opciones": [
       {
-        "texto_opcion": "A `@dp.table` with `@dp.expect_or_drop` that writes to Kafka using `spark.write.format(\"kafka\")` inside the function",
-        "es_correcta": false,
-        "explicacion": "Pipeline datasets must return a DataFrame rather than perform writes, and expectations are not supported for sinks."
-      },
-      {
-        "texto_opcion": "`CREATE SINK fraud_out USING kafka` in a SQL source file, with an `INSERT INTO fraud_out` flow that reads from the scored table",
-        "es_correcta": false,
-        "explicacion": "Sinks are only available in Python; SQL is not supported."
-      },
-      {
-        "texto_opcion": "`dp.create_auto_cdc_flow(target=\"fraud_out\", ...)` so that updates to a transaction are published to Kafka as change events",
-        "es_correcta": false,
-        "explicacion": "Only `append_flow` and `update_flow` can write to sinks; AUTO CDC flows are not supported targets for sinks."
-      },
-      {
-        "texto_opcion": "`dp.create_sink(name=\"fraud_out\", format=\"kafka\", options={...})` plus an `@dp.append_flow(target=\"fraud_out\")`",
+        "texto_opcion": "Create a Kafka sink with `dp.create_sink(...)` and write to it with an `@dp.append_flow(target=...)`",
         "es_correcta": true,
-        "explicacion": "Sinks are created with `create_sink()` and written by `append_flow` or `update_flow`; Kafka is a supported sink type in Python pipelines."
+        "explicacion": "Pipeline sinks write to external targets such as Kafka; a sink is created with `create_sink()` and fed by an append flow."
+      },
+      {
+        "texto_opcion": "Call `df.write.format(\"kafka\")` inside a `@dp.table` function",
+        "es_correcta": false,
+        "explicacion": "Dataset functions must return a DataFrame; side-effect writes inside them are not supported."
+      },
+      {
+        "texto_opcion": "Use `create_auto_cdc_flow` with a Kafka target",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC flows write to streaming tables, not to Kafka."
+      },
+      {
+        "texto_opcion": "Define a materialized view with `format=\"kafka\"`",
+        "es_correcta": false,
+        "explicacion": "Materialized views are Unity Catalog tables, not external Kafka targets."
       }
     ],
     "tags": [
       "1.4",
       "Lakeflow Pipelines",
-      "Sinks",
-      "Kafka"
+      "Auto Loader",
+      "Sinks"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/ldp-sinks",
-      "https://docs.databricks.com/aws/en/ldp/concepts/sinks"
+      "https://docs.databricks.com/aws/en/ldp/ldp-sinks"
     ]
   },
   {
@@ -682,71 +683,75 @@
     ]
   },
   {
-    "pregunta": "A Lakeflow pipeline's streaming table uses Auto Loader with `cloudFiles.useNotifications = true` (classic file notification mode). After a schema redesign, the team runs a full refresh of that table. Weeks later, the cloud team finds extra queues and notification subscriptions for the old stream still incurring cost. What should the team have done?",
+    "pregunta": "Partner files land in cloud storage a few times a day at unpredictable times. The team wants them ingested with Auto Loader soon after they arrive, without paying for always-running compute. What should they configure?",
     "opciones": [
       {
-        "texto_opcion": "Manually clean up the old notification resources, for example with `CloudFilesResourceManager` in a notebook, after the full refresh",
+        "texto_opcion": "A Lakeflow job with a file arrival trigger that runs the Auto Loader ingestion in triggered (AvailableNow) mode",
         "es_correcta": true,
-        "explicacion": "The pipeline load docs state that with Auto Loader file notifications, a full refresh requires manually cleaning up resources, and suggest `CloudFilesResourceManager` for this."
+        "explicacion": "Scheduling Auto Loader as a triggered job keeps cost down, and file arrival triggers lower the latency between file arrival and processing."
       },
       {
-        "texto_opcion": "Set `pipelines.reset.allowed = false` before the refresh, which makes Auto Loader reuse the existing queue for the new stream",
+        "texto_opcion": "A continuous Auto Loader stream with the default processing-time trigger",
         "es_correcta": false,
-        "explicacion": "That property prevents full refreshes from running at all; it does not manage notification resources."
+        "explicacion": "A continuous stream keeps compute running all day, which the team wants to avoid."
       },
       {
-        "texto_opcion": "Nothing; a full refresh deletes the old checkpoint and Auto Loader removes the queues associated with that checkpoint automatically",
+        "texto_opcion": "A job scheduled every minute that does a full `spark.read` of the directory",
         "es_correcta": false,
-        "explicacion": "The docs explicitly say resources must be cleaned up manually after a full refresh when using file notifications."
+        "explicacion": "Batch reads reprocess all files and lose incremental tracking."
       },
       {
-        "texto_opcion": "Use `Reset streaming flow checkpoints` instead, which recreates the queues while also removing the existing data from the table",
+        "texto_opcion": "A materialized view over the storage path refreshed nightly",
         "es_correcta": false,
-        "explicacion": "Resetting flow checkpoints keeps the table data; and it is not documented as removing notification resources."
+        "explicacion": "Nightly refresh does not process files soon after arrival."
       }
     ],
     "tags": [
       "1.4",
+      "Lakeflow Pipelines",
       "Auto Loader",
-      "File notification mode",
-      "Full refresh"
+      "File arrival triggers",
+      "Cost"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/load"
+      "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production",
+      "https://docs.databricks.com/aws/en/jobs/file-arrival-triggers"
     ]
   },
   {
-    "pregunta": "An ingestion workload has no latency requirement beyond hourly, and the team wants to minimize compute cost. A backlog of 400,000 small files is waiting. They schedule an Auto Loader Structured Streaming job:\n\n```python\n(df.writeStream\n   .option(\"checkpointLocation\", chk)\n   .trigger(availableNow=True)\n   .toTable(\"raw.events\"))\n```\n\nWhich statement about this job is correct?",
+    "pregunta": "An ingestion workload only needs hourly freshness, and the team wants to minimize compute cost. They schedule this Auto Loader job hourly:\n\n```python\n(df.writeStream\n   .option(\"checkpointLocation\", chk)\n   .trigger(availableNow=True)\n   .toTable(\"raw.events\"))\n```\n\nWhat does each run do?",
     "opciones": [
       {
-        "texto_opcion": "It requires file notification mode, because directory listing cannot be combined with the `AvailableNow` trigger",
-        "es_correcta": false,
-        "explicacion": "The production guide describes `AvailableNow` scheduling as a cost-saving pattern without requiring file notifications."
-      },
-      {
-        "texto_opcion": "It processes the whole backlog in a single micro-batch, so `cloudFiles.maxFilesPerTrigger` is ignored with this trigger",
-        "es_correcta": false,
-        "explicacion": "With `AvailableNow`, data can be processed across multiple micro-batches with rate limiting, and the file limit applies."
-      },
-      {
-        "texto_opcion": "It processes the files present at start in micro-batches of up to 1,000 files each by default, and then it stops",
+        "texto_opcion": "Processes all files that arrived since the last run, in one or more micro-batches, and then stops",
         "es_correcta": true,
-        "explicacion": "`AvailableNow` processes files that arrived before the query start, with rate limiting; Auto Loader processes a maximum of 1,000 files per micro-batch by default, tunable with `cloudFiles.maxFilesPerTrigger`."
+        "explicacion": "`availableNow` processes the data available when the query starts and then stops, so compute runs only as long as needed."
       },
       {
-        "texto_opcion": "It keeps running after the backlog is processed and picks up new files until the job's timeout is reached",
+        "texto_opcion": "Keeps running after the backlog and waits for new files until the job times out",
         "es_correcta": false,
-        "explicacion": "`AvailableNow` ignores files that arrive after the stream starts until the next trigger, then stops."
+        "explicacion": "That is the behavior of a continuous trigger, not `availableNow`."
+      },
+      {
+        "texto_opcion": "Reprocesses every file in the directory on each run",
+        "es_correcta": false,
+        "explicacion": "The checkpoint tracks processed files, so only new files are read."
+      },
+      {
+        "texto_opcion": "Requires file notification mode, because directory listing cannot be used with `availableNow`",
+        "es_correcta": false,
+        "explicacion": "`availableNow` works with directory listing or file notification mode."
       }
     ],
     "tags": [
       "1.4",
+      "Lakeflow Pipelines",
       "Auto Loader",
-      "Trigger.AvailableNow",
-      "Rate limiting"
+      "Triggers",
+      "Cost"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production"
+      "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/production",
+      "https://docs.databricks.com/aws/en/structured-streaming/triggers"
     ]
   }
 ]

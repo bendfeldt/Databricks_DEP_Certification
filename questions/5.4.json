@@ -1,268 +1,258 @@
 [
   {
-    "pregunta": "Which values can `_change_type` take when reading a Delta table's Change Data Feed?",
+    "pregunta": "Which values can the _change_type column take when reading a Delta table's change data feed?",
     "opciones": [
       {
-        "texto_opcion": "`add`, `remove`, `metaData`, `protocol`, `commitInfo`",
+        "texto_opcion": "add, remove, metaData, protocol",
         "es_correcta": false,
-        "explicacion": "These are Delta transaction log actions, not CDF change types."
+        "explicacion": "These are transaction log action types, not change data feed values."
       },
       {
-        "texto_opcion": "`INSERT`, `UPDATE_BEFORE`, `UPDATE_AFTER`, `DELETE`",
+        "texto_opcion": "INSERT, UPDATE_BEFORE, UPDATE_AFTER, DELETE",
         "es_correcta": false,
-        "explicacion": "Wrong names and case; CDF uses lowercase `insert`, `update_preimage`, `update_postimage` and `delete`."
+        "explicacion": "The feed uses lowercase values and the preimage/postimage naming."
       },
       {
-        "texto_opcion": "`insert`, `update_preimage`, `update_postimage`, `delete`",
+        "texto_opcion": "insert, update_preimage, update_postimage, delete",
         "es_correcta": true,
-        "explicacion": "Updates produce both a pre-image and a post-image row."
+        "explicacion": "_change_type contains insert, update_preimage (value before an update), update_postimage (value after) and delete."
       },
       {
-        "texto_opcion": "`append`, `overwrite`, `complete`, `update`",
+        "texto_opcion": "append, overwrite, complete, update",
         "es_correcta": false,
-        "explicacion": "These are write and streaming output modes, not CDF change types."
+        "explicacion": "These are output or write modes, not change types."
       }
     ],
     "tags": [
       "5.4",
-      "Change Data Feed"
+      "CDF schema"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
     ]
   },
   {
-    "pregunta": "Which SQL reads the changes of `silver.orders` between table versions 12 and 20?",
+    "pregunta": "Which SQL statement reads the row-level changes of silver.orders between table versions 12 and 20?",
     "opciones": [
       {
-        "texto_opcion": "`SELECT * FROM silver.orders@v12..v20`",
-        "es_correcta": false,
-        "explicacion": "Not valid syntax."
-      },
-      {
-        "texto_opcion": "`DESCRIBE HISTORY silver.orders`",
-        "es_correcta": false,
-        "explicacion": "Shows commit metadata."
-      },
-      {
-        "texto_opcion": "`SELECT * FROM table_changes('silver.orders', 12, 20)`",
+        "texto_opcion": "SELECT * FROM table_changes('silver.orders', 12, 20)",
         "es_correcta": true,
-        "explicacion": "`table_changes` returns the row-level change feed for the version (or timestamp) range."
+        "explicacion": "The table_changes table-valued function returns the change data feed for a version range; both bounds are inclusive."
       },
       {
-        "texto_opcion": "`SELECT * FROM silver.orders VERSION AS OF 12 MINUS SELECT * FROM silver.orders VERSION AS OF 20`",
+        "texto_opcion": "DESCRIBE HISTORY silver.orders",
         "es_correcta": false,
-        "explicacion": "A set difference misses deletes and update semantics."
+        "explicacion": "DESCRIBE HISTORY lists commit-level operations, not the changed rows."
+      },
+      {
+        "texto_opcion": "SELECT * FROM silver.orders VERSION AS OF 20",
+        "es_correcta": false,
+        "explicacion": "Time travel returns a full snapshot of version 20, not the changes."
+      },
+      {
+        "texto_opcion": "SELECT * FROM silver.orders WHERE _commit_version BETWEEN 12 AND 20",
+        "es_correcta": false,
+        "explicacion": "_commit_version exists only in change data feed output, not in the table itself."
       }
     ],
     "tags": [
       "5.4",
-      "Change Data Feed",
-      "SQL"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/sql/language-manual/functions/table_changes",
-      "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
-    ]
-  },
-  {
-    "pregunta": "A Gold aggregate is rebuilt nightly by scanning a 20 TB Silver table, although only about 0.1% of rows change per day, through inserts, updates and deletes applied by MERGE. The team wants to reduce cost while keeping Gold exactly correct.\n\nWhich approach should they use?",
-    "opciones": [
-      {
-        "texto_opcion": "Compute `SELECT ... VERSION AS OF today EXCEPT SELECT ... VERSION AS OF yesterday` and merge the difference into Gold",
-        "es_correcta": false,
-        "explicacion": "This scans two full versions of the 20 TB table, costing more than the current rebuild, and does not capture deletes cleanly."
-      },
-      {
-        "texto_opcion": "Filter Silver on an `ingest_ts` column greater than the last run time and merge those rows into Gold",
-        "es_correcta": false,
-        "explicacion": "Deleted rows no longer exist to be filtered, and updates only appear if every writer reliably maintains the timestamp."
-      },
-      {
-        "texto_opcion": "Read Silver with `spark.readStream` and the `skipChangeCommits` option, then aggregate new rows into Gold with `foreachBatch`",
-        "es_correcta": false,
-        "explicacion": "skipChangeCommits ignores commits that update or delete rows, so Gold would miss those changes and drift from Silver."
-      },
-      {
-        "texto_opcion": "Enable Change Data Feed on Silver, read changes since the last processed version, recompute affected keys and MERGE into Gold",
-        "es_correcta": true,
-        "explicacion": "Correct. CDF exposes row-level inserts, update pre/post images and deletes, so only affected keys are reprocessed."
-      }
-    ],
-    "tags": [
-      "5.4",
-      "Change Data Feed",
-      "Cost"
+      "table_changes"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
     ]
   },
   {
-    "pregunta": "How is legacy Change Data Feed turned on for an existing Delta table, and which changes does it capture?",
+    "pregunta": "A gold aggregate is rebuilt nightly by scanning a 20 TB silver table, although only about 0.1% of rows change per day through inserts, updates and deletes applied by MERGE. The team wants to cut cost while keeping gold exactly correct.\n\nWhich approach should they use?",
     "opciones": [
       {
-        "texto_opcion": "`ALTER TABLE t SET TBLPROPERTIES (delta.enableChangeDataFeed = true)`; only later commits are captured",
+        "texto_opcion": "Filter silver on an ingest timestamp later than the last run and merge those rows into gold",
+        "es_correcta": false,
+        "explicacion": "A timestamp filter misses deletes and may miss updates that do not change that column."
+      },
+      {
+        "texto_opcion": "Compare today's and yesterday's versions with EXCEPT and merge the difference",
+        "es_correcta": false,
+        "explicacion": "Comparing two full snapshots still scans the whole table twice."
+      },
+      {
+        "texto_opcion": "Read silver's change data feed since the last processed version and update only the affected gold rows",
         "es_correcta": true,
-        "explicacion": "Legacy CDF is turned on per table with `delta.enableChangeDataFeed = true` and records change events only for commits made after it is turned on."
+        "explicacion": "The change data feed exposes only inserted, updated and deleted rows, so downstream processing touches just the changed data."
       },
       {
-        "texto_opcion": "`OPTIMIZE t WITH CDF`, which rewrites the table so all past versions become readable as changes",
+        "texto_opcion": "Stream silver with skipChangeCommits and aggregate the new rows",
         "es_correcta": false,
-        "explicacion": "Not a valid command, and CDF can't be backfilled."
-      },
-      {
-        "texto_opcion": "`SET spark.databricks.delta.properties.defaults.enableChangeDataFeed = true`; it backfills all past changes",
-        "es_correcta": false,
-        "explicacion": "That session default only applies to newly created tables, and CDF never captures changes made before enablement."
-      },
-      {
-        "texto_opcion": "Nothing is needed: legacy CDF is on for every Unity Catalog managed table and covers all commits since creation",
-        "es_correcta": false,
-        "explicacion": "Legacy CDF must be turned on explicitly for individual tables. (Automatic CDF, which needs no table property, is a separate approach that requires Databricks Runtime 19+ and row tracking.)"
+        "explicacion": "skipChangeCommits ignores the commits produced by MERGE, so updates and deletes would never reach gold."
       }
     ],
     "tags": [
       "5.4",
-      "Change Data Feed",
-      "Enablement"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
-    ]
-  },
-  {
-    "pregunta": "A platform team on Databricks Runtime 19 manages about 400 Unity Catalog managed Delta tables. Downstream teams want to read row-level changes from any of them with `table_changes()`, but the platform team does not want to set a CDF property table by table, and the tables receive heavy `MERGE` traffic whose write latency must not grow. Which approach meets these goals?",
-    "opciones": [
-      {
-        "texto_opcion": "Set `delta.enableChangeDataFeed = true` on every table so that change data files are written during each commit",
-        "es_correcta": false,
-        "explicacion": "That is legacy CDF: it needs individual table configuration and materializes changes during writes, which is the write overhead the team wants to avoid."
-      },
-      {
-        "texto_opcion": "Stream each table with `skipChangeCommits` into a history table that downstream teams query instead",
-        "es_correcta": false,
-        "explicacion": "`skipChangeCommits` ignores commits that update or delete rows and processes only appends, so updates and deletes from the `MERGE` workload would be lost."
-      },
-      {
-        "texto_opcion": "Enable deletion vectors on all tables, because `table_changes()` derives changes from deletion vector files",
-        "es_correcta": false,
-        "explicacion": "Deletion vectors are not the mechanism behind CDF; automatic CDF relies on row tracking metadata."
-      },
-      {
-        "texto_opcion": "Make sure the tables have row tracking enabled so that automatic change data feed computes changes at read time",
-        "es_correcta": true,
-        "explicacion": "Automatic CDF requires Databricks Runtime 19+ and a UC managed Delta table with row tracking enabled. It needs no per-table CDF configuration and, because changes are not computed on every `MERGE` or `UPDATE` write, it improves write performance and reduces storage compared to legacy CDF."
-      }
-    ],
-    "tags": [
-      "5.4",
-      "Change data feed",
-      "automatic CDF",
-      "row tracking"
+      "Incremental processing"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/features/change-data-feed",
-      "https://docs.databricks.com/aws/en/tables/features/row-tracking"
+      "https://docs.databricks.com/aws/en/structured-streaming/delta-lake"
     ]
   },
   {
-    "pregunta": "A UC managed Delta table with row tracking enabled was created years ago with `TBLPROPERTIES (delta.enableChangeDataFeed = true)`. The workspace now runs Databricks Runtime 19, and the team wants to move this table to automatic change data feed while consumers keep using `readChangeFeed`. What is the documented migration step?",
+    "pregunta": "An engineer turns on legacy change data feed for an existing Delta table.\n\nWhich statement is correct?",
     "opciones": [
       {
-        "texto_opcion": "Deep clone the table into a new table without the property and point consumers at the clone",
+        "texto_opcion": "Use OPTIMIZE t WITH CDF; all past versions then become readable as changes",
         "es_correcta": false,
-        "explicacion": "Cloning is not the documented migration path, and a clone has its own history, so existing consumers would lose continuity."
+        "explicacion": "There is no such OPTIMIZE option, and the feed cannot be backfilled."
       },
       {
-        "texto_opcion": "Leave `delta.enableChangeDataFeed = true` and also set `delta.enableRowTracking = true` so both feeds run side by side",
-        "es_correcta": false,
-        "explicacion": "The documentation states legacy and automatic change data feeds cannot be used together, and row tracking is already enabled here."
-      },
-      {
-        "texto_opcion": "Set `delta.enableChangeDataFeed = 'auto'` so that Delta switches the table to read-time change computation",
-        "es_correcta": false,
-        "explicacion": "No `auto` value is documented for that property; the documented step is to unset the legacy property."
-      },
-      {
-        "texto_opcion": "Verify the requirements, then `ALTER TABLE ... UNSET TBLPROPERTIES ('delta.enableChangeDataFeed')`",
+        "texto_opcion": "Set delta.enableChangeDataFeed = true with ALTER TABLE; changes are recorded from then on",
         "es_correcta": true,
-        "explicacion": "To migrate from legacy to automatic CDF, verify the requirements and turn off legacy CDF by unsetting the property. Both CDF approaches cannot be used together, and consumers keep the same `readChangeFeed` and `table_changes()` APIs."
+        "explicacion": "The table property turns on legacy change data feed, which records only changes made after it is enabled."
+      },
+      {
+        "texto_opcion": "Set delta.enableChangeDataFeed = true; all versions since table creation become readable",
+        "es_correcta": false,
+        "explicacion": "Reading a version from before the feed was enabled raises an error."
+      },
+      {
+        "texto_opcion": "No action is needed; legacy change data feed is on for every managed table",
+        "es_correcta": false,
+        "explicacion": "Legacy change data feed must be turned on explicitly for each table."
       }
     ],
     "tags": [
       "5.4",
-      "Change data feed",
-      "legacy CDF",
-      "migration"
+      "Enable CDF"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
     ]
   },
   {
-    "pregunta": "A team on Databricks Runtime 19 relies on automatic change data feed for a UC managed Delta table with row tracking enabled. After the governance team attaches a row filter to the table, the incremental job that reads `table_changes('main.crm.accounts', 1200)` starts failing. Which explanation matches the documentation?",
+    "pregunta": "A platform team on Databricks Runtime 19 manages about 400 Unity Catalog managed Delta tables. Downstream teams want to read row-level changes from any of them, but the platform team does not want to set a change data feed property table by table.\n\nWhat should they rely on?",
     "opciones": [
       {
-        "texto_opcion": "Automatic change data feed is not supported on tables that have row filters or column masks",
+        "texto_opcion": "Set delta.enableChangeDataFeed = true on every table",
+        "es_correcta": false,
+        "explicacion": "That is exactly the per-table configuration of legacy change data feed they want to avoid."
+      },
+      {
+        "texto_opcion": "Enable deletion vectors so table_changes() can derive changes from them",
+        "es_correcta": false,
+        "explicacion": "Change data feed does not derive changes from deletion vectors."
+      },
+      {
+        "texto_opcion": "Use DESCRIBE HISTORY on each table to list the changed rows",
+        "es_correcta": false,
+        "explicacion": "DESCRIBE HISTORY shows commit-level operations, not row-level changes."
+      },
+      {
+        "texto_opcion": "Automatic change data feed, which computes changes at read time for tables with row tracking",
         "es_correcta": true,
-        "explicacion": "The automatic CDF limitations state it isn't supported on tables with row filters or column masks."
-      },
-      {
-        "texto_opcion": "Row filters reset the table history, so version 1200 no longer exists and the starting version is out of range",
-        "es_correcta": false,
-        "explicacion": "Adding a row filter does not rewrite table history; the documented cause is the automatic CDF limitation for tables with row filters or column masks."
-      },
-      {
-        "texto_opcion": "A row filter is a non-additive schema change inside the version range",
-        "es_correcta": false,
-        "explicacion": "A row filter is a governance policy, not a column rename, drop or type change, so the non-additive schema change rule is not the explanation."
-      },
-      {
-        "texto_opcion": "`table_changes()` requires the owner of the table to run it once a row filter exists, so the job's service principal needs ownership",
-        "es_correcta": false,
-        "explicacion": "`table_changes()` requires SELECT, ownership or admin privileges; the failure here is the documented feature limitation, not the privilege model."
+        "explicacion": "Automatic change data feed needs no per-table configuration; it works on Unity Catalog tables with row tracking (or Iceberg v3) and uses the same readChangeFeed and table_changes APIs."
       }
     ],
     "tags": [
       "5.4",
-      "Change data feed",
-      "automatic CDF",
-      "limitations"
+      "Automatic CDF"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/tables/features/change-data-feed",
-      "https://docs.databricks.com/aws/en/sql/language-manual/functions/table_changes"
+      "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
     ]
   },
   {
-    "pregunta": "A Structured Streaming job reads `readChangeFeed` from `silver.orders` into `gold.orders_latest`. Its checkpoint is corrupted. The team confirms `gold.orders_latest` already contains all changes up to and including source version 75, and source history is available from version 70. How should they restart without reprocessing the table as initial inserts?",
+    "pregunta": "An engineer wants a Structured Streaming query that continuously processes inserts, updates and deletes from the change data feed of silver.customers.\n\nWhich read should the engineer use?",
     "opciones": [
       {
-        "texto_opcion": "Start a stream with `startingVersion` 76 and a new checkpoint location",
+        "texto_opcion": "spark.readStream.option(\"readChangeFeed\", \"true\").table(\"silver.customers\")",
         "es_correcta": true,
-        "explicacion": "Without a starting version, the first run of a CDF stream returns the current table snapshot as `INSERT` records. The documented recovery for a corrupted checkpoint specifies `startingVersion` 76 and a new checkpoint location when writing to the existing target."
+        "explicacion": "Setting readChangeFeed to true on a streaming read returns the change rows with their _change_type metadata."
       },
       {
-        "texto_opcion": "Start a stream with `startingVersion` 75 and the old checkpoint, because start versions are exclusive in streaming reads",
+        "texto_opcion": "spark.readStream.option(\"ignoreChanges\", \"true\").table(\"silver.customers\")",
         "es_correcta": false,
-        "explicacion": "Version 75 is already applied, and the docs recommend a new checkpoint location; reusing the corrupted checkpoint does not recover the stream."
+        "explicacion": "This re-emits rewritten rows without telling the consumer which rows were updated or deleted."
       },
       {
-        "texto_opcion": "Start a stream with a new checkpoint and no starting version, then deduplicate the duplicate inserts in the target",
+        "texto_opcion": "spark.read.format(\"delta\").option(\"versionAsOf\", 0).table(\"silver.customers\")",
         "es_correcta": false,
-        "explicacion": "Without a starting version, the stream first emits the full current snapshot as inserts, which is the reprocessing the team wants to avoid."
+        "explicacion": "This is a batch time travel read of a snapshot, not a change stream."
       },
       {
-        "texto_opcion": "Reuse the corrupted checkpoint path after deleting only its offsets folder, and set `startingVersion` 70",
+        "texto_opcion": "spark.readStream.format(\"cloudFiles\").load(\"/silver/customers/_change_data\")",
         "es_correcta": false,
-        "explicacion": "The documented recovery uses a new checkpoint location. Starting at 70 would also replay versions 70 to 75 that the target already contains."
+        "explicacion": "Change data files should never be read directly; always use the Delta APIs."
       }
     ],
     "tags": [
       "5.4",
-      "Change data feed",
-      "streaming",
+      "readChangeFeed",
+      "Streaming"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
+    ]
+  },
+  {
+    "pregunta": "A scheduled batch job reads the change data feed of main.sales.orders with table_changes and must remember where to resume on the next run.\n\nWhich value should it store after each run?",
+    "opciones": [
+      {
+        "texto_opcion": "The row count returned by the last run",
+        "es_correcta": false,
+        "explicacion": "A row count does not identify a position in the table history."
+      },
+      {
+        "texto_opcion": "The largest _commit_version it processed, starting the next run at that value plus one",
+        "es_correcta": true,
+        "explicacion": "_commit_version identifies the table version of each change, so the next run can start just after the last processed version."
+      },
+      {
+        "texto_opcion": "The latest value of DESCRIBE DETAIL numFiles",
+        "es_correcta": false,
+        "explicacion": "File counts do not map to table versions."
+      },
+      {
+        "texto_opcion": "The largest _change_type value it processed",
+        "es_correcta": false,
+        "explicacion": "_change_type describes the kind of change, not a position in history."
+      }
+    ],
+    "tags": [
+      "5.4",
+      "CDF schema",
+      "Batch reads"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
+    ]
+  },
+  {
+    "pregunta": "A Structured Streaming job reads the change data feed of silver.orders into gold.orders_latest. Its checkpoint is corrupted. gold.orders_latest already contains all changes up to and including source version 75, and source history is available from version 70.\n\nHow should the stream be restarted?",
+    "opciones": [
+      {
+        "texto_opcion": "Start with startingVersion 75 and the old checkpoint",
+        "es_correcta": false,
+        "explicacion": "The corrupted checkpoint cannot be reused, and version 75 was already processed."
+      },
+      {
+        "texto_opcion": "Start with a new checkpoint and no starting version, then deduplicate",
+        "es_correcta": false,
+        "explicacion": "Without a starting version the stream first emits the whole table as inserts, which is wasteful."
+      },
+      {
+        "texto_opcion": "Delete the checkpoint's offsets folder and restart",
+        "es_correcta": false,
+        "explicacion": "Editing checkpoint internals is unsupported and does not fix the corruption."
+      },
+      {
+        "texto_opcion": "Start with startingVersion 76 and a new checkpoint location",
+        "es_correcta": true,
+        "explicacion": "Databricks documents restarting from the first unprocessed version with a new checkpoint to recover from a corrupted one."
+      }
+    ],
+    "tags": [
+      "5.4",
+      "Streaming",
       "startingVersion"
     ],
     "fuente": [
@@ -270,478 +260,459 @@
     ]
   },
   {
-    "pregunta": "An engineer enabled legacy CDF on `sales.silver.orders` at version 40. A nightly batch job runs:\n\n```python\n(spark.read\n  .option(\"readChangeFeed\", \"true\")\n  .option(\"startingVersion\", 35)\n  .option(\"endingVersion\", 50)\n  .table(\"sales.silver.orders\"))\n```\n\nWhat happens, and how should the range be expressed to read every available change through version 50?",
+    "pregunta": "An engineer enabled legacy change data feed on sales.silver.orders at version 40. A nightly job runs:\n\n```python\n(spark.read\n  .option(\"readChangeFeed\", \"true\")\n  .option(\"startingVersion\", 35)\n  .option(\"endingVersion\", 50)\n  .table(\"sales.silver.orders\"))\n```\n\nWhat happens?",
     "opciones": [
       {
-        "texto_opcion": "The read silently returns changes from version 40 onward; no change is needed",
+        "texto_opcion": "It returns changes from version 40 onward and ignores the earlier versions",
         "es_correcta": false,
-        "explicacion": "The documentation states that a version before change data feed was enabled raises an error rather than being clipped."
+        "explicacion": "The read does not silently skip; a start version before enablement raises an error."
       },
       {
-        "texto_opcion": "It errors because 35 predates enablement; use `startingVersion` 40 and `endingVersion` 50 (inclusive)",
+        "texto_opcion": "It returns versions 35 to 50, rebuilding the early versions as inserts",
+        "es_correcta": false,
+        "explicacion": "Changes before the feed was enabled were never recorded."
+      },
+      {
+        "texto_opcion": "It fails because versions 35 to 39 predate the feed; start at 40 instead",
         "es_correcta": true,
-        "explicacion": "Specifying a version before change data feed was enabled raises an error. Start and end versions in batch CDF reads are inclusive."
+        "explicacion": "Specifying a version before change data feed was enabled raises an error; versions 40 to 50 (inclusive) can be read."
       },
       {
-        "texto_opcion": "The read returns versions 35 to 50 as inserts, because versions before enablement are rebuilt from the log",
+        "texto_opcion": "It fails because both bounds are exclusive",
         "es_correcta": false,
-        "explicacion": "Changes before legacy CDF was enabled are not recorded and cannot be read; the read errors."
-      },
-      {
-        "texto_opcion": "The read fails because both bounds are exclusive; use `startingVersion` 39 with `endingVersion` 51",
-        "es_correcta": false,
-        "explicacion": "Start and end versions are inclusive in batch reads, and 39 still predates enablement."
+        "explicacion": "Start and end versions are inclusive."
       }
     ],
     "tags": [
       "5.4",
-      "Change data feed",
-      "batch reads",
-      "version range"
+      "Batch reads"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
     ]
   },
   {
-    "pregunta": "A scheduled job computes the next version to read as `last_processed_version + 1` and calls:\n\n```sql\nSELECT * FROM table_changes('main.sales.orders', :next_version);\n```\n\nWhen no new commits have arrived since the last run, the job fails because the start version is later than the latest commit. The team wants such runs to return an empty result instead. What is the documented option?",
+    "pregunta": "A team reads the change data feed of several tables with nightly batch jobs that track versions in a control table. The logic is error-prone. They ask how Databricks recommends incrementally processing changes.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "Enable `spark.databricks.delta.changeDataFeed.timestampOutOfRange.enabled` for the job",
+        "texto_opcion": "Use Structured Streaming with readChangeFeed, which tracks processed versions in its checkpoint",
         "es_correcta": true,
-        "explicacion": "With this configuration (Databricks Runtime 11.3 LTS and above), a starting version or timestamp beyond the last commit returns an empty result, and an ending version beyond the last commit returns changes up to the last commit."
+        "explicacion": "Databricks recommends change data feed with Structured Streaming because the stream automatically tracks versions."
       },
       {
-        "texto_opcion": "Pass `NULL` as an explicit end argument so `table_changes` stops at the latest commit instead of validating the start",
+        "texto_opcion": "Read the whole table nightly and compare it with the previous snapshot",
         "es_correcta": false,
-        "explicacion": "Omitting `end` already reads up to the latest version; the error comes from the start being after the latest version, which an end bound does not change."
+        "explicacion": "Full comparisons scan all data and defeat the purpose of the change feed."
       },
       {
-        "texto_opcion": "Read with `spark.readStream` and `readChangeFeed`, which treats a future start version as the current version",
+        "texto_opcion": "Query DESCRIBE HISTORY to find changed files and read them directly",
         "es_correcta": false,
-        "explicacion": "Streaming would require redesigning the job and is not the documented setting for tolerating out-of-range batch versions."
+        "explicacion": "Reading files directly bypasses the Delta APIs and does not give row-level changes."
       },
       {
-        "texto_opcion": "Replace the version with `current_timestamp()`, because timestamp starts are never validated against the commit history",
+        "texto_opcion": "Use time travel to read the latest version each night",
         "es_correcta": false,
-        "explicacion": "The function also raises an error when a timestamp start is later than the latest commit timestamp."
+        "explicacion": "Time travel returns snapshots, not changes."
       }
     ],
     "tags": [
       "5.4",
-      "Change data feed",
-      "table_changes",
-      "out-of-range"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/tables/features/change-data-feed",
-      "https://docs.databricks.com/aws/en/sql/language-manual/functions/table_changes"
-    ]
-  },
-  {
-    "pregunta": "An auditor requires a permanent record of every insert, update and delete applied to `finance.silver.ledger` for seven years. The team plans to satisfy this by querying `table_changes('finance.silver.ledger', 0)` whenever an audit occurs. The table is a UC managed table with predictive optimization enabled. What should a senior engineer advise?",
-    "opciones": [
-      {
-        "texto_opcion": "The plan works because CDF retains every change since enablement, independent of table retention and `VACUUM`",
-        "es_correcta": false,
-        "explicacion": "Change data follows the table's retention policy; `VACUUM` deletes change data files and versions are removed at regular intervals."
-      },
-      {
-        "texto_opcion": "Query the change data files under the table's `_change_data` directory, which are never vacuumed",
-        "es_correcta": false,
-        "explicacion": "Databricks recommends against reconstructing CDF by querying change data files directly, and `VACUUM` does delete change data files."
-      },
-      {
-        "texto_opcion": "Increase `delta.logRetentionDuration` on the table to seven years and keep querying from version 0",
-        "es_correcta": false,
-        "explicacion": "Lengthening retention is not the documented approach for permanent history, and managed tables clean up historic versions; the docs recommend archiving the change records to a new table."
-      },
-      {
-        "texto_opcion": "Change records are transient; incrementally archive the change feed into a separate history table",
-        "es_correcta": true,
-        "explicacion": "CDF is not a permanent record: changes are available only within a retention window, and table versions are removed over time. For a permanent history, the documentation shows streaming `readChangeFeed` with `trigger(availableNow=True)` into a target table."
-      }
-    ],
-    "tags": [
-      "5.4",
-      "Change data feed",
-      "retention",
-      "archive"
+      "Streaming",
+      "Incremental processing"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
     ]
   },
   {
-    "pregunta": "A streaming job reads the change feed of a large Delta table with `.option(\"maxFilesPerTrigger\", 200)`. One upstream `MERGE` commit touched 1,500 files, producing many `update_preimage` and `update_postimage` rows. The downstream logic needs both images of an update in the same micro-batch. How does Databricks process that commit?",
+    "pregunta": "An auditor requires a seven-year record of every insert, update and delete applied to finance.silver.ledger. The team plans to query table_changes('finance.silver.ledger', 0) whenever an audit occurs.\n\nWhat should the engineer point out?",
     "opciones": [
       {
-        "texto_opcion": "The stream fails, because a single commit larger than `maxFilesPerTrigger` cannot be admitted",
+        "texto_opcion": "The plan works because the feed keeps every change forever once enabled",
         "es_correcta": false,
-        "explicacion": "The documentation describes atomic handling of whole commits, not a failure, when a commit exceeds the limit."
+        "explicacion": "Change data feed records are transient and follow the table's retention."
       },
       {
-        "texto_opcion": "The limit applies to whole commits: the commit goes entirely into one batch or waits for the next",
+        "texto_opcion": "Query the _change_data directory directly, which is never vacuumed",
+        "es_correcta": false,
+        "explicacion": "VACUUM deletes change data files, and they should never be queried directly."
+      },
+      {
+        "texto_opcion": "Change records are transient; incrementally archive the feed into a separate history table",
         "es_correcta": true,
-        "explicacion": "For versions other than the starting snapshot, CDF rate limits apply atomically to entire commits, which keeps preimages and postimages from the same commit in the same micro-batch."
+        "explicacion": "The feed is not a permanent record; for permanent history Databricks recommends writing the change records to another table incrementally."
       },
       {
-        "texto_opcion": "The limit is ignored for CDF reads, which always use the default of 1,000 files per micro-batch",
+        "texto_opcion": "Run the audit query with time travel to version 0 instead",
         "es_correcta": false,
-        "explicacion": "CDF reads support `maxFilesPerTrigger` and `maxBytesPerTrigger`; the 1,000-file default applies only when neither is set."
-      },
-      {
-        "texto_opcion": "The commit is split into batches of 200 files, so preimages and postimages may arrive in different micro-batches",
-        "es_correcta": false,
-        "explicacion": "Splitting is documented only for commits produced by overwrite operations such as `INSERT OVERWRITE`; other commits are processed atomically."
+        "explicacion": "Old versions are also removed over time, and time travel shows snapshots, not changes."
       }
     ],
     "tags": [
       "5.4",
-      "Change data feed",
-      "streaming",
-      "rate limits"
+      "Retention",
+      "Audit"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
     ]
   },
   {
-    "pregunta": "`sales.silver.customers` has column mapping enabled and legacy CDF. At version 210, an engineer ran `ALTER TABLE ... RENAME COLUMN phone TO phone_number`. A backfill job now needs every change from version 180 to 240 and fails when it reads that range with `table_changes`. What is the documented way to read these changes?",
+    "pregunta": "A Lakeflow Spark Declarative Pipeline must build an SCD Type 2 dimension from the change data feed of a silver customers table, keeping full history of updates with minimal custom code.\n\nWhat should the engineer use?",
     "opciones": [
       {
-        "texto_opcion": "Read from version 180 with no ending version, so the latest table schema is applied to the whole range",
+        "texto_opcion": "A materialized view that selects the latest row per customer",
         "es_correcta": false,
-        "explicacion": "Omitting the end version does not help: CDF queries cannot span table versions where a non-additive schema change occurred, so a range that crosses version 210 still fails."
+        "explicacion": "A latest-row view gives SCD Type 1 semantics and loses history."
       },
       {
-        "texto_opcion": "Disable column mapping on the table so that the rename becomes an additive change for CDF",
-        "es_correcta": false,
-        "explicacion": "Disabling column mapping does not turn a past rename into an additive change, and it is not the documented remedy."
-      },
-      {
-        "texto_opcion": "Set `spark.databricks.delta.changeDataFeed.timestampOutOfRange.enabled` so mismatched schemas are tolerated",
-        "es_correcta": false,
-        "explicacion": "That setting controls out-of-range start and end versions; it has nothing to do with schema changes."
-      },
-      {
-        "texto_opcion": "Split the read into one range that ends before version 210 and another that starts after it",
+        "texto_opcion": "The AUTO CDC API into a streaming table, stored as SCD Type 2",
         "es_correcta": true,
-        "explicacion": "CDF queries cannot span table versions where a non-additive schema change such as a rename occurred. The documented workaround is to split the query into ranges before and after the schema change."
+        "explicacion": "AUTO CDC processes a change data feed and computes SCD Type 1 or Type 2 targets with the keys and sequencing you specify."
+      },
+      {
+        "texto_opcion": "A foreachBatch MERGE that overwrites changed rows",
+        "es_correcta": false,
+        "explicacion": "Overwriting rows keeps only current values and requires custom code."
+      },
+      {
+        "texto_opcion": "A streaming read with skipChangeCommits",
+        "es_correcta": false,
+        "explicacion": "skipChangeCommits drops update and delete commits rather than processing them."
       }
     ],
     "tags": [
       "5.4",
-      "Change data feed",
-      "schema changes",
-      "column mapping"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
-    ]
-  },
-  {
-    "pregunta": "A batch job reads one day of changes from `silver.customers` with `table_changes` and must upsert them into `gold.customers` (one row per `customer_id`, latest values only) using `MERGE`. During the day a customer can be updated several times. Which preparation of the change rows is correct before the `MERGE`?",
-    "opciones": [
-      {
-        "texto_opcion": "Keep only `update_preimage` rows, because they hold the values that must be written to the target",
-        "es_correcta": false,
-        "explicacion": "Preimages hold the values before the update; writing them would revert the target to old values."
-      },
-      {
-        "texto_opcion": "Keep every row and order by `_commit_timestamp`, because `MERGE` applies multiple matching source rows in order",
-        "es_correcta": false,
-        "explicacion": "`MERGE` fails with `DELTA_MULTIPLE_SOURCE_ROW_MATCHING_TARGET_ROW_IN_MERGE` when more than one source row matches the same target row (except for unconditional deletes), so the changes must be reduced to one row per key first."
-      },
-      {
-        "texto_opcion": "Filter to `_change_type = 'insert'`, because updates appear as an insert of the new row and a delete of the old one",
-        "es_correcta": false,
-        "explicacion": "Ordinary updates appear as `update_preimage` and `update_postimage`; insert and delete pairs appear for primary-key changes on AUTO CDC targets, not for regular updates."
-      },
-      {
-        "texto_opcion": "Drop `update_preimage` rows, keep each key's latest row by `_commit_version`, apply `delete` rows as deletes",
-        "es_correcta": true,
-        "explicacion": "`update_preimage` carries the value before an update and `update_postimage` the value after it. Keeping only the latest change per key by `_commit_version` avoids the `MERGE` error raised when several source rows match one target row, and `delete` rows signal removals."
-      }
-    ],
-    "tags": [
-      "5.4",
-      "Change data feed",
-      "MERGE",
-      "SCD Type 1"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/tables/features/change-data-feed",
-      "https://docs.databricks.com/aws/en/sql/language-manual/functions/table_changes",
-      "https://docs.databricks.com/aws/en/sql/language-manual/delta-merge-into"
-    ]
-  },
-  {
-    "pregunta": "A streaming job reads `silver.orders` and maintains `gold.orders_by_status`. Upstream, a nightly `MERGE` now updates order statuses and occasionally deletes cancelled orders, and the stream fails after each merge. The gold table must reflect the updates and deletes, not just new orders. Which source configuration fits this requirement?",
-    "opciones": [
-      {
-        "texto_opcion": "Set `ignoreChanges` so that rewritten files are re-emitted and the gold logic picks up the new statuses",
-        "es_correcta": false,
-        "explicacion": "`ignoreChanges` is a legacy option replaced by `skipChangeCommits`; it re-emits unchanged rows as duplicates and does not propagate deletes."
-      },
-      {
-        "texto_opcion": "Set `ignoreDeletes` so that both the status updates and the deleted orders are passed through to gold",
-        "es_correcta": false,
-        "explicacion": "`ignoreDeletes` only handles deletes at partition boundaries and does not propagate updates or row-level deletes."
-      },
-      {
-        "texto_opcion": "Stream the change feed with `readChangeFeed` and handle each `_change_type` downstream",
-        "es_correcta": true,
-        "explicacion": "Structured Streaming on a Delta source accepts only appends. For workloads that must process inserts, updates and deletes, Databricks recommends streaming from the change data feed and writing logic for each change type."
-      },
-      {
-        "texto_opcion": "Set `skipChangeCommits` so that commits from the `MERGE` are skipped and only new orders flow to gold",
-        "es_correcta": false,
-        "explicacion": "`skipChangeCommits` ignores commits that modify or delete records, so the required status updates and deletes would never reach gold."
-      }
-    ],
-    "tags": [
-      "5.4",
-      "Change data feed",
-      "skipChangeCommits",
-      "streaming"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/structured-streaming/delta-lake"
-    ]
-  },
-  {
-    "pregunta": "An append-only stream reads `bronze.user_events` into `silver.user_sessions`. For GDPR, a weekly job deletes a user's events from bronze with `DELETE ... WHERE user_email = ...`, and a separate job already deletes the same user from silver. The bronze-to-silver stream now fails after each GDPR delete. Which option does Databricks recommend?",
-    "opciones": [
-      {
-        "texto_opcion": "Set `skipChangeCommits` so delete commits are skipped and appends still flow",
-        "es_correcta": true,
-        "explicacion": "Databricks recommends `skipChangeCommits` when changes do not need to propagate through the stream or are handled separately, as in the documented GDPR example where downstream deletes are done separately."
-      },
-      {
-        "texto_opcion": "Set `ignoreDeletes`, because it handles row-level deletes filtered on any column",
-        "es_correcta": false,
-        "explicacion": "`ignoreDeletes` only handles deletes at partition boundaries (full partition drops); deletes filtered on `user_email` need `skipChangeCommits`."
-      },
-      {
-        "texto_opcion": "Delete the checkpoint and fully refresh the stream and silver table after every GDPR run",
-        "es_correcta": false,
-        "explicacion": "A full refresh reprocesses all data and all downstream tables, which the docs describe as suited to small datasets with rare upstream changes."
-      },
-      {
-        "texto_opcion": "Switch the stream to `readChangeFeed` with no other change, so delete rows are dropped automatically",
-        "es_correcta": false,
-        "explicacion": "The change data feed emits `delete` rows that downstream logic must handle explicitly; it does not drop them. For this GDPR case, where silver deletes are handled separately, Databricks recommends `skipChangeCommits`."
-      }
-    ],
-    "tags": [
-      "5.4",
-      "skipChangeCommits",
-      "GDPR",
-      "append-only"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/structured-streaming/delta-lake"
-    ]
-  },
-  {
-    "pregunta": "A Lakeflow pipeline maintains `main.crm.customers_scd1` with `AUTO CDC ... STORED AS SCD TYPE 1` and publishes it to Unity Catalog. Another team wants to stream changes out of this target into a separate system and asks what they will see. Which statement is correct?",
-    "opciones": [
-      {
-        "texto_opcion": "They can read the feed only from inside the same pipeline, because streaming tables hide their feed from other compute",
-        "es_correcta": false,
-        "explicacion": "The change feed of an AUTO CDC target is read like any other Delta table, including from a different pipeline configured for Runtime 15.2+."
-      },
-      {
-        "texto_opcion": "They can read it, but every update appears as a single `upsert` row carrying the new values",
-        "es_correcta": false,
-        "explicacion": "`_change_type` values are `insert`, `update_preimage`, `update_postimage` and `delete`; there is no `upsert` change type."
-      },
-      {
-        "texto_opcion": "Its feed is readable on DBR 15.2+; updates that change `KEYS` values appear as `delete` and `insert` rows",
-        "es_correcta": true,
-        "explicacion": "An AUTO CDC target published to UC exposes a change data feed readable on DBR 15.2+. Regular updates appear as preimage and postimage rows, but when an update changes the primary key, `_change_type` is set to `insert` and `delete`."
-      },
-      {
-        "texto_opcion": "AUTO CDC targets do not expose a change feed, so the team must re-derive changes by comparing snapshots of the table",
-        "es_correcta": false,
-        "explicacion": "Reading the change data feed of an AUTO CDC target is supported in Databricks Runtime 15.2 and above when the target is published to Unity Catalog."
-      }
-    ],
-    "tags": [
-      "5.4",
-      "Change data feed",
       "AUTO CDC",
-      "Lakeflow pipelines"
+      "SCD Type 2"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/cdc-advanced"
+      "https://docs.databricks.com/aws/en/ldp/cdc",
+      "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
     ]
   },
   {
-    "pregunta": "A team enables legacy change data feed on a large table and worries about storage costs. Which statement about how legacy CDF stores change information is accurate?",
+    "pregunta": "silver.customers has column mapping and legacy change data feed. At version 210 an engineer renamed the column phone to phone_number. A backfill that reads changes from version 180 to 240 with table_changes now fails.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Every commit writes a full copy of all affected rows into change data files, including pure appends",
+        "texto_opcion": "Read from version 180 with no ending version",
         "es_correcta": false,
-        "explicacion": "Insert-only operations do not generate change data files, so pure appends add no CDF storage."
+        "explicacion": "The range would still span the rename and fail."
       },
       {
-        "texto_opcion": "Insert-only writes and full-partition deletes create no change files; changes come from the transaction log",
+        "texto_opcion": "Disable column mapping to make the rename additive",
+        "es_correcta": false,
+        "explicacion": "Disabling column mapping does not change the history, and the rename remains non-additive."
+      },
+      {
+        "texto_opcion": "Rename the column back before reading",
+        "es_correcta": false,
+        "explicacion": "A second rename is another non-additive change in the range."
+      },
+      {
+        "texto_opcion": "Split the read into a range that ends before version 210 and one that starts after it",
         "es_correcta": true,
-        "explicacion": "The storage considerations note that some operations, such as insert-only writes or full-partition deletions, don't generate change data files because Databricks computes the change data feed directly from the transaction log."
-      },
-      {
-        "texto_opcion": "Change data is kept in a separate table under the same schema, named with a `_changes` suffix",
-        "es_correcta": false,
-        "explicacion": "Legacy CDF records changes alongside the table and in the transaction log; there is no documented companion table."
-      },
-      {
-        "texto_opcion": "Change data files are exempt from `VACUUM`, so they accumulate until CDF is disabled on the table",
-        "es_correcta": false,
-        "explicacion": "Change data files follow the table's retention policy, and `VACUUM` deletes them."
+        "explicacion": "Change data feed queries cannot span a non-additive schema change such as a rename; reading the ranges separately works."
       }
     ],
     "tags": [
       "5.4",
-      "Change data feed",
-      "legacy CDF",
-      "storage"
+      "Schema changes"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
     ]
   },
   {
-    "pregunta": "To reduce write overhead during a one-week bulk reload, an engineer set `delta.enableChangeDataFeed = false` on a table that uses legacy CDF, then set it back to `true`. A downstream job now needs the changes from that week. The table is a UC managed table with row tracking enabled, and the workspace runs Databricks Runtime 19. What does the documentation say?",
+    "pregunta": "A batch job reads one day of changes from silver.customers and upserts them into gold.customers (one row per customer_id, latest values) with MERGE. A customer can be updated several times a day.\n\nHow should the change rows be prepared?",
     "opciones": [
       {
-        "texto_opcion": "The interval is queryable because Delta writes change files even while the property is false, as long as row tracking is on",
+        "texto_opcion": "Keep only update_preimage rows, which hold the values to write",
         "es_correcta": false,
-        "explicacion": "Legacy CDF records change events only while it is turned on; the documentation states the interval is not queryable through it."
+        "explicacion": "Preimages hold the old values before the update."
       },
       {
-        "texto_opcion": "The interval is not queryable with legacy CDF, but automatic change data feed can be used to query changes during it",
+        "texto_opcion": "Keep every row; MERGE applies multiple matches in commit order",
+        "es_correcta": false,
+        "explicacion": "MERGE fails when several source rows match the same target row."
+      },
+      {
+        "texto_opcion": "Drop update_preimage rows and keep each key's latest change by _commit_version",
         "es_correcta": true,
-        "explicacion": "The docs note that if legacy CDF is turned off for an interval and then turned on again, the interval is not queryable, and direct you to automatic change data feed to query changes during the interval."
+        "explicacion": "Postimages, inserts and deletes describe the new state; keeping one row per key avoids multiple matches, and delete rows drive deletes in gold."
       },
       {
-        "texto_opcion": "The interval can be read by setting `timestampOutOfRange.enabled`, which skips missing versions",
+        "texto_opcion": "Keep only insert rows, since updates are recorded as a delete plus an insert",
         "es_correcta": false,
-        "explicacion": "That setting tolerates start or end versions beyond the latest commit; it does not fill a gap where CDF was disabled."
-      },
-      {
-        "texto_opcion": "Running `RESTORE TABLE` to the version before the reload backfills the missing change records for the interval",
-        "es_correcta": false,
-        "explicacion": "`RESTORE` resets the table state; it does not create change records for the gap."
+        "explicacion": "Updates are recorded as update_preimage and update_postimage rows."
       }
     ],
     "tags": [
       "5.4",
-      "Change data feed",
-      "legacy CDF",
-      "gaps"
+      "MERGE",
+      "CDF schema"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
     ]
   },
   {
-    "pregunta": "A legacy CDC landing table `raw.erp_orders` already contains columns named `_change_type` and `_commit_version`, copied from the source system. The team tries to turn on change data feed for it to feed incremental downstream jobs. What does Databricks document about this situation?",
+    "pregunta": "A streaming job reads silver.orders and maintains gold.orders_by_status. A nightly MERGE now updates statuses and deletes cancelled orders, and the stream fails after each merge. gold must reflect updates and deletes, not just new orders.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Collisions only matter for streaming reads; batch reads with `table_changes` work with the existing columns",
+        "texto_opcion": "Set ignoreDeletes so updates and deletes pass through",
         "es_correcta": false,
-        "explicacion": "The restriction applies to using change data feed on the table in general, regardless of the reading API."
+        "explicacion": "ignoreDeletes does not propagate deletes or updates."
       },
       {
-        "texto_opcion": "CDF can't be used while columns share the CDF metadata column names; rename those columns first",
+        "texto_opcion": "Set skipChangeCommits so merge commits are skipped",
+        "es_correcta": false,
+        "explicacion": "Skipping the commits means updates and deletes never reach gold."
+      },
+      {
+        "texto_opcion": "Schedule a full refresh of gold after each MERGE",
+        "es_correcta": false,
+        "explicacion": "A full refresh works but reprocesses everything, which is expensive for large tables."
+      },
+      {
+        "texto_opcion": "Stream the change data feed with readChangeFeed and handle each _change_type",
         "es_correcta": true,
-        "explicacion": "If a table schema has columns named like the CDF metadata columns, you can't use change data feed on it, and the docs say to rename those columns before turning CDF on."
-      },
-      {
-        "texto_opcion": "CDF prefixes its metadata columns with the table name automatically when names collide, so no change is needed",
-        "es_correcta": false,
-        "explicacion": "No automatic renaming is documented; colliding column names prevent use of change data feed."
-      },
-      {
-        "texto_opcion": "CDF overwrites the existing `_change_type` values with its own metadata when the feed is read",
-        "es_correcta": false,
-        "explicacion": "The documented behavior is that the feed can't be used on such a table, not that values are overwritten."
+        "explicacion": "Databricks recommends streaming from the change data feed to process inserts, updates and deletes from a source that is modified."
       }
     ],
     "tags": [
       "5.4",
-      "Change data feed",
-      "metadata columns",
-      "schema conflicts"
+      "Streaming",
+      "Updates and deletes"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/delta-lake",
+      "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
+    ]
+  },
+  {
+    "pregunta": "An append-only stream reads bronze.user_events into silver.user_sessions. For GDPR, a weekly job deletes a user's events from bronze, and a separate job already deletes the user from silver. The bronze-to-silver stream now fails after each delete.\n\nWhat is the simplest fix?",
+    "opciones": [
+      {
+        "texto_opcion": "Set skipChangeCommits on the stream so delete commits are skipped and appends still flow",
+        "es_correcta": true,
+        "explicacion": "skipChangeCommits is suited to append-only processing where upstream changes are handled separately."
+      },
+      {
+        "texto_opcion": "Switch the stream to readChangeFeed and add logic for every change type",
+        "es_correcta": false,
+        "explicacion": "This works but adds complexity the team does not need, since silver deletes are already handled."
+      },
+      {
+        "texto_opcion": "Delete the checkpoint and fully refresh silver after each GDPR run",
+        "es_correcta": false,
+        "explicacion": "Full refreshes are expensive for large datasets."
+      },
+      {
+        "texto_opcion": "Enable change data feed on silver",
+        "es_correcta": false,
+        "explicacion": "The failure is on the bronze source; enabling the feed on silver does not change it."
+      }
+    ],
+    "tags": [
+      "5.4",
+      "skipChangeCommits"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/delta-lake"
+    ]
+  },
+  {
+    "pregunta": "Change data feed is enabled on a table. One commit runs an UPDATE that modifies 3 rows, and the next commit runs a DELETE that removes 1 different row.\n\nHow many change records do these two commits produce in the feed?",
+    "opciones": [
+      {
+        "texto_opcion": "4: one update_postimage per updated row and one delete row",
+        "es_correcta": false,
+        "explicacion": "Updates also produce an update_preimage row for each updated row."
+      },
+      {
+        "texto_opcion": "7: an update_preimage and update_postimage for each updated row, plus one delete row",
+        "es_correcta": true,
+        "explicacion": "Each updated row produces a preimage and a postimage, and each deleted row produces one delete record."
+      },
+      {
+        "texto_opcion": "2: one record per commit",
+        "es_correcta": false,
+        "explicacion": "The feed is row-level, not commit-level."
+      },
+      {
+        "texto_opcion": "6: a delete and an insert for each updated row, plus nothing for the delete",
+        "es_correcta": false,
+        "explicacion": "Updates are recorded as preimage/postimage pairs, and deletes are recorded too."
+      }
+    ],
+    "tags": [
+      "5.4",
+      "CDF schema"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
     ]
   },
   {
-    "pregunta": "`silver.customers` (900 million rows) has had change data feed enabled for a year. A new team starts a stream into their own table:\n\n```python\n(spark.readStream\n   .option(\"readChangeFeed\", \"true\")\n   .table(\"silver.customers\")\n   .writeStream.option(\"checkpointLocation\", ckpt)\n   .toTable(\"mkt.customer_changes\"))\n```\n\nThe first micro-batch runs for hours and writes about 900 million rows, all with `_change_type = 'insert'`, although only a few thousand customers changed today. They only want changes from now on. What explains this, and what should they change?",
+    "pregunta": "A downstream job needs only the new rows appended to bronze.clicks, an append-only Delta table that never receives updates or deletes. An engineer proposes enabling change data feed for this.\n\nWhat is the simpler recommendation?",
     "opciones": [
       {
-        "texto_opcion": "The rows are inserts because the target table has no primary key; declaring one makes the feed emit only `update_postimage` rows",
+        "texto_opcion": "Enable change data feed and filter on _change_type = 'insert'",
         "es_correcta": false,
-        "explicacion": "`_change_type` describes the change in the source table, not the target's constraints; the initial records are inserts because they represent the starting snapshot."
+        "explicacion": "This works but adds configuration that an append-only source does not need."
       },
       {
-        "texto_opcion": "Change data feed is not supported for streaming reads of large tables, so the reader falls back to a full table scan; switch to `table_changes` in batch",
+        "texto_opcion": "Use time travel to read yesterday's version each night",
         "es_correcta": false,
-        "explicacion": "Streaming reads of the change feed are supported with `readStream` and `readChangeFeed`; the snapshot is the documented initial behaviour, not a fallback."
+        "explicacion": "Time travel returns whole snapshots, not just the new rows."
       },
       {
-        "texto_opcion": "The feed replays every change since CDF was enabled, compacted into inserts; set `maxFilesPerTrigger` to process the backlog in smaller batches",
-        "es_correcta": false,
-        "explicacion": "The stream does not replay a year of changes; it emits the current snapshot as inserts. Rate limits would split that snapshot across batches but still deliver all of it."
-      },
-      {
-        "texto_opcion": "A new CDF stream first emits the latest snapshot as inserts; restart with a new checkpoint and `startingVersion` set to the current version",
+        "texto_opcion": "Read the table with a normal Structured Streaming read, which processes newly appended data incrementally",
         "es_correcta": true,
-        "explicacion": "The change data feed page states that when a CDF stream starts it returns the latest snapshot of the table as INSERT records and then future changes; specifying a starting version limits the read to changes from that version."
+        "explicacion": "Structured Streaming incrementally reads new records from an append-only Delta table; the change feed is needed only to process updates and deletes."
+      },
+      {
+        "texto_opcion": "Use DESCRIBE HISTORY to find new files and read them by path",
+        "es_correcta": false,
+        "explicacion": "Reading files directly bypasses Delta APIs and is error-prone."
       }
     ],
     "tags": [
       "5.4",
-      "Change Data Feed",
-      "streaming",
-      "initial snapshot"
+      "Streaming",
+      "When to use CDF"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/structured-streaming/delta-lake",
+      "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
+    ]
+  },
+  {
+    "pregunta": "Compliance asks which customer rows were deleted from silver.customers yesterday, with the deleted rows' values. Change data feed is enabled.\n\nWhat should the engineer query?",
+    "opciones": [
+      {
+        "texto_opcion": "table_changes for yesterday's range, filtered on _change_type = 'delete'",
+        "es_correcta": true,
+        "explicacion": "Delete records in the change data feed carry the row data of each deleted row along with its commit version and timestamp."
+      },
+      {
+        "texto_opcion": "DESCRIBE HISTORY silver.customers, filtered on DELETE operations",
+        "es_correcta": false,
+        "explicacion": "History shows that a DELETE happened and its metrics, not the deleted rows' values."
+      },
+      {
+        "texto_opcion": "silver.customers VERSION AS OF yesterday",
+        "es_correcta": false,
+        "explicacion": "This returns the whole snapshot, without identifying which rows were deleted."
+      },
+      {
+        "texto_opcion": "The system.access.audit table for DELETE events",
+        "es_correcta": false,
+        "explicacion": "Audit logs record who ran actions, not the deleted row values."
+      }
+    ],
+    "tags": [
+      "5.4",
+      "Audit",
+      "CDF schema"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
     ]
   },
   {
-    "pregunta": "A nightly batch job reads one day of changes from `sales.silver.orders` and appends them to an audit table:\n\n```python\n(spark.read.option(\"readChangeFeed\", \"true\")\n   .option(\"startingTimestamp\", start_day)\n   .option(\"endingTimestamp\", next_day)\n   .table(\"sales.silver.orders\"))\n```\n\nwhere `start_day` and `next_day` are strings formatted as `yyyy-MM-dd` (for example `2026-11-03` and `2026-11-04`). Auditors find that a few change records appear in two consecutive days' extracts. What is the cause?",
+    "pregunta": "An analyst asks for the values of every row that changed in a table during the last week. A colleague suggests DESCRIBE HISTORY.\n\nWhy is the change data feed the better choice?",
     "opciones": [
       {
-        "texto_opcion": "Both bounds are inclusive, so a commit at exactly midnight is read twice; end each range just before the next day starts",
+        "texto_opcion": "DESCRIBE HISTORY returns rows only for the last 24 hours",
+        "es_correcta": false,
+        "explicacion": "History covers all retained versions; the issue is the level of detail."
+      },
+      {
+        "texto_opcion": "DESCRIBE HISTORY works only on external tables",
+        "es_correcta": false,
+        "explicacion": "DESCRIBE HISTORY works on Delta tables generally."
+      },
+      {
+        "texto_opcion": "The change data feed is faster because it reads the full table",
+        "es_correcta": false,
+        "explicacion": "The feed is efficient because it returns only changed rows, not the full table."
+      },
+      {
+        "texto_opcion": "DESCRIBE HISTORY lists commit-level operations, while the feed returns the changed rows and change type",
         "es_correcta": true,
-        "explicacion": "The change data feed page states that timestamps use the format `yyyy-MM-dd[ HH:mm:ss[.SSS]]` and that both the start and end values are inclusive, so a commit at the boundary falls into both ranges."
-      },
-      {
-        "texto_opcion": "Batch CDF reads return the latest snapshot as inserts first, so unchanged rows are repeated in every extract",
-        "es_correcta": false,
-        "explicacion": "The initial snapshot behaviour applies when a CDF stream starts; batch reads with a version or timestamp range return only the changes in that range."
-      },
-      {
-        "texto_opcion": "The timestamps are interpreted in the session time zone for the start and UTC for the end, so ranges overlap by several hours",
-        "es_correcta": false,
-        "explicacion": "The documentation describes timestamp format and inclusive bounds; it does not describe mixing time zones between the two options."
-      },
-      {
-        "texto_opcion": "`endingTimestamp` is rounded up to the next table checkpoint, so commits after midnight are included until the checkpoint",
-        "es_correcta": false,
-        "explicacion": "The documentation does not describe rounding to checkpoints; the overlap comes from both bounds being inclusive."
+        "explicacion": "The change data feed tracks row-level changes with row data and change metadata, whereas history reports operations per commit."
       }
     ],
     "tags": [
       "5.4",
-      "Change Data Feed",
-      "timestamps"
+      "CDF vs history"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
+    ]
+  },
+  {
+    "pregunta": "silver.customers (900 million rows) has had change data feed enabled for a year. A new team starts a stream into their own target, which they already loaded with a copy of the table as of version 5000:\n\n```python\n(spark.readStream\n  .option(\"readChangeFeed\", \"true\")\n  .table(\"silver.customers\"))\n```\n\nThe first micro-batches contain 900 million insert rows. What should they change?",
+    "opciones": [
+      {
+        "texto_opcion": "Declare a primary key on the target so the feed emits updates",
+        "es_correcta": false,
+        "explicacion": "Target constraints do not change what the source feed emits."
+      },
+      {
+        "texto_opcion": "Set maxFilesPerTrigger so the history is compacted",
+        "es_correcta": false,
+        "explicacion": "Rate limits split the work but still process the full snapshot."
+      },
+      {
+        "texto_opcion": "Nothing; the feed always replays every change since it was enabled",
+        "es_correcta": false,
+        "explicacion": "It is not replaying history; it emits the current snapshot as inserts."
+      },
+      {
+        "texto_opcion": "Restart with a new checkpoint and startingVersion 5001",
+        "es_correcta": true,
+        "explicacion": "A new change feed stream first emits the latest snapshot as inserts; specifying a starting version avoids reprocessing data the target already has."
+      }
+    ],
+    "tags": [
+      "5.4",
+      "Streaming",
+      "startingVersion"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
+    ]
+  },
+  {
+    "pregunta": "A nightly batch job reads one day of changes and appends them to an audit table:\n\n```python\n(spark.read.option(\"readChangeFeed\", \"true\")\n  .option(\"startingTimestamp\", start_day)   # 'YYYY-MM-DD 00:00:00'\n  .option(\"endingTimestamp\", next_day)      # next day 00:00:00\n  .table(\"sales.silver.orders\"))\n```\n\nThe audit table occasionally contains duplicate changes. What is the cause?",
+    "opciones": [
+      {
+        "texto_opcion": "Batch change reads return the full snapshot first",
+        "es_correcta": false,
+        "explicacion": "Only a new streaming read starts with a snapshot; batch reads return changes in the range."
+      },
+      {
+        "texto_opcion": "Both bounds are inclusive, so a commit at exactly midnight is read on two nights",
+        "es_correcta": true,
+        "explicacion": "Start and end versions or timestamps are inclusive, so adjacent ranges that share a boundary read that commit twice."
+      },
+      {
+        "texto_opcion": "The ending timestamp is rounded up to the next checkpoint",
+        "es_correcta": false,
+        "explicacion": "No rounding to checkpoints happens."
+      },
+      {
+        "texto_opcion": "Updates are emitted twice because of preimages and postimages",
+        "es_correcta": false,
+        "explicacion": "Preimage/postimage pairs are expected, not duplicates of the same change."
+      }
+    ],
+    "tags": [
+      "5.4",
+      "Batch reads"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/features/change-data-feed"

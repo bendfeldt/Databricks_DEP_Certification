@@ -102,105 +102,107 @@
     ]
   },
   {
-    "pregunta": "A 150 TB Delta table receives about 400 GB per day spread evenly across 2,000 stores. After benchmarking,\nthe team confirmed that Hive-style partitioning outperforms Liquid Clustering for this table and must keep\nit. Most queries filter on a date range, and many also filter on `store_id`.\n\nWhich layout follows Databricks guidance?",
+    "pregunta": "A 150 TB Delta table receives about 400 GB per day, spread evenly across 2,000 stores. Benchmarks showed that partitioning outperforms liquid clustering for this table, so the team will keep partitioning. Most queries filter on a date range, and many also filter on `store_id`.\n\nWhich layout follows Databricks guidance?",
     "opciones": [
       {
-        "texto_opcion": "PARTITIONED BY (event_date) together with CLUSTER BY (store_id) to cluster stores inside each date",
+        "texto_opcion": "`PARTITIONED BY (event_date)` together with `CLUSTER BY (store_id)`",
         "es_correcta": false,
-        "explicacion": "Liquid clustering is not compatible with partitioning; a table cannot be both partitioned and liquid clustered."
+        "explicacion": "Liquid clustering is not compatible with partitioning, so a table cannot use both."
       },
       {
-        "texto_opcion": "PARTITIONED BY (event_date) only, about 400 GB per partition, leaving store_id to data skipping",
+        "texto_opcion": "`PARTITIONED BY (event_date)` only, giving partitions of about 400 GB and leaving `store_id` to data skipping",
         "es_correcta": true,
-        "explicacion": "Partitions should hold at least 1 GB, and fewer, larger partitions perform better; the daily grain meets that, while date and store would not."
+        "explicacion": "Partitioning works well for low-cardinality fields such as dates, and each partition should hold at least 1 GB; one partition per day matches the data grain."
       },
       {
-        "texto_opcion": "PARTITIONED BY (event_date, store_id), so both common filters prune whole directories",
+        "texto_opcion": "`PARTITIONED BY (event_date, store_id)`, so both filters prune whole directories",
         "es_correcta": false,
-        "explicacion": "Each date and store partition would hold about 200 MB, below the 1 GB minimum, creating many small partitions and files."
+        "explicacion": "Adding `store_id` creates 2,000 partitions per day of about 200 MB each, below the recommended 1 GB minimum per partition."
       },
       {
-        "texto_opcion": "PARTITIONED BY (event_hour), because finer time partitions give more pruning for date-range queries",
+        "texto_opcion": "`PARTITIONED BY (event_hour)`, because finer partitions give more pruning",
         "es_correcta": false,
-        "explicacion": "Hourly partitions multiply the partition count with no benefit for date-range filters; fewer, larger partitions tend to perform better."
+        "explicacion": "Hourly partitions multiply the partition count and shrink partitions; fewer, larger partitions tend to perform better."
       }
     ],
     "tags": [
       "9.1",
-      "Partitioning by grain",
-      "Partition size"
+      "Partitioning",
+      "Data grain"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/tables/partitions"
+      "https://docs.databricks.com/aws/en/tables/partitions",
+      "https://docs.databricks.com/aws/en/tables/clustering"
     ]
   },
   {
-    "pregunta": "An IoT table stores device metadata in a struct column `device` (fields `region`, `model`, `fw_version`).\nMost queries filter on `device.region` and join to a dimension on `device.model`. The team wants the data\norganized by these attributes for effective file skipping, without adding top-level columns that duplicate the struct fields.\n\nWhich layout supports this?",
+    "pregunta": "A 3 TB orders table is queried mostly by `customer_id`, which has about 2 million distinct values. An engineer proposes `PARTITIONED BY (customer_id)` so that customer lookups prune files.\n\nWhat should the team do instead?",
     "opciones": [
       {
-        "texto_opcion": "CLUSTER BY (device.region, device.model), using liquid clustering keys on the struct fields themselves",
+        "texto_opcion": "Use liquid clustering on `customer_id`, which handles high-cardinality columns without creating millions of tiny partitions",
         "es_correcta": true,
-        "explicacion": "Liquid clustering recognizes struct fields as clustering keys (dot notation), which is the documented way to organize a table by a struct field without extracting it into top-level columns."
+        "explicacion": "Partitioning suits low or known cardinality fields; liquid clustering works for high-cardinality columns and avoids the small-file issues of static partitions."
       },
       {
-        "texto_opcion": "OPTIMIZE ... ZORDER BY (device) on the whole struct, so that every nested field benefits from the same multi-dimensional sort",
+        "texto_opcion": "Partition by `customer_id` as proposed and enable auto compaction to merge the small files",
         "es_correcta": false,
-        "explicacion": "Z-ordering by the whole struct does not target region and model; the documented way to organize a table by struct fields is liquid clustering with dot-notation keys."
+        "explicacion": "Auto compaction combines files within partitions; it cannot fix millions of partitions that each hold very little data."
       },
       {
-        "texto_opcion": "PARTITIONED BY (device.region), because Delta Lake allows partitioning by a field inside a top-level struct column",
+        "texto_opcion": "Partition by `customer_id` and Z-order each partition by `order_date`",
         "es_correcta": false,
-        "explicacion": "Partition columns must be top-level; Delta Lake treats a struct field in PARTITIONED BY as an expression, not a column."
+        "explicacion": "Partitioning on a 2-million-value column still produces millions of tiny partitions; Databricks recommends liquid clustering over Z-order for new tables."
       },
       {
-        "texto_opcion": "Generated columns region and model extracted from device, then PARTITIONED BY (region, model)",
+        "texto_opcion": "Partition by the first letter of `customer_id` to reduce the number of partitions",
         "es_correcta": false,
-        "explicacion": "This duplicates the fields as top-level columns, which the team wanted to avoid, and partitioning by both is likely too granular."
+        "explicacion": "An artificial bucket column complicates queries and is rarely aligned with filters; liquid clustering on the real column is the recommended approach."
       }
     ],
     "tags": [
       "9.1",
-      "Clustering",
-      "Struct fields",
-      "Access patterns"
+      "Partitioning",
+      "Liquid clustering",
+      "Cardinality"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/tables/partitions"
+      "https://docs.databricks.com/aws/en/tables/partitions",
+      "https://docs.databricks.com/aws/en/tables/clustering"
     ]
   },
   {
-    "pregunta": "A team using open-source Spark with the Unity Catalog Iceberg REST catalog creates a managed Iceberg table:\n`CREATE TABLE main.iot.readings (...) USING iceberg PARTITIONED BY (reading_date)`. Later they run\n`ALTER TABLE main.iot.readings ADD PARTITION FIELD sensor_id`.\n\nHow does Unity Catalog lay out and maintain this table?",
+    "pregunta": "A team is creating a Unity Catalog managed Apache Iceberg table that external Iceberg engines will also read through the Unity Catalog Iceberg REST catalog. Queries filter on `region` and `event_date`, and the team wants the layout and file sizes maintained without scheduling jobs.\n\nWhich approach fits?",
     "opciones": [
       {
-        "texto_opcion": "As Hive-style directories per reading_date and, after the change, per sensor_id, with compaction left to the external engine",
-        "es_correcta": false,
-        "explicacion": "For managed Iceberg tables, Unity Catalog does not create Hive-style partitions; it uses liquid clustering and manages compaction."
-      },
-      {
-        "texto_opcion": "It treats reading_date, then sensor_id, as liquid clustering keys and handles compaction and snapshot expiration",
+        "texto_opcion": "Create the managed Iceberg table with liquid clustering on `region` and `event_date` and let predictive optimization maintain it",
         "es_correcta": true,
-        "explicacion": "Partition columns become clustering keys, partition evolution changes the keys, and UC runs compaction and snapshot expiration for managed Iceberg."
+        "explicacion": "Managed Iceberg tables support liquid clustering, and Unity Catalog and predictive optimization handle compaction, clustering and snapshot expiration for them."
       },
       {
-        "texto_opcion": "reading_date becomes a partition, while ADD PARTITION FIELD fails because partition evolution is unsupported on managed Iceberg tables",
+        "texto_opcion": "Create the table with Hive-style partition directories on `region` and `event_date` and compact them from the external engine",
         "es_correcta": false,
-        "explicacion": "Partition evolution is supported on managed Iceberg tables from external engines, and it changes clustering keys."
+        "explicacion": "For managed Iceberg tables Unity Catalog supports only liquid clustering and interprets partition columns as clustering keys; maintenance is handled by Unity Catalog."
       },
       {
-        "texto_opcion": "The CREATE is rejected, because managed Iceberg tables must be created from Databricks with CLUSTER BY rather than PARTITIONED BY",
+        "texto_opcion": "Create the table and run `OPTIMIZE ... ZORDER BY (region, event_date)` every night",
         "es_correcta": false,
-        "explicacion": "External engines may create managed Iceberg tables, and PARTITIONED BY is how they enable liquid clustering."
+        "explicacion": "Iceberg tables use clustering and sorting strategies instead of ZORDER, and nightly jobs are what the team wants to avoid."
+      },
+      {
+        "texto_opcion": "Create it as an external Iceberg table so that predictive optimization can manage it",
+        "es_correcta": false,
+        "explicacion": "Predictive optimization does not run on external tables; it supports Unity Catalog managed tables."
       }
     ],
     "tags": [
       "9.1",
       "Iceberg",
-      "Liquid Clustering",
-      "External engines"
+      "Liquid clustering"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/iceberg/",
       "https://docs.databricks.com/aws/en/tables/clustering",
-      "https://docs.databricks.com/aws/en/iceberg/"
+      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
     ]
   },
   {
@@ -239,38 +241,36 @@
     ]
   },
   {
-    "pregunta": "A 9 TB managed Delta table was clustered by `order_date`. Query history now shows most filters on `customer_id` and `order_date`, so an engineer runs on Databricks Runtime 17.3 LTS:\n\n```sql\nALTER TABLE sales.orders CLUSTER BY (customer_id, order_date);\n```\n\nA week later, queries on historical data filtered by `customer_id` still scan nearly every file, while queries on recently written data skip well. What should the engineer do?",
+    "pregunta": "A 9 TB managed Delta table was clustered by `order_date`. Query history now shows most filters on `customer_id` and `order_date`, so an engineer runs:\n\n```sql\nALTER TABLE sales.orders CLUSTER BY (customer_id, order_date);\n```\n\nA week later, queries on recent data filtered by `customer_id` skip files well, but queries on older data still scan almost every file. What should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Run `OPTIMIZE sales.orders ZORDER BY (customer_id)` to co-locate the historical files by customer",
+        "texto_opcion": "Run `OPTIMIZE sales.orders ZORDER BY (customer_id)` to co-locate the older files",
         "es_correcta": false,
-        "explicacion": "ZORDER is not compatible with liquid clustering; Delta tables with liquid clustering cannot use `ZORDER BY`."
+        "explicacion": "Z-order is not compatible with liquid clustering; the table must be reclustered with its clustering keys."
       },
       {
-        "texto_opcion": "Run `ALTER TABLE sales.orders CLUSTER BY NONE` and then re-apply the new keys to trigger a rewrite",
+        "texto_opcion": "Run `ALTER TABLE sales.orders CLUSTER BY NONE` and then re-apply the new keys",
         "es_correcta": false,
-        "explicacion": "`CLUSTER BY NONE` only stops future OPTIMIZE runs from using keys and does not rewrite clustered data; re-applying keys still leaves historical files unchanged."
+        "explicacion": "Setting the keys to NONE does not rewrite data, and re-applying keys again only affects future clustering."
       },
       {
-        "texto_opcion": "Run `OPTIMIZE sales.orders FULL` once so that existing data is reclustered using the new keys",
+        "texto_opcion": "Run `OPTIMIZE sales.orders FULL` once to recluster existing data with the new keys",
         "es_correcta": true,
-        "explicacion": "Changing keys with ALTER TABLE does not rewrite existing data; only new data and later OPTIMIZE runs use the new keys. `OPTIMIZE ... FULL` (Runtime 16.0+) reclusters all existing data and is recommended after changing keys."
+        "explicacion": "Changing keys affects only subsequent OPTIMIZE and write operations; OPTIMIZE FULL rewrites existing data that was clustered with different keys."
       },
       {
-        "texto_opcion": "Set `delta.targetFileSize` to a smaller value so data skipping on `customer_id` becomes finer-grained",
+        "texto_opcion": "Lower `delta.targetFileSize` so that data skipping on `customer_id` becomes finer",
         "es_correcta": false,
-        "explicacion": "File size does not reorganize data by the new keys; historical files remain clustered by `order_date`, so smaller files would not make `customer_id` filters selective."
+        "explicacion": "Smaller files do not organize old data by `customer_id`; the older files are still clustered by the previous key."
       }
     ],
     "tags": [
       "9.1",
       "Liquid clustering",
-      "ALTER TABLE CLUSTER BY",
-      "OPTIMIZE FULL"
+      "Change keys"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/tables/clustering",
-      "https://docs.databricks.com/aws/en/tables/operations/optimize"
+      "https://docs.databricks.com/aws/en/tables/clustering"
     ]
   },
   {
@@ -308,103 +308,33 @@
     ]
   },
   {
-    "pregunta": "A platform team wants Databricks to choose and evolve clustering keys from the query workload for 300 tables. They run `ALTER TABLE <t> CLUSTER BY AUTO` on each. It succeeds for most tables, but tables in two places never get clustering keys selected:\n\n- `ops.raw.*`: external Delta tables registered in Unity Catalog\n- `fin.ledger.*`: managed Delta tables in a schema where an admin ran `ALTER SCHEMA fin.ledger DISABLE PREDICTIVE OPTIMIZATION`\n\nWhat explains the behavior?",
+    "pregunta": "A platform team manages hundreds of Unity Catalog managed tables with predictive optimization enabled. Query patterns vary by table and change over time, and the team does not want to choose or revise clustering keys manually.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "CLUSTER BY AUTO requires predictive optimization, which runs only on Unity Catalog managed tables",
+        "texto_opcion": "Enable automatic liquid clustering with `CLUSTER BY AUTO` on the tables",
         "es_correcta": true,
-        "explicacion": "CLUSTER BY AUTO requires predictive optimization to be enabled, and predictive optimization supports only Unity Catalog managed tables, not external tables."
+        "explicacion": "Automatic liquid clustering uses predictive optimization to analyze the query workload, select clustering keys and adapt them when patterns change."
       },
       {
-        "texto_opcion": "Both groups need at least four existing manual clustering keys before automatic selection can begin",
+        "texto_opcion": "Partition every table by its most-filtered column and review the choice each quarter",
         "es_correcta": false,
-        "explicacion": "Setting initial keys before AUTO is optional and is only a hint; the documented requirements are a UC managed table and predictive optimization."
+        "explicacion": "Partitioning is rigid and changing it requires rewriting data; it does not adapt automatically."
       },
       {
-        "texto_opcion": "CLUSTER BY AUTO only picks keys after `ANALYZE TABLE ... COMPUTE STATISTICS` has run, which is missing on these tables",
+        "texto_opcion": "Schedule a nightly `OPTIMIZE ... ZORDER BY` on all columns that appear in filters",
         "es_correcta": false,
-        "explicacion": "Key selection is based on the table's historical query workload and is done by predictive optimization; no manual ANALYZE prerequisite is documented."
+        "explicacion": "Z-order keys are fixed in each command, rewrite cost is high, and Databricks recommends liquid clustering over Z-order for new tables."
       },
       {
-        "texto_opcion": "Automatic clustering applies only to tables that also have `delta.autoOptimize.autoCompact` set to `auto`",
+        "texto_opcion": "Run `ANALYZE TABLE ... COMPUTE STATISTICS` daily so that Delta picks clustering keys",
         "es_correcta": false,
-        "explicacion": "Auto compaction is a separate small-file feature; automatic liquid clustering depends on predictive optimization, not on the auto compaction property."
+        "explicacion": "ANALYZE collects statistics; it does not select or apply clustering keys."
       }
     ],
     "tags": [
       "9.1",
       "Automatic liquid clustering",
-      "Predictive optimization",
-      "Requirements"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/tables/automatic-liquid-clustering",
-      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization"
-    ]
-  },
-  {
-    "pregunta": "A team is launching a new managed Delta table. They already know that early dashboards will filter on `region` and `order_date`, but they expect access patterns to shift as new use cases arrive and do not want to revisit key choices manually. Predictive optimization is enabled. Which sequence best meets these goals?",
-    "opciones": [
-      {
-        "texto_opcion": "Partition by `region` and enable `CLUSTER BY AUTO` so that Databricks only selects keys inside each partition",
-        "es_correcta": false,
-        "explicacion": "Liquid clustering cannot be combined with partitioning on the same table, so this layout is not valid."
-      },
-      {
-        "texto_opcion": "Create the table with `CLUSTER BY AUTO` and then run `ALTER TABLE t CLUSTER BY NONE` once keys appear",
-        "es_correcta": false,
-        "explicacion": "`CLUSTER BY NONE` disables clustering for future OPTIMIZE runs, so the table would stop adapting to workload changes."
-      },
-      {
-        "texto_opcion": "Run `ALTER TABLE t CLUSTER BY (region, order_date)`, then `ALTER TABLE t CLUSTER BY AUTO`",
-        "es_correcta": true,
-        "explicacion": "The docs show setting initial keys as hints and then enabling AUTO; automatic liquid clustering can later select new keys when query patterns or data distributions change."
-      },
-      {
-        "texto_opcion": "Create the table with `CLUSTER BY (region, order_date)` and schedule `OPTIMIZE t FULL` every hour",
-        "es_correcta": false,
-        "explicacion": "Manual keys never change on their own, and repeated FULL runs recluster all data at high cost; this does not adapt keys to new access patterns."
-      }
-    ],
-    "tags": [
-      "9.1",
-      "Automatic liquid clustering",
-      "Initial keys",
-      "Workload change"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/tables/automatic-liquid-clustering"
-    ]
-  },
-  {
-    "pregunta": "A nightly job rebuilds a managed Delta table with this statement:\n\n```sql\nCREATE OR REPLACE TABLE gold.customer_360\nAS SELECT * FROM silver.customer_profile_enriched;\n```\n\nThe table was originally created with `CLUSTER BY AUTO`, and the engineer confirmed with `DESCRIBE TABLE` that automatic clustering was enabled. A month later, query performance has dropped and `DESCRIBE TABLE` no longer shows any clustering keys. What is the most likely cause and fix?",
-    "opciones": [
-      {
-        "texto_opcion": "Predictive optimization disabled AUTO after it judged the table too small; re-enable it with `ALTER TABLE ... CLUSTER BY AUTO` weekly",
-        "es_correcta": false,
-        "explicacion": "For small or well-clustered tables keys may simply stay unchanged, but the `clusterByAuto` setting is not removed; the replace statement is what drops it."
-      },
-      {
-        "texto_opcion": "CTAS statements cannot produce clustered tables; switch the job to `INSERT OVERWRITE` into a pre-created table",
-        "es_correcta": false,
-        "explicacion": "CTAS supports `CLUSTER BY` placed after the table name, and clustering on write supports CTAS/RTAS; the statement simply omitted the clause."
-      },
-      {
-        "texto_opcion": "Automatic clustering only runs when `OPTIMIZE` is scheduled; add a nightly `OPTIMIZE gold.customer_360` task",
-        "es_correcta": false,
-        "explicacion": "With predictive optimization, Databricks recommends disabling scheduled OPTIMIZE jobs; scheduling OPTIMIZE would not restore the dropped AUTO setting."
-      },
-      {
-        "texto_opcion": "A `CREATE OR REPLACE` without `CLUSTER BY AUTO` drops the clustering configuration; add `CLUSTER BY AUTO` to the nightly statement",
-        "es_correcta": true,
-        "explicacion": "The automatic liquid clustering docs state that CREATE OR REPLACE without CLUSTER BY AUTO does not preserve clustering columns, so the rebuild silently removes the setting each night."
-      }
-    ],
-    "tags": [
-      "9.1",
-      "Automatic liquid clustering",
-      "CREATE OR REPLACE",
-      "Troubleshooting"
+      "Predictive optimization"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/automatic-liquid-clustering",
@@ -412,33 +342,99 @@
     ]
   },
   {
-    "pregunta": "A 180 TB external Delta table is partitioned by `event_date`. Concurrent writers and skewed partitions cause frequent problems, so the team wants to move to liquid clustering without creating a new table or changing its name and history. They run Databricks Runtime 18.1. Which approach is documented for this?",
+    "pregunta": "A team has migrated its tables to Unity Catalog managed tables with predictive optimization enabled. They still run nightly OPTIMIZE and VACUUM jobs on dedicated clusters for every table and want to reduce maintenance effort.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "A CTAS into a new clustered table followed by renaming, which is the only path that preserves table history",
-        "es_correcta": false,
-        "explicacion": "A CTAS rewrites the entire table and does not preserve all table metadata or history; the team wants to keep the existing table."
-      },
-      {
-        "texto_opcion": "`ALTER TABLE ... REPLACE PARTITIONED BY WITH CLUSTER BY AUTO`, since automatic keys work on any table",
-        "es_correcta": false,
-        "explicacion": "`AUTO` in this command is available only for Unity Catalog managed tables; this table is external, so explicit keys must be used."
-      },
-      {
-        "texto_opcion": "`ALTER TABLE ... REPLACE PARTITIONED BY WITH CLUSTER BY (event_date)`, then run `OPTIMIZE` so data benefits",
+        "texto_opcion": "Remove the scheduled OPTIMIZE and VACUUM jobs and let predictive optimization run them when they are beneficial",
         "es_correcta": true,
-        "explicacion": "Runtime 18.1+ converts partitioned tables in place with this syntax, for external and managed tables; partition columns kept as keys become hierarchical keys, and OPTIMIZE must run to benefit."
+        "explicacion": "Predictive optimization identifies managed tables that benefit from maintenance and runs OPTIMIZE and VACUUM on serverless compute; Databricks recommends disabling scheduled OPTIMIZE jobs when it is used."
       },
       {
-        "texto_opcion": "`ALTER TABLE ... CLUSTER BY (event_date)` directly, which drops the partition spec automatically",
+        "texto_opcion": "Keep the jobs, because predictive optimization only collects statistics and never compacts files",
         "es_correcta": false,
-        "explicacion": "`ALTER TABLE ... CLUSTER BY` applies to unpartitioned tables; clustering is not compatible with partitioning, so the partitioned table needs the conversion command."
+        "explicacion": "Predictive optimization runs OPTIMIZE, VACUUM and ANALYZE on managed tables."
+      },
+      {
+        "texto_opcion": "Convert the tables to external tables so that predictive optimization can take over",
+        "es_correcta": false,
+        "explicacion": "Predictive optimization does not run on external tables; it supports only Unity Catalog managed tables."
+      },
+      {
+        "texto_opcion": "Replace the jobs with auto compaction only, because predictive optimization does not apply to Delta tables",
+        "es_correcta": false,
+        "explicacion": "Predictive optimization is designed for Unity Catalog managed Delta tables, and auto compaction alone is not a full replacement for OPTIMIZE."
       }
     ],
     "tags": [
       "9.1",
-      "Partitioned to clustered",
-      "REPLACE PARTITIONED BY",
+      "Predictive optimization",
+      "Compaction"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/optimizations/predictive-optimization",
+      "https://docs.databricks.com/aws/en/tables/clustering"
+    ]
+  },
+  {
+    "pregunta": "A 300 TB event table must remain partitioned because a retention job drops whole days of data. Events carry an `event_ts` timestamp. An engineer proposes `PARTITIONED BY (event_ts)`.\n\nWhat should the team do?",
+    "opciones": [
+      {
+        "texto_opcion": "Partition by a date derived from the timestamp, such as `event_date`, so each partition matches the daily grain",
+        "es_correcta": true,
+        "explicacion": "Partitioning works for low or known cardinality fields such as dates, not for high-cardinality fields such as timestamps; daily partitions match the retention grain and stay well above 1 GB."
+      },
+      {
+        "texto_opcion": "Partition by `event_ts` as proposed, because finer partitions always give better pruning",
+        "es_correcta": false,
+        "explicacion": "Timestamps have very high cardinality, which produces huge numbers of tiny partitions and small files."
+      },
+      {
+        "texto_opcion": "Partition by `event_ts` and Z-order each partition by `event_date`",
+        "es_correcta": false,
+        "explicacion": "Partitioning on the timestamp still creates tiny partitions, and Z-ordering inside them does not fix the partition count."
+      },
+      {
+        "texto_opcion": "Do not partition, and run `DELETE` on old days with `VACUUM` retention set to zero hours",
+        "es_correcta": false,
+        "explicacion": "The requirement states that partitioning is kept for the retention job, and a zero-hour VACUUM retention is unsafe for concurrent readers and time travel."
+      }
+    ],
+    "tags": [
+      "9.1",
+      "Partitioning",
+      "Data grain"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/tables/partitions"
+    ]
+  },
+  {
+    "pregunta": "A 180 TB external Delta table is partitioned by `event_date`. Skewed partitions and write conflicts cause problems, so the team wants to move to liquid clustering while keeping the same table, name and history.\n\nWhich approach is documented for this?",
+    "opciones": [
+      {
+        "texto_opcion": "Run `ALTER TABLE ... REPLACE PARTITIONED BY WITH CLUSTER BY (event_date)`, then run `OPTIMIZE`",
+        "es_correcta": true,
+        "explicacion": "REPLACE PARTITIONED BY WITH CLUSTER BY converts a partitioned table, external or managed, to liquid clustering in place; OPTIMIZE then applies the new layout."
+      },
+      {
+        "texto_opcion": "Create a new clustered table with CTAS and rename it to the original name",
+        "es_correcta": false,
+        "explicacion": "A CTAS creates a different table with its own history, which the team wants to avoid."
+      },
+      {
+        "texto_opcion": "Run `ALTER TABLE ... CLUSTER BY (event_date)` directly on the partitioned table",
+        "es_correcta": false,
+        "explicacion": "ALTER TABLE ... CLUSTER BY enables clustering on unpartitioned tables; partitioned tables are converted with REPLACE PARTITIONED BY WITH CLUSTER BY."
+      },
+      {
+        "texto_opcion": "Run `OPTIMIZE ... ZORDER BY (event_date)` so that the table behaves like a clustered table",
+        "es_correcta": false,
+        "explicacion": "Z-ordering keeps the partitioned layout and cannot be applied on partition columns; it does not convert the table to liquid clustering."
+      }
+    ],
+    "tags": [
+      "9.1",
+      "Liquid clustering",
       "Migration"
     ],
     "fuente": [
@@ -516,106 +512,105 @@
     ]
   },
   {
-    "pregunta": "A team sets the following property on a Unity Catalog managed Delta table to produce smaller files for a point-lookup workload:\n\n```sql\nALTER TABLE gold.device_state\nSET TBLPROPERTIES ('delta.targetFileSize' = '32mb');\n```\n\nAfter a week, files written by streaming appends with auto compaction are still much larger than 32 MB, but files rewritten by a manual `OPTIMIZE gold.device_state` are close to 32 MB. The team uses Databricks Runtime 15.4 LTS. Which statement explains this?",
+    "pregunta": "A Delta table that receives frequent small appends has accumulated hundreds of thousands of small files, and queries are slow. An engineer schedules `VACUUM` every night to fix the problem, but query performance does not improve.\n\nWhat should the engineer use instead?",
     "opciones": [
       {
-        "texto_opcion": "Streaming writes ignore table properties until the stream is restarted with a fresh checkpoint location",
-        "es_correcta": false,
-        "explicacion": "A new checkpoint does not change how managed tables apply this property; the documented behavior is specific to UC managed tables."
-      },
-      {
-        "texto_opcion": "On UC managed tables with Runtime 11.3 LTS and above, only `OPTIMIZE` honors `delta.targetFileSize`",
+        "texto_opcion": "`OPTIMIZE`, which compacts small files into larger ones",
         "es_correcta": true,
-        "explicacion": "The tune-file-size docs say the property applies to OPTIMIZE, liquid clustering, auto compaction and optimized writes, but on UC managed tables with SQL warehouses or DBR 11.3 LTS and above only OPTIMIZE respects it."
+        "explicacion": "OPTIMIZE rewrites small files into larger, balanced files, which reduces the number of files queries must read."
       },
       {
-        "texto_opcion": "The value must be given in bytes, such as `33554432`, because string sizes are only parsed by OPTIMIZE",
+        "texto_opcion": "`VACUUM` with a retention of zero hours, so that more files are removed",
         "es_correcta": false,
-        "explicacion": "The property accepts values like `100mb` or `104857600`; the unit format is not the reason auto compaction ignores it."
+        "explicacion": "VACUUM deletes files no longer referenced by the table; it does not merge the small files that the current version uses, and zero retention breaks time travel and concurrent readers."
       },
       {
-        "texto_opcion": "Auto compaction always targets a fixed 128 MB file, overriding any table-level target file size setting",
+        "texto_opcion": "`ANALYZE TABLE ... COMPUTE STATISTICS`, which merges files while collecting statistics",
         "es_correcta": false,
-        "explicacion": "A fixed 128 MB target applies when auto compaction is set to `true` rather than `auto`; it does not explain why OPTIMIZE alone honors the property."
+        "explicacion": "ANALYZE collects statistics for the optimizer; it does not rewrite data files."
+      },
+      {
+        "texto_opcion": "`REFRESH TABLE`, which reorganizes the table's files into the target size",
+        "es_correcta": false,
+        "explicacion": "REFRESH TABLE invalidates cached metadata; it does not compact files."
       }
     ],
     "tags": [
       "9.1",
-      "File size",
-      "delta.targetFileSize",
-      "Managed tables"
+      "Compaction",
+      "OPTIMIZE"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/tables/tune-file-size"
+      "https://docs.databricks.com/aws/en/delta/optimize",
+      "https://docs.databricks.com/aws/en/delta/vacuum"
     ]
   },
   {
-    "pregunta": "A Delta table without `delta.targetFileSize` set has grown from 1 TB to 14 TB over a year. An engineer notices that recent OPTIMIZE runs produce files around 1 GB, while most older files are about 256 MB. Which statement about this behavior is correct?",
+    "pregunta": "A 20 TB sales table is partitioned by `country`. One country holds about 70% of the rows, so its partition contains huge numbers of files while many other partitions are tiny, and queries on large countries are slow.\n\nWhich layout change best addresses the problem?",
     "opciones": [
       {
-        "texto_opcion": "The 1 GB files show that predictive optimization overrode a default 128 MB target defined for all Delta tables",
-        "es_correcta": false,
-        "explicacion": "Autotuning is based on table size, not a fixed 128 MB default; 128 MB is only the fixed target of auto compaction set to `true`."
-      },
-      {
-        "texto_opcion": "Autotuning raised the target as the table grew, and existing files are not rewritten to the larger target",
+        "texto_opcion": "Convert the table to liquid clustering, which is recommended for tables with heavy data skew",
         "es_correcta": true,
-        "explicacion": "The docs describe the autotuned target growing linearly from 256 MB (below 2.56 TB) to 1 GB (above 10 TB), and state that existing files are not re-optimized into larger files when the target grows."
+        "explicacion": "Liquid clustering is recommended for tables with heavy skew and for tables where a partition key returns too many or too few partitions, because it avoids fixed partition boundaries."
       },
       {
-        "texto_opcion": "OPTIMIZE always rewrites all files to the current target, so the 256 MB files indicate that OPTIMIZE is failing",
+        "texto_opcion": "Add a second partition column such as `city` to split the large partition",
         "es_correcta": false,
-        "explicacion": "Bin-packing is idempotent and only rewrites as needed; older files written under a smaller target are not rewritten just because the target grew."
+        "explicacion": "More partition columns create even more small partitions for the small countries."
       },
       {
-        "texto_opcion": "The table should be partitioned to keep files at 256 MB, since 1 GB files stop data skipping from working",
+        "texto_opcion": "Run auto compaction so that all partitions end up the same size",
         "es_correcta": false,
-        "explicacion": "Larger files on large tables are the documented autotuned target; partitioning is not recommended below 100 TB and is not needed to keep data skipping."
+        "explicacion": "Auto compaction merges small files within each partition; it cannot balance data across partitions."
+      },
+      {
+        "texto_opcion": "Increase the number of shuffle partitions used by the writers",
+        "es_correcta": false,
+        "explicacion": "Shuffle settings affect query execution, not the skewed physical layout of the table."
       }
     ],
     "tags": [
       "9.1",
-      "File size",
-      "Autotuning",
-      "Table size"
+      "Liquid clustering",
+      "Data skew"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/tables/tune-file-size",
-      "https://docs.databricks.com/aws/en/tables/operations/optimize"
+      "https://docs.databricks.com/aws/en/tables/clustering",
+      "https://docs.databricks.com/aws/en/tables/convert-to-liquid-clustering"
     ]
   },
   {
-    "pregunta": "A Unity Catalog managed Delta table has three liquid clustering keys. A job appends about 120 MB every 15 minutes with `INSERT INTO`. Reviewing file statistics, an engineer sees that freshly appended files are not clustered, and only after a later maintenance run are they reorganized by the keys. Which statement explains this and the right approach?",
+    "pregunta": "A data team expects the filter columns of a new 8 TB table to change several times over the next year as new dashboards are added. They want to adjust the layout to new access patterns without rewriting the whole table each time.\n\nWhich layout should they choose?",
     "opciones": [
       {
-        "texto_opcion": "Each append is below the clustering-on-write size threshold for three keys, so later OPTIMIZE runs cluster it",
+        "texto_opcion": "Liquid clustering, because clustering keys can be changed with `ALTER TABLE` without rewriting existing data",
         "es_correcta": true,
-        "explicacion": "Clustering on write only triggers above a size threshold that depends on the number of keys (512 MB for three keys on UC managed tables); smaller writes are clustered incrementally by OPTIMIZE, which predictive optimization runs for managed tables."
+        "explicacion": "Liquid clustering is recommended for tables with changing access patterns; keys can be changed at any time, and only subsequent OPTIMIZE and writes use the new keys."
       },
       {
-        "texto_opcion": "The appends should be switched to `spark.write.mode(\"overwrite\")`, as append writes are excluded from clustering",
+        "texto_opcion": "Partitioning, because partition columns can be changed in place with `ALTER TABLE`",
         "es_correcta": false,
-        "explicacion": "`spark.write.mode(\"append\")` is listed as an operation that supports clustering on write; overwriting would destroy existing data."
+        "explicacion": "Partitioning is rigid; an ineffective partitioning strategy can require a full rewrite of data to fix."
       },
       {
-        "texto_opcion": "INSERT INTO never clusters on write; only `MERGE` and `COPY INTO` from JSON trigger clustering on write",
+        "texto_opcion": "Z-order, because it remembers previous keys and merges them with new ones",
         "es_correcta": false,
-        "explicacion": "INSERT INTO is one of the documented clustering-on-write operations, and COPY INTO clusters on write only from Parquet."
+        "explicacion": "Z-order is applied per OPTIMIZE command with fixed columns and rewrites data; it does not keep or combine earlier keys."
       },
       {
-        "texto_opcion": "Clustering on write is disabled whenever more than two keys are defined, so the table should drop one key",
+        "texto_opcion": "No layout at all, since a table under 100 TB never benefits from data organization",
         "es_correcta": false,
-        "explicacion": "The number of keys changes the threshold (64 MB to 1 GB for managed tables), but clustering on write remains available with up to four keys."
+        "explicacion": "Tables under 100 TB usually should not be partitioned, but Databricks recommends liquid clustering for all new tables."
       }
     ],
     "tags": [
       "9.1",
-      "Clustering on write",
-      "Thresholds",
-      "Liquid clustering"
+      "Liquid clustering",
+      "Access patterns"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/tables/clustering"
+      "https://docs.databricks.com/aws/en/tables/clustering",
+      "https://docs.databricks.com/aws/en/tables/partitions"
     ]
   },
   {
@@ -654,69 +649,67 @@
     ]
   },
   {
-    "pregunta": "A team must create a table that both Databricks and an external Iceberg engine (through the Unity Catalog Iceberg REST catalog) will query. They plan:\n\n```sql\nCREATE TABLE lake.analytics.sessions (session_id STRING, start_ts TIMESTAMP, ...)\nUSING ICEBERG\nPARTITIONED BY (years(start_ts));\n```\n\nThe statement fails, and the team also learns that the target schema has predictive optimization disabled. Which change lets them create a managed Iceberg table with an efficient layout?",
+    "pregunta": "A 250 TB external Delta table is partitioned by `event_date`. Only the last two days of partitions receive new data, and the team runs maintenance on a schedule because predictive optimization does not apply to external tables. A full `OPTIMIZE` of the table takes hours.\n\nHow should they compact the new data efficiently?",
     "opciones": [
       {
-        "texto_opcion": "Keep the expression partition and add `ZORDER BY (session_id)` so the table is compacted at write time",
-        "es_correcta": false,
-        "explicacion": "Expression partitioning is not supported on managed Iceberg tables, and ZORDER is not the layout mechanism Iceberg tables use."
-      },
-      {
-        "texto_opcion": "Replace `years(start_ts)` with `bucket(16, session_id)` since bucket transforms map directly to clustering keys",
-        "es_correcta": false,
-        "explicacion": "Expression-based transforms such as `bucket()` are not supported for managed Iceberg tables (at most, Unity Catalog drops the transform and uses the column as a clustering key), and this change does not address the disabled predictive optimization."
-      },
-      {
-        "texto_opcion": "Create it as an external Iceberg table so that predictive optimization is no longer required for the expression partition",
-        "es_correcta": false,
-        "explicacion": "The team needs a managed Iceberg table, for which Unity Catalog handles compaction and snapshot expiration; switching to an external table gives up that maintenance and the expression partition is still not a supported layout for managed tables."
-      },
-      {
-        "texto_opcion": "Enable predictive optimization for the schema, and use liquid clustering on `start_ts` instead of an expression partition",
+        "texto_opcion": "Run `OPTIMIZE` with a `WHERE` predicate on `event_date` covering the recent partitions",
         "es_correcta": true,
-        "explicacion": "Managed Iceberg tables can only be created with predictive optimization enabled, and partitioning by expressions such as `years()` is not supported; liquid clustering is the layout for managed Iceberg."
+        "explicacion": "OPTIMIZE accepts an optional partition predicate in WHERE to optimize only a subset of data; older partitions were already compacted."
+      },
+      {
+        "texto_opcion": "Run `OPTIMIZE ... FULL` every hour so all partitions are rewritten",
+        "es_correcta": false,
+        "explicacion": "FULL applies to liquid clustering tables to force reclustering; rewriting all data hourly is costly and unnecessary."
+      },
+      {
+        "texto_opcion": "Run `VACUUM` on the recent partitions instead of OPTIMIZE",
+        "es_correcta": false,
+        "explicacion": "VACUUM removes unreferenced files; it does not compact small files."
+      },
+      {
+        "texto_opcion": "Convert the table to a managed table only for the duration of each OPTIMIZE run",
+        "es_correcta": false,
+        "explicacion": "Switching table types for maintenance is not a documented maintenance pattern; filtering OPTIMIZE with WHERE solves the problem directly."
       }
     ],
     "tags": [
       "9.1",
-      "Managed Iceberg",
-      "Predictive optimization",
-      "Layout"
+      "Compaction",
+      "OPTIMIZE",
+      "Partitioning"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/iceberg/",
-      "https://docs.databricks.com/aws/en/tables/clustering"
+      "https://docs.databricks.com/aws/en/delta/optimize"
     ]
   },
   {
-    "pregunta": "A clustered managed Delta table receives concurrent MERGE operations from four regional pipelines. To support an old reader, an engineer ran:\n\n```sql\nALTER TABLE gold.positions SET TBLPROPERTIES ('delta.enableDeletionVectors' = false);\n```\n\nSince then, the regional pipelines fail far more often with concurrent modification conflicts, and DELETE and MERGE also run slower. Which explanation is correct?",
+    "pregunta": "An engineer creates a new table with this statement:\n\n```sql\nCREATE TABLE sales.events (event_date DATE, store_id BIGINT, amount DOUBLE)\nPARTITIONED BY (event_date)\nCLUSTER BY (store_id);\n```\n\nWhat happens?",
     "opciones": [
       {
-        "texto_opcion": "The change switched the table to classic checkpoints, and classic checkpoints block concurrent writers",
-        "es_correcta": false,
-        "explicacion": "The docs state that turning off Checkpoint V2 (`delta.checkpointPolicy = classic`) has no effect on clustering; deletion vectors are the relevant setting here."
-      },
-      {
-        "texto_opcion": "Disabling deletion vectors forces the table back to Hive-style partitioning, which serializes MERGE operations by partition",
-        "es_correcta": false,
-        "explicacion": "Deletion vectors do not control partitioning; the documented effect is loss of row-level concurrency."
-      },
-      {
-        "texto_opcion": "Disabling deletion vectors also disables row-level concurrency, so conflicts rise and DELETE and MERGE may slow down",
+        "texto_opcion": "The statement fails, because liquid clustering is not compatible with partitioning",
         "es_correcta": true,
-        "explicacion": "The clustering docs state that disabling deletion vectors (or row tracking) disables row-level concurrency, increasing conflicts, and can make DELETE, MERGE and UPDATE slower."
+        "explicacion": "Clustering is not compatible with partitioning or ZORDER, so a table cannot be both partitioned and liquid clustered."
       },
       {
-        "texto_opcion": "Liquid clustering requires disabling deletion vectors, so the conflicts come from the four pipelines writing in the same files",
+        "texto_opcion": "The table is created and clustered by `store_id` within each date partition",
         "es_correcta": false,
-        "explicacion": "Clustered tables are readable by any client that reads deletion vectors; disabling them is not a clustering requirement."
+        "explicacion": "A table cannot combine Hive-style partitioning with liquid clustering."
+      },
+      {
+        "texto_opcion": "The table is created, and `PARTITIONED BY` is silently converted into an extra clustering key",
+        "es_correcta": false,
+        "explicacion": "That interpretation applies only to managed Iceberg tables, not to Delta tables."
+      },
+      {
+        "texto_opcion": "The table is created partitioned, and `CLUSTER BY` is applied later by predictive optimization",
+        "es_correcta": false,
+        "explicacion": "The combination is not supported; predictive optimization does not reinterpret it."
       }
     ],
     "tags": [
       "9.1",
-      "Row-level concurrency",
-      "Deletion vectors",
-      "Liquid clustering"
+      "Liquid clustering",
+      "Partitioning"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/clustering"
