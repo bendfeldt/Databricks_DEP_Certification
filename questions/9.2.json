@@ -169,36 +169,36 @@
     ]
   },
   {
-    "pregunta": "A dashboard reads a standard view that joins a 5-billion-row fact table to three dimensions and aggregates by week and product category. Every dashboard load recomputes the joins and is slow. The aggregates can be up to a few hours old.\n\nWhat should the engineer use instead of the standard view?",
+    "pregunta": "A metric view on `gold.fact_orders` already defines the measure `total_revenue: SUM(amount)`. Business users also need `urgent_revenue`, the revenue of orders with `priority = 'URGENT'`, available next to `total_revenue` in the same query at any grouping.\n\nHow should the measure be defined?",
     "opciones": [
       {
-        "texto_opcion": "A materialized view with the same query, refreshed on a schedule",
+        "texto_opcion": "`expr: SUM(amount) FILTER (WHERE priority = 'URGENT')`",
         "es_correcta": true,
-        "explicacion": "Unlike standard views, which compute results on demand, materialized views store precomputed results and update them on a schedule or automatically, lowering query latency for dashboards."
+        "explicacion": "Measures are aggregate expressions and can use a FILTER clause, so the filtered measure is evaluated correctly at any grouping alongside unfiltered measures."
       },
       {
-        "texto_opcion": "A temporary view, which caches results for all users of the warehouse",
+        "texto_opcion": "Add a top-level `filter: priority = 'URGENT'` to the metric view",
         "es_correcta": false,
-        "explicacion": "Temporary views are session-scoped and still compute results when queried; they do not store precomputed results for other users."
+        "explicacion": "A top-level filter applies to all queries and measures, so `total_revenue` would also be restricted to urgent orders."
       },
       {
-        "texto_opcion": "The same standard view with more clusters on the SQL warehouse",
+        "texto_opcion": "Define a field `urgent_revenue` with `expr: amount` and ask users to filter on priority",
         "es_correcta": false,
-        "explicacion": "Scaling compute may help concurrency, but every load still recomputes the expensive joins and aggregations."
+        "explicacion": "A field is a dimension, not an aggregated measure, and it pushes the filtering logic back to each consumer."
       },
       {
-        "texto_opcion": "A streaming table that reads the fact table and recomputes the joins at query time",
+        "texto_opcion": "Create a second metric view filtered to urgent orders and join the two in every query",
         "es_correcta": false,
-        "explicacion": "Streaming tables process appended rows incrementally; they are not a query-time join mechanism and do not fit an aggregate that must reflect updates to the source."
+        "explicacion": "This duplicates definitions and requires consumers to combine results, when a filtered measure handles it in one metric view."
       }
     ],
     "tags": [
       "9.2",
-      "Materialized views",
-      "Pre-aggregation"
+      "Metric views",
+      "Measures"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/views/materialized"
+      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/basic-modeling"
     ]
   },
   {
