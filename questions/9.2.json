@@ -135,106 +135,105 @@
     ]
   },
   {
-    "pregunta": "A metric view uses `gold.fact_orders` as its source and joins `gold.dim_customer` with\n`using: [customer_id]` to expose `customer.segment`. `dim_customer` is SCD Type 2, so a `customer_id` can\nhave several historical rows. Revenue by segment looks plausible, but some orders are attributed to a\ncustomer's old segment.\n\nWhat explains this, and what is the fix?",
+    "pregunta": "A retail team's `dim_customer` table stores each customer's current segment. Finance needs revenue reports that attribute each sale to the segment the customer had at the time of the sale, even after the customer changes segment. Changes arrive as a CDC feed into a Lakeflow pipeline.\n\nHow should the dimension be modeled?",
     "opciones": [
       {
-        "texto_opcion": "Fan-out is the problem; set rely.at_most_one_match: true on the join so the engine removes duplicate dimension rows",
-        "es_correcta": false,
-        "explicacion": "rely is a declaration that is not validated at runtime; setting it when the relationship does not hold produces incorrect results."
-      },
-      {
-        "texto_opcion": "Set cardinality: one_to_many on the join so each order can see all versions of the customer when grouping by segment",
-        "es_correcta": false,
-        "explicacion": "Columns from a one_to_many join cannot be used in fields, and the relationship from orders to customer is meant to be many-to-one."
-      },
-      {
-        "texto_opcion": "Metric views do not support SCD tables; precompute segment into fact_orders and remove the join from the metric view",
-        "es_correcta": false,
-        "explicacion": "Joins to dimension tables are supported; the problem is the non-unique join key, which a unique key solves without denormalizing."
-      },
-      {
-        "texto_opcion": "The join is many-to-many, so the engine takes the first matching dimension row; join on a surrogate key or current rows only",
+        "texto_opcion": "As an SCD Type 2 dimension built with AUTO CDC, keeping a history row for each change with its validity period",
         "es_correcta": true,
-        "explicacion": "Metric view joins must be many-to-one; when several rows match, the engine selects the first, so join on a unique key such as the version surrogate key."
+        "explicacion": "SCD Type 2 retains a history of records, and the AUTO CDC API computes SCD Type 2 targets from a CDC feed, so facts can be matched to the version valid at sale time."
+      },
+      {
+        "texto_opcion": "As an SCD Type 1 dimension built with AUTO CDC, updating each customer row in place",
+        "es_correcta": false,
+        "explicacion": "SCD Type 1 updates records directly and does not retain history, so old sales would show the new segment."
+      },
+      {
+        "texto_opcion": "As a materialized view over the latest customer snapshot",
+        "es_correcta": false,
+        "explicacion": "A materialized view over the current snapshot reflects only current values and loses previous segments."
+      },
+      {
+        "texto_opcion": "By storing the segment only in the fact table and dropping the customer dimension",
+        "es_correcta": false,
+        "explicacion": "This duplicates customer attributes in every fact row and removes the reusable dimension that other facts and reports rely on."
       }
     ],
     "tags": [
       "9.2",
-      "Metric views",
-      "Star schema",
+      "Dimensional modeling",
       "SCD Type 2"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/joins"
+      "https://docs.databricks.com/aws/en/ldp/cdc",
+      "https://www.databricks.com/blog/implementing-dimensional-data-warehouse-databricks-sql-part-1"
     ]
   },
   {
-    "pregunta": "A metric view on sales has measures `total_revenue` (SUM) and `unique_customers` (COUNT(DISTINCT customer_id)).\nIt already has an aggregated materialization with dimensions `region` and `order_date`. A dashboard tile\nrunning `SELECT region, MEASURE(unique_customers) FROM sales_mv GROUP BY ALL` is still slow.\n\nWhat should the engineer do?",
+    "pregunta": "A dashboard reads a standard view that joins a 5-billion-row fact table to three dimensions and aggregates by week and product category. Every dashboard load recomputes the joins and is slow. The aggregates can be up to a few hours old.\n\nWhat should the engineer use instead of the standard view?",
     "opciones": [
       {
-        "texto_opcion": "Replace the materialization with an unaggregated one, because unaggregated materializations are faster for fixed query patterns",
-        "es_correcta": false,
-        "explicacion": "Unaggregated materializations pre-join and filter but still aggregate at query time; aggregated ones suit known, repeated patterns."
-      },
-      {
-        "texto_opcion": "Add an aggregated materialization whose only dimension is region and whose measures include unique_customers",
+        "texto_opcion": "A materialized view with the same query, refreshed on a schedule",
         "es_correcta": true,
-        "explicacion": "For a non-additive measure, the materialization's dimensions must match the query's GROUP BY exactly."
+        "explicacion": "Unlike standard views, which compute results on demand, materialized views store precomputed results and update them on a schedule or automatically, lowering query latency for dashboards."
       },
       {
-        "texto_opcion": "Nothing; the region-and-date materialization already serves the query, because a coarser grain rolls up from a finer one",
+        "texto_opcion": "A temporary view, which caches results for all users of the warehouse",
         "es_correcta": false,
-        "explicacion": "Additive measures roll up, but COUNT(DISTINCT) is non-additive and cannot be rolled up from a finer-grained materialization."
+        "explicacion": "Temporary views are session-scoped and still compute results when queried; they do not store precomputed results for other users."
       },
       {
-        "texto_opcion": "Add unique_customers to the region-and-order_date materialization so the dashboard query reads it from there",
+        "texto_opcion": "The same standard view with more clusters on the SQL warehouse",
         "es_correcta": false,
-        "explicacion": "That materialization is still at a finer grain than the query, so the non-additive measure cannot be re-aggregated to region."
-      }
-    ],
-    "tags": [
-      "9.2",
-      "Metric views",
-      "Materialization",
-      "Non-additive measures"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/choose-materialization-type"
-    ]
-  },
-  {
-    "pregunta": "A team builds its Gold star schema entirely in Databricks SQL. They want `dim_product` to be a materialized view over `silver.products` so it refreshes incrementally, and they want a `product_sk BIGINT GENERATED ALWAYS AS IDENTITY` surrogate key that fact tables reference. The CREATE statement fails. Which design meets the surrogate-key requirement?",
-    "opciones": [
-      {
-        "texto_opcion": "Keep the materialized view and generate keys with `monotonically_increasing_id()` in its SELECT list",
-        "es_correcta": false,
-        "explicacion": "Non-deterministic expressions in the SELECT list force full recomputes, so keys could change on each refresh and break references from facts."
+        "explicacion": "Scaling compute may help concurrency, but every load still recomputes the expensive joins and aggregations."
       },
       {
-        "texto_opcion": "Keep the materialized view and add `REFRESH POLICY INCREMENTAL STRICT` so identity values stay stable across refreshes",
+        "texto_opcion": "A streaming table that reads the fact table and recomputes the joins at query time",
         "es_correcta": false,
-        "explicacion": "Refresh policy only controls incremental versus full refresh; it does not add identity column support to materialized views."
-      },
-      {
-        "texto_opcion": "Create the dimension with CTAS and declare the identity column inside the `AS SELECT` clause",
-        "es_correcta": false,
-        "explicacion": "Identity columns cannot be defined in a CTAS statement; the table must be created first and then loaded with INSERT."
-      },
-      {
-        "texto_opcion": "Make `dim_product` a Delta table with an identity column loaded by a job, and keep materialized views for aggregates",
-        "es_correcta": true,
-        "explicacion": "The materialized views docs list that MVs do not support identity columns or surrogate keys; identity columns are a Delta table feature, so the dimension must be a table."
+        "explicacion": "Streaming tables process appended rows incrementally; they are not a query-time join mechanism and do not fit an aggregate that must reflect updates to the source."
       }
     ],
     "tags": [
       "9.2",
       "Materialized views",
-      "Surrogate keys",
-      "Dimensions"
+      "Pre-aggregation"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/mv-st/materialized",
-      "https://docs.databricks.com/aws/en/tables/features/generated-columns"
+      "https://docs.databricks.com/aws/en/views/materialized"
+    ]
+  },
+  {
+    "pregunta": "A sales mart must serve both detailed order-line analysis and fast daily revenue totals by store. An engineer proposes storing only the daily totals as the fact table to save space.\n\nWhich design better fits the requirements?",
+    "opciones": [
+      {
+        "texto_opcion": "Keep the fact table at the order-line grain and add a materialized view for the daily totals by store",
+        "es_correcta": true,
+        "explicacion": "Keeping facts at the most detailed grain preserves detailed analysis, and a materialized view pre-computes the aggregate that dashboards read directly."
+      },
+      {
+        "texto_opcion": "Store only the daily totals, because detailed analysis can be rebuilt from them when needed",
+        "es_correcta": false,
+        "explicacion": "Detail cannot be recovered from aggregates, so order-line analysis would no longer be possible."
+      },
+      {
+        "texto_opcion": "Store order lines and daily totals in the same fact table, distinguished by a flag column",
+        "es_correcta": false,
+        "explicacion": "Mixing grains in one fact table makes aggregations error-prone, because sums can double count the pre-aggregated rows."
+      },
+      {
+        "texto_opcion": "Keep only order lines and let each dashboard compute the daily totals at query time",
+        "es_correcta": false,
+        "explicacion": "This keeps detail but forces every dashboard to recompute large aggregations, which is what the materialized view avoids."
+      }
+    ],
+    "tags": [
+      "9.2",
+      "Dimensional modeling",
+      "Fact grain",
+      "Materialized views"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/views/materialized",
+      "https://www.databricks.com/glossary/star-schema"
     ]
   },
   {
@@ -273,208 +272,203 @@
     ]
   },
   {
-    "pregunta": "`gold.dim_account` declares `PRIMARY KEY (account_sk) RELY`. A faulty backfill inserted 3,000 duplicate `account_sk` values. No load failed. Since then, a report doing `SELECT DISTINCT account_sk FROM gold.dim_account` returns more rows than the number of real accounts, while a count of unique keys in another engine is correct. What explains the result?",
+    "pregunta": "A team declares `PRIMARY KEY (customer_sk)` on `gold.dim_customer`, expecting Databricks to reject duplicate keys. After a faulty load, the table contains duplicate `customer_sk` values and the load did not fail.\n\nWhat explains this, and what should the team do?",
     "opciones": [
       {
-        "texto_opcion": "The PRIMARY KEY was silently converted to a UNIQUE constraint, which allows duplicates when the key columns are nullable",
-        "es_correcta": false,
-        "explicacion": "No such conversion is documented; the duplicates exist because PK constraints are informational and the backfill was never blocked."
-      },
-      {
-        "texto_opcion": "The query ran on a classic SQL warehouse, which ignores the DISTINCT keyword on tables with constraints",
-        "es_correcta": false,
-        "explicacion": "RELY optimizations are not supported on classic warehouses, so a classic warehouse would actually perform the DISTINCT correctly."
-      },
-      {
-        "texto_opcion": "The backfill disabled the constraint, and DISTINCT on a table without an active key returns duplicate rows",
-        "es_correcta": false,
-        "explicacion": "DISTINCT works normally on tables without constraints; the issue is that RELY told the optimizer it could skip the DISTINCT."
-      },
-      {
-        "texto_opcion": "Key constraints are not enforced, and RELY let the optimizer skip the DISTINCT on the duplicated key",
+        "texto_opcion": "Primary key constraints are informational and not enforced, so the pipeline must deduplicate, for example with MERGE or expectations",
         "es_correcta": true,
-        "explicacion": "Databricks does not enforce PK constraints; with RELY it can skip DISTINCT on the key, and relying on a constraint that is not satisfied can lead to incorrect query results. Checking validity is the user's responsibility."
+        "explicacion": "Primary key, foreign key and unique constraints are informational only and are not enforced; they can help query optimization, but data quality must be ensured by the load logic."
+      },
+      {
+        "texto_opcion": "The constraint was created without `ENFORCED`, so the team should recreate it with `ENFORCED`",
+        "es_correcta": false,
+        "explicacion": "Databricks does not enforce primary key constraints; there is no option that makes them reject duplicates."
+      },
+      {
+        "texto_opcion": "Primary keys are enforced only on tables with an identity column, so the key column should become an identity column",
+        "es_correcta": false,
+        "explicacion": "Constraints are informational regardless of how the key values are generated."
+      },
+      {
+        "texto_opcion": "Primary keys are enforced only for streaming writes, so the load should be rewritten as a stream",
+        "es_correcta": false,
+        "explicacion": "Primary keys are not enforced for any type of write."
       }
     ],
     "tags": [
       "9.2",
-      "Informational constraints",
-      "RELY",
-      "Data quality"
+      "Constraints",
+      "Dimensional modeling"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/user/queries/query-optimization-constraints",
       "https://docs.databricks.com/aws/en/tables/constraints"
     ]
   },
   {
-    "pregunta": "A `dim_customer` Delta table uses `customer_sk BIGINT GENERATED ALWAYS AS IDENTITY`. Three regional jobs now load new customers into it at the same time, and the jobs frequently fail with concurrent transaction conflicts, even though they touch different customers. Which statement best explains the failures and a suitable design?",
+    "pregunta": "A `dim_product` table feeds dashboards that should always show the latest product name and category. Analysts do not need to see previous values. Changes arrive as a CDC feed into a Lakeflow pipeline.\n\nWhich approach fits?",
     "opciones": [
       {
-        "texto_opcion": "Identity columns disable concurrent transactions on the table, so the regional loads should be serialized into one writer",
+        "texto_opcion": "An SCD Type 1 target built with AUTO CDC, which updates records in place",
         "es_correcta": true,
-        "explicacion": "The docs state that declaring an identity column on a Delta table disables concurrent transactions and recommend identity columns only where concurrent writes are not needed."
+        "explicacion": "SCD Type 1 updates records directly without retaining history, which matches a requirement for only current values; AUTO CDC handles the sequencing of the CDC events."
       },
       {
-        "texto_opcion": "Identity columns require partitioning by the identity column so each region writes a separate partition range",
+        "texto_opcion": "An SCD Type 2 target built with AUTO CDC, filtered to current rows in every query",
         "es_correcta": false,
-        "explicacion": "A table cannot be partitioned by an identity column, so this design is not possible."
+        "explicacion": "SCD Type 2 keeps history that is not needed and makes every query filter for current rows."
       },
       {
-        "texto_opcion": "Conflicts come from the `BIGINT` type; changing the identity column to `INT` reduces the key range locked by each job",
+        "texto_opcion": "A nightly full overwrite of the dimension from a source export",
         "es_correcta": false,
-        "explicacion": "Identity columns only support `BIGINT`, and the type is unrelated to the concurrency limitation."
+        "explicacion": "Full overwrites are less efficient than applying the CDC feed and do not use the changes already available."
       },
       {
-        "texto_opcion": "Identity values must be contiguous, so writers block each other; switching to `GENERATED BY DEFAULT` allows parallel loads",
+        "texto_opcion": "An append-only streaming table that keeps every CDC event",
         "es_correcta": false,
-        "explicacion": "Identity values are not guaranteed to be contiguous; BY DEFAULT only allows supplying explicit values and does not restore concurrency."
+        "explicacion": "Appending raw events leaves multiple rows per product, so dashboards would see outdated and duplicate values."
       }
     ],
     "tags": [
       "9.2",
-      "Identity columns",
-      "Concurrency",
-      "Dimensions"
+      "Dimensional modeling",
+      "SCD Type 1"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/tables/features/generated-columns"
+      "https://docs.databricks.com/aws/en/ldp/cdc"
     ]
   },
   {
-    "pregunta": "A materialized view backs a finance dashboard:\n\n```sql\nCREATE MATERIALIZED VIEW gold.rev_by_day AS\nSELECT order_date, region, SUM(amount) AS revenue\nFROM silver.orders\nGROUP BY order_date, region;\n```\n\n`silver.orders.amount` is `DOUBLE`, and row tracking is enabled on the source. The event log shows every refresh as `FULL_RECOMPUTE`, even though only a few thousand rows change daily. Which change most directly enables incremental refresh?",
+    "pregunta": "A materialized view in Databricks SQL backs a finance dashboard. Users complain that new orders loaded into the source table this morning do not appear, although the materialized view's query is correct and the data is in the source.\n\nWhat is the most likely explanation?",
     "opciones": [
       {
-        "texto_opcion": "Add `REFRESH POLICY FULL` to the view so that the cost model stops trying incremental refresh first",
-        "es_correcta": false,
-        "explicacion": "FULL forces full refreshes even when the query is incrementalizable, which is the opposite of what is required."
-      },
-      {
-        "texto_opcion": "Replace `GROUP BY` with a window function partitioned by region, since aggregations are not incrementalizable",
-        "es_correcta": false,
-        "explicacion": "GROUP BY aggregations are supported for incremental refresh; the DOUBLE sum is what forces the full recompute."
-      },
-      {
-        "texto_opcion": "Enable `delta.enableChangeDataFeed` on `silver.orders`, which is required for incremental refresh to work",
-        "es_correcta": false,
-        "explicacion": "The docs state legacy change data feed is not needed on source tables; row tracking is the relevant source setting and it is already on."
-      },
-      {
-        "texto_opcion": "Aggregate `SUM(CAST(amount AS DECIMAL(18,2)))` so the sum is deterministic and incrementalizable",
+        "texto_opcion": "The materialized view has not been refreshed since the load; its results reflect the source as of the last refresh",
         "es_correcta": true,
-        "explicacion": "The incremental refresh docs state that sums over FLOAT or DOUBLE can produce non-deterministic results and force a full refresh, and that casting to DECIMAL allows incremental refresh."
-      }
-    ],
-    "tags": [
-      "9.2",
-      "Materialized views",
-      "Incremental refresh",
-      "DECIMAL"
-    ],
-    "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/incremental-refresh"
-    ]
-  },
-  {
-    "pregunta": "A materialized view computes open-order counts for a dashboard:\n\n```sql\nCREATE MATERIALIZED VIEW gold.open_orders AS\nSELECT o.region, COUNT(*) AS open_cnt, current_timestamp() AS computed_at\nFROM silver.orders o\nWHERE o.status = 'OPEN'\nGROUP BY o.region;\n```\n\nThe team needs incremental refreshes but sees full recomputes every time. Which change keeps the result useful while allowing incremental refresh?",
-    "opciones": [
-      {
-        "texto_opcion": "Move the count into a window function with `PARTITION BY region`, which is the incrementalizable form of aggregates",
-        "es_correcta": false,
-        "explicacion": "GROUP BY aggregates are already supported; the non-deterministic function in the SELECT list causes the full recomputes."
+        "explicacion": "Materialized views store precomputed results and update them when refreshed, either on a schedule or automatically when sources change; until then, queries read the stored results."
       },
       {
-        "texto_opcion": "Remove `current_timestamp()` from the SELECT list, since time functions are incremental only inside a WHERE filter",
-        "es_correcta": true,
-        "explicacion": "The docs state non-deterministic time functions are supported in a WHERE condition that applies directly to one input table; elsewhere, such as in the SELECT list, they force a full recompute."
+        "texto_opcion": "Materialized views only read data that existed when they were first created",
+        "es_correcta": false,
+        "explicacion": "Each refresh processes source changes, incrementally where possible; the view is not frozen at creation."
       },
       {
-        "texto_opcion": "Replace `COUNT(*)` with `SUM(1)`, because COUNT(*) is not supported by incremental refresh",
+        "texto_opcion": "The SQL warehouse's disk cache is hiding the new rows",
         "es_correcta": false,
-        "explicacion": "Counting with GROUP BY is supported; the blocking construct is `current_timestamp()` in the SELECT list."
+        "explicacion": "Caching does not return stale results for a materialized view; the stored results change only on refresh."
       },
       {
-        "texto_opcion": "Rewrite the filter as a left semi join with a non-equality condition on a status lookup table",
+        "texto_opcion": "New rows require the source to be a streaming table before a materialized view can see them",
         "es_correcta": false,
-        "explicacion": "A left semi join with a non-equality condition itself forces a full recompute, so this makes things worse."
+        "explicacion": "Materialized views read standard Delta tables as sources; refreshing them picks up the new rows."
       }
     ],
     "tags": [
       "9.2",
       "Materialized views",
-      "Non-deterministic functions",
-      "Incremental refresh"
+      "Refresh"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/incremental-refresh"
+      "https://docs.databricks.com/aws/en/views/materialized",
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-materialized-view"
     ]
   },
   {
-    "pregunta": "A team's SLA depends on a large materialized view refreshing incrementally. Last month a query change silently caused full recomputes for a week, raising serverless costs significantly before anyone noticed. They want any future refresh that cannot be done incrementally to fail rather than fall back to a full recompute. Which refresh policy meets this?",
+    "pregunta": "A team is defining its first Unity Catalog metric view for order analytics. Which elements does a metric view definition combine?",
     "opciones": [
       {
-        "texto_opcion": "`REFRESH POLICY INCREMENTAL STRICT`",
+        "texto_opcion": "A source, optional joins and filters, fields (dimensions) to group by, and measures defined with aggregate expressions",
         "es_correcta": true,
-        "explicacion": "INCREMENTAL STRICT requires incremental refresh during normal operation, and the create or refresh fails if incrementalization is not possible."
+        "explicacion": "A metric view consists of a source, joins, filters, fields (also called dimensions) and measures, which are aggregate expressions evaluated at query time."
       },
       {
-        "texto_opcion": "`REFRESH POLICY AUTO`",
+        "texto_opcion": "A fixed SELECT with a GROUP BY that determines the only grouping users can query",
         "es_correcta": false,
-        "explicacion": "AUTO, the default, lets the cost model choose and falls back to a full recompute without raising an error."
+        "explicacion": "That describes a standard view; metric views let users group by any available field at query time."
       },
       {
-        "texto_opcion": "`REFRESH POLICY INCREMENTAL`",
+        "texto_opcion": "A stored table of pre-aggregated results that is refreshed on a schedule",
         "es_correcta": false,
-        "explicacion": "INCREMENTAL prefers incremental refresh but falls back to a full recompute without error when incremental refresh is temporarily unavailable."
+        "explicacion": "That describes a materialized view; a metric view defines metrics that are computed when queried, with optional materialization."
       },
       {
-        "texto_opcion": "`REFRESH POLICY FULL`",
+        "texto_opcion": "A Python UDF that returns the metric value for each row",
         "es_correcta": false,
-        "explicacion": "FULL always performs full refreshes, even when the query is incrementalizable, which is the cost problem the team wants to avoid."
+        "explicacion": "Measures are defined as SQL aggregate expressions in the YAML definition, not as UDFs."
       }
     ],
     "tags": [
       "9.2",
-      "Materialized views",
-      "REFRESH POLICY",
-      "Cost control"
+      "Metric views",
+      "Modeling"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/incremental-refresh"
+      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/basic-modeling"
     ]
   },
   {
-    "pregunta": "A Gold aggregate for a dashboard must be rebuilt whenever its upstream table changes. The upstream table is loaded by another team at unpredictable times, sometimes several times a day and sometimes not for days. The team wants to avoid both wasted scheduled refreshes and stale data. Complete the statement:\n\n```sql\nCREATE OR REPLACE MATERIALIZED VIEW gold.sales_by_store\n  ________\nAS SELECT store_id, date, SUM(sales) AS total_sales\nFROM silver.sales GROUP BY store_id, date;\n```",
+    "pregunta": "Analysts should compute revenue only through the governed metric view `gold.sales_metrics` and must not query the underlying fact table directly. Which grant should the analysts' group receive, in addition to usage privileges on the catalog and schema?",
+    "opciones": [
+      {
+        "texto_opcion": "`SELECT` on the metric view `gold.sales_metrics`",
+        "es_correcta": true,
+        "explicacion": "A metric view is a Unity Catalog securable that follows the same permission model as other views; SELECT on it is the minimum privilege to query it."
+      },
+      {
+        "texto_opcion": "`SELECT` on the fact table only, since metric views read data with the querying user's table privileges",
+        "es_correcta": false,
+        "explicacion": "Granting SELECT on the fact table gives the direct access the requirement forbids."
+      },
+      {
+        "texto_opcion": "`MODIFY` on the metric view, because measures are computed at query time",
+        "es_correcta": false,
+        "explicacion": "MODIFY is a write privilege; querying a metric view requires SELECT."
+      },
+      {
+        "texto_opcion": "Ownership of the metric view, so each analyst can evaluate its measures",
+        "es_correcta": false,
+        "explicacion": "Ownership allows editing the definition; querying only requires SELECT."
+      }
+    ],
+    "tags": [
+      "9.2",
+      "Metric views",
+      "Permissions"
+    ],
+    "fuente": [
+      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/manage"
+    ]
+  },
+  {
+    "pregunta": "A Gold aggregate must be refreshed whenever its upstream table changes. The upstream table is loaded by another team at unpredictable times, sometimes several times a day and sometimes not for days. Complete the statement:\n\n```sql\nCREATE OR REPLACE MATERIALIZED VIEW gold.sales_by_store\n  ________\nAS SELECT store_id, date, SUM(sales) AS total_sales\nFROM silver.sales GROUP BY store_id, date;\n```",
     "opciones": [
       {
         "texto_opcion": "`SCHEDULE CRON '0 0 * * * ?' AT TIME ZONE 'UTC'`",
         "es_correcta": false,
-        "explicacion": "An hourly cron refresh runs even when nothing changed and can still leave the view stale for up to an hour after an update."
+        "explicacion": "A fixed hourly schedule wastes refreshes when nothing changed and leaves data stale between runs."
       },
       {
         "texto_opcion": "`TBLPROPERTIES ('pipelines.trigger.interval' = '1 minute')`",
         "es_correcta": false,
-        "explicacion": "Standalone materialized views run only in triggered mode; a frequent interval would refresh constantly instead of reacting to source updates."
-      },
-      {
-        "texto_opcion": "`REFRESH POLICY INCREMENTAL`",
-        "es_correcta": false,
-        "explicacion": "A refresh policy only chooses between incremental and full refresh; it does not decide when a refresh happens."
+        "explicacion": "This is not how a standalone materialized view is set to refresh when its sources change."
       },
       {
         "texto_opcion": "`TRIGGER ON UPDATE`",
         "es_correcta": true,
-        "explicacion": "The materialized views docs show TRIGGER ON UPDATE refreshing the view automatically when the source table is updated, which suits upstream dependencies that do not run on predictable schedules."
+        "explicacion": "TRIGGER ON UPDATE refreshes the materialized view automatically when upstream data changes, which Databricks recommends when upstream dependencies don't run on predictable schedules."
+      },
+      {
+        "texto_opcion": "`COMMENT 'refresh on change'`",
+        "es_correcta": false,
+        "explicacion": "A comment only documents the object; it does not control refreshes."
       }
     ],
     "tags": [
       "9.2",
       "Materialized views",
-      "Refresh triggers",
-      "Gold aggregates"
+      "Refresh"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/mv-st/materialized"
+      "https://docs.databricks.com/aws/en/views/materialized",
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-materialized-view"
     ]
   },
   {
@@ -582,175 +576,170 @@
     ]
   },
   {
-    "pregunta": "A metric view uses `gold.fact_orders` as its source. `dim_customer` holds `nation_key`, and `dim_nation` holds `nation_name`. Analysts need to group revenue by nation name. Which `joins` definition models this snowflake relationship as documented?",
+    "pregunta": "A team is building a metric view over a star schema with the fact table `gold.fact_orders` and the dimensions `gold.dim_customer` and `gold.dim_product`. Analysts must group order revenue by customer and product attributes.\n\nHow should the metric view be modeled?",
     "opciones": [
       {
-        "texto_opcion": "Join `dim_nation` with `using: [customer_key]` so that the engine discovers the path through `dim_customer`",
-        "es_correcta": false,
-        "explicacion": "`using` lists columns present in both joined tables; it does not infer multi-hop paths, and `dim_nation` has no `customer_key`."
-      },
-      {
-        "texto_opcion": "Add `dim_nation` as a second top-level join with `on: source.nation_key = nation.nation_key`",
-        "es_correcta": false,
-        "explicacion": "The fact source does not contain `nation_key`; the nation relates to the customer, so the join must hang off the customer join."
-      },
-      {
-        "texto_opcion": "Set `cardinality: one_to_many` on the customer join so that nation rows are pulled in automatically",
-        "es_correcta": false,
-        "explicacion": "`cardinality` only sets the relationship between the source and that joined table (default `many_to_one`); it does not create a second-level join to `dim_nation`, which must be nested under the customer join."
-      },
-      {
-        "texto_opcion": "Nest a `dim_nation` join inside the `customer` join and reference `customer.nation.nation_name`",
+        "texto_opcion": "Use `gold.fact_orders` as the source and add many-to-one joins to the two dimension tables, exposing their attributes as fields",
         "es_correcta": true,
-        "explicacion": "To define a snowflake schema, the YAML reference says to nest `joins` inside a parent join definition; fields then reach the nested table through a dot path."
+        "explicacion": "In a star schema the metric view's source is the fact table, joined to dimension tables with many-to-one joins; attributes from joined tables can be exposed as fields."
+      },
+      {
+        "texto_opcion": "Use `gold.dim_customer` as the source and join the fact table and `dim_product` to it",
+        "es_correcta": false,
+        "explicacion": "Using a dimension as the source changes the grain to customers; measures over orders belong on the fact table as source."
+      },
+      {
+        "texto_opcion": "Create one metric view per table and ask analysts to join them in each query",
+        "es_correcta": false,
+        "explicacion": "This pushes join logic back to each consumer and defeats a single governed definition."
+      },
+      {
+        "texto_opcion": "Copy all dimension attributes into the fact table first, because metric views do not support joins",
+        "es_correcta": false,
+        "explicacion": "Metric views support joins and model star and snowflake schemas directly."
       }
     ],
     "tags": [
       "9.2",
       "Metric views",
-      "Snowflake schema",
-      "Joins"
+      "Star schema"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/yaml-reference",
       "https://docs.databricks.com/aws/en/uc-semantics/metric-views/basic-modeling"
     ]
   },
   {
-    "pregunta": "An engineer must add one measure, `refund_amount`, to an existing metric view with 12 dimensions and 20 measures. To keep the change small, they run:\n\n```sql\nALTER VIEW gold.sales_metrics AS $$\nversion: 1.1\nsource: gold.fact_sales\nmeasures:\n  - name: refund_amount\n    expr: SUM(refund)\n$$;\n```\n\nAfterwards, dashboards that used the other measures and the dimensions break. What happened?",
+    "pregunta": "A team is deciding between a standard view, a metric view and a materialized view. Which statement correctly describes how a metric view differs from the other two?",
     "opciones": [
       {
-        "texto_opcion": "`ALTER VIEW` cannot modify metric views, so the statement converted the object into a standard view",
-        "es_correcta": false,
-        "explicacion": "ALTER VIEW is the documented SQL way to change a metric view definition; the problem is the partial YAML."
-      },
-      {
-        "texto_opcion": "The engineer was not the owner, so Unity Catalog kept the new measure but locked the rest of the definition",
-        "es_correcta": false,
-        "explicacion": "Only the owner can edit a metric view definition; a non-owner's statement would fail rather than partially apply."
-      },
-      {
-        "texto_opcion": "`ALTER VIEW` replaces the whole definition, so only `refund_amount` remains; resubmit the complete YAML",
+        "texto_opcion": "A metric view defines measures once and computes them at query time for whatever grouping the user selects",
         "es_correcta": true,
-        "explicacion": "The manage docs state that ALTER VIEW replaces the full definition, so you must include the complete YAML, not only the parts you change."
+        "explicacion": "Standard views lock in aggregations and groupings at creation time; with a metric view, users can group by any available field and the engine generates the correct computation."
       },
       {
-        "texto_opcion": "The new measure lacked a `MEASURE()` wrapper, which invalidated all existing measures at compile time",
+        "texto_opcion": "A metric view stores pre-computed results that are refreshed on a schedule, like a materialized view",
         "es_correcta": false,
-        "explicacion": "Measure definitions use aggregate expressions; MEASURE is used in queries or to reference other measures, and a valid new measure does not break others."
+        "explicacion": "Storing results is what a materialized view does; metric views compute measures at query time, optionally using materializations to accelerate them."
+      },
+      {
+        "texto_opcion": "A metric view fixes the GROUP BY columns when it is created, like a standard view",
+        "es_correcta": false,
+        "explicacion": "Fixed groupings are the limitation of standard views that metric views remove."
+      },
+      {
+        "texto_opcion": "A metric view can only be queried from Genie, not from SQL or dashboards",
+        "es_correcta": false,
+        "explicacion": "Metric views can be queried from SQL editors, notebooks, dashboards, Genie and alerts."
       }
     ],
     "tags": [
       "9.2",
       "Metric views",
-      "ALTER VIEW",
-      "Change management"
+      "Materialized views"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/manage"
+      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/",
+      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/query"
     ]
   },
   {
-    "pregunta": "A metric view has materialization configured with `schedule: every 6 hours` and an aggregated materialization on `region` and `order_date`. Users notice that a dashboard tile grouped by `region` shows totals that lag behind a second tile grouped by `product_category`, which matches the live source. Both tiles query the same metric view. What explains this, and what would make the results consistent?",
+    "pregunta": "Some sales facts arrive before the related customer exists in `dim_customer`, so their customer lookup returns no surrogate key. The team wants these facts loaded and still joinable, and later reports to show them under an \"Unknown\" customer.\n\nWhich dimensional modeling pattern fits?",
     "opciones": [
       {
-        "texto_opcion": "Only the region tile matches the materialization and reads its last refresh; align refreshes with the source pipeline",
+        "texto_opcion": "Add a missing-member row to `dim_customer` with a predetermined surrogate key, using an identity column defined `BY DEFAULT`",
         "es_correcta": true,
-        "explicacion": "In relaxed mode, query rewrite skips freshness checks: queries that match a materialization use its last refresh, while unmatched ones read live source data. The docs recommend aligning the refresh schedule with the source pipeline, or using an unaggregated materialization so all queries read the same snapshot."
+        "explicacion": "A missing member entry handles facts with missing or unknown dimension linkage; an identity column with BY DEFAULT permits inserting this row with a chosen key value."
       },
       {
-        "texto_opcion": "Rollup matching re-aggregates `order_date` to the region level incorrectly; set `mode: strict` to disable rollups",
+        "texto_opcion": "Drop facts with no matching customer and reload them manually later",
         "es_correcta": false,
-        "explicacion": "Rollup re-aggregation is correct for additive measures; the gap is freshness, and `relaxed` is the documented mode."
+        "explicacion": "Dropping facts loses data and requires manual reprocessing."
       },
       {
-        "texto_opcion": "The product tile bypasses MEASURE because `product_category` is unsupported; add it to the source filter",
+        "texto_opcion": "Store NULL as the customer key and use inner joins in reports",
         "es_correcta": false,
-        "explicacion": "Both tiles are valid metric view queries; the difference is whether the query matched a materialization."
+        "explicacion": "Inner joins would silently exclude these facts from reports."
       },
       {
-        "texto_opcion": "Materializations refresh only when someone runs `REFRESH MATERIALIZED VIEW`, so the schedule is ignored by dashboards",
+        "texto_opcion": "Use an identity column defined `ALWAYS` and insert the Unknown row with a fixed key value",
         "es_correcta": false,
-        "explicacion": "The schedule refreshes materializations automatically; manual refresh is an option, not a requirement."
+        "explicacion": "GENERATED ALWAYS prohibits inserting your own values into the identity column."
       }
     ],
     "tags": [
       "9.2",
-      "Metric views",
-      "Materialization",
-      "Freshness"
+      "Dimensional modeling",
+      "Surrogate keys"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/materialization"
+      "https://www.databricks.com/blog/implementing-dimensional-data-warehouse-databricks-sql-part-1"
     ]
   },
   {
-    "pregunta": "A team wants to add materialization to two metric views to speed up executive dashboards:\n\n- `hr_metrics`: its source table `hr.employees` has a row filter so managers see only their reports.\n- `pricing_metrics`: defines a parameter `fx_rate` that users bind at query time.\n\nBoth definitions are otherwise valid and serverless compute is enabled. What happens when the team configures materialization?",
+    "pregunta": "A team creates a materialized view in a Databricks SQL warehouse to pre-aggregate a large fact table. They want refreshes to process only the changes in the source where possible.\n\nWhat should they do to support incremental refresh?",
     "opciones": [
       {
-        "texto_opcion": "`pricing_metrics` can be materialized if `fx_rate` has a default value; only `hr_metrics` fails",
-        "es_correcta": false,
-        "explicacion": "A default value does not lift the restriction; the docs state that a metric view that defines parameters cannot be materialized."
-      },
-      {
-        "texto_opcion": "Both can be materialized, but the materializations refresh in full mode instead of incrementally",
-        "es_correcta": false,
-        "explicacion": "These are documented exclusions from materialization, not a change in refresh mode."
-      },
-      {
-        "texto_opcion": "`hr_metrics` can be materialized because row filters are re-applied when the materialized view is read; only `pricing_metrics` fails",
-        "es_correcta": false,
-        "explicacion": "Materializing a view whose sources use row filters is explicitly not supported."
-      },
-      {
-        "texto_opcion": "Neither can be materialized: views that define parameters, or whose sources use row filters, masks or ABAC policies, are excluded",
+        "texto_opcion": "Keep the source in Delta tables with row tracking enabled (and deletion vectors recommended)",
         "es_correcta": true,
-        "explicacion": "The materialization docs list both limitations: a metric view with parameters cannot be materialized, nor one whose sources use row-level security, column masks or ABAC policies."
+        "explicacion": "To support incremental refresh, source data should be stored in Delta tables with row tracking enabled; Databricks also recommends deletion vectors on the source."
+      },
+      {
+        "texto_opcion": "Convert the materialized view into a standard view so only changed rows are read",
+        "es_correcta": false,
+        "explicacion": "Standard views recompute the full query each time they are read; they do not store or incrementally maintain results."
+      },
+      {
+        "texto_opcion": "Refresh the materialized view with `INSERT INTO` statements from a scheduled job",
+        "es_correcta": false,
+        "explicacion": "Materialized views are refreshed by their serverless pipeline, not by writing into them with DML."
+      },
+      {
+        "texto_opcion": "Run the refresh on a classic all-purpose cluster instead of serverless",
+        "es_correcta": false,
+        "explicacion": "Standalone materialized views are refreshed by a serverless pipeline created for them."
       }
     ],
     "tags": [
       "9.2",
-      "Metric views",
-      "Materialization",
-      "Limitations"
+      "Materialized views",
+      "Incremental refresh"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/materialization"
+      "https://docs.databricks.com/aws/en/views/materialized"
     ]
   },
   {
-    "pregunta": "The metric view `sales.semantic.orders_metrics` has `source: raw_events` with `filter: event_type = 'purchase'` and many-to-one joins to `dim_customers` and `dim_products`. Analysts and Genie users run constant ad hoc queries that group by many different combinations of customer and product fields, so the team cannot predict the `GROUP BY` clauses, and every query re-joins the large source tables. Which materialization design follows Databricks guidance?",
+    "pregunta": "In a sales star schema, analysts filter and group revenue by `customer_segment`, `customer_city` and `customer_signup_year`. An engineer must decide where these attributes belong.\n\nWhere should they be stored?",
     "opciones": [
       {
-        "texto_opcion": "Add one aggregated materialization per field, each grouped by that single field, so that every query rolls up from one of them",
-        "es_correcta": false,
-        "explicacion": "Aggregated materializations only serve queries whose dimensions they contain; a query grouping by several fields cannot use a single-field materialization, and the guidance says aggregated materializations suit known, repeated patterns."
-      },
-      {
-        "texto_opcion": "Add an unaggregated materialization, so the joined and filtered dataset is computed once and any query shape can use it",
+        "texto_opcion": "In the customer dimension table, linked to the fact table by the customer surrogate key",
         "es_correcta": true,
-        "explicacion": "For ad hoc queries over joined or filtered data with unpredictable GROUP BY, the guidance is an unaggregated materialization: it materializes the joined, filtered data once, and any query can use it, although aggregation still happens at query time."
+        "explicacion": "Dimension tables hold descriptive context such as customer attributes, while the fact table holds measures and foreign keys to the dimensions."
       },
       {
-        "texto_opcion": "Skip materialization, because metric views with joins can only be materialized when every join is declared with `rely`",
+        "texto_opcion": "In the fact table, repeated on every sale row",
         "es_correcta": false,
-        "explicacion": "No such requirement is documented; skipping materialization is advised only for a metric view over a single table with no joins or filters, which is not this case."
+        "explicacion": "Repeating descriptive attributes on every fact row bloats the fact table and duplicates dimension content."
       },
       {
-        "texto_opcion": "Add an aggregated materialization at the finest grain of all fields, so each ad hoc query re-aggregates from it at lower cost",
+        "texto_opcion": "In a separate table per attribute, joined to the customer dimension",
         "es_correcta": false,
-        "explicacion": "The documented choice for unpredictable query shapes is an unaggregated materialization; an aggregated one at every field's grain approaches the full data and still cannot roll up non-additive measures such as COUNT(DISTINCT)."
+        "explicacion": "Splitting each attribute into its own table normalizes the model and adds joins; star schema dimensions are intentionally denormalized."
+      },
+      {
+        "texto_opcion": "In table comments on the fact table, so analysts can read them",
+        "es_correcta": false,
+        "explicacion": "Comments describe objects; they do not store data values that can be filtered or grouped."
       }
     ],
     "tags": [
       "9.2",
-      "Metric views",
-      "Materialization",
-      "Ad hoc queries"
+      "Dimensional modeling",
+      "Star schema"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/choose-materialization-type",
-      "https://docs.databricks.com/aws/en/uc-semantics/metric-views/materialization"
+      "https://www.databricks.com/glossary/star-schema",
+      "https://www.databricks.com/blog/implementing-dimensional-data-warehouse-databricks-sql-part-1"
     ]
   }
 ]
