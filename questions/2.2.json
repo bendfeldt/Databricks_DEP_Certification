@@ -172,19 +172,19 @@
     "pregunta": "A Lakeflow pipeline (Unity Catalog, default publishing mode) maintains `silver.customers` with AUTO CDC. A partner team must read it from Trino through the Iceberg REST catalog with an Iceberg v3 client, without the data being copied. What should the data engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Set `pipelines.externalMetadata.enabled` and the UniForm Iceberg V3 properties on the table, and grant `EXTERNAL USE SCHEMA` and `SELECT`",
+        "texto_opcion": "Enable external data access on the streaming table, with the UniForm Iceberg v3 properties, and grant the partner access",
         "es_correcta": true,
-        "explicacion": "External data access exposes pipeline streaming tables to Iceberg v3 clients through the Iceberg REST API without a full copy; the reader needs EXTERNAL USE SCHEMA and SELECT."
+        "explicacion": "External data access exposes pipeline streaming tables to Iceberg v3 clients through the Iceberg REST catalog without a data copy; the reader needs EXTERNAL USE SCHEMA on the schema and SELECT on the table."
       },
       {
-        "texto_opcion": "Grant `SELECT` only; every streaming table is already published as Iceberg",
+        "texto_opcion": "Nothing extra: every pipeline streaming table is already exposed to Iceberg clients",
         "es_correcta": false,
-        "explicacion": "External access must be enabled with the external metadata flag and Iceberg properties, and external readers also need EXTERNAL USE SCHEMA."
+        "explicacion": "External access must be enabled on the dataset (external metadata plus the Iceberg properties) before Iceberg clients can read it."
       },
       {
         "texto_opcion": "Export the table nightly to Parquet files in the partner's bucket",
         "es_correcta": false,
-        "explicacion": "This creates a copy and loses freshness; external data access avoids copying."
+        "explicacion": "This creates a copy and loses freshness; external data access exposes the same data without copying it."
       },
       {
         "texto_opcion": "Point the AUTO CDC target at a foreign Iceberg catalog created with Lakehouse Federation",
@@ -649,37 +649,38 @@
     ]
   },
   {
-    "pregunta": "An AUTO CDC target in a Lakeflow pipeline (Unity Catalog, default publishing mode) must be read by a partner. The partner's Iceberg client supports only the Iceberg v2 specification and reads tables by storage path, not through a catalog API. The team accepts some storage overhead. Which option lets the partner read the table?",
+    "pregunta": "A team writes its Lakeflow pipeline in Python. The Bronze table `bronze_customers` holds change events with `customer_id`, `event_ts` and an `operation` column whose value is `'DELETE'` for deletes. Silver must reflect the current state of each customer. Which definition should they use?",
     "opciones": [
       {
-        "texto_opcion": "Set `pipelines.externalMetadata.enabled` plus the UniForm Iceberg V3 table properties on the streaming table",
-        "es_correcta": false,
-        "explicacion": "That is external data access, which requires an Iceberg v3 catalog client and does not support path-based readers, so this partner still cannot read it."
-      },
-      {
-        "texto_opcion": "Grant the partner `EXTERNAL USE SCHEMA` and `SELECT`, which also enables path-based reads",
-        "es_correcta": false,
-        "explicacion": "These privileges are required for external access through the catalog APIs, but they do not add path-based access or v2 support."
-      },
-      {
-        "texto_opcion": "Enable compatibility mode, which keeps a full copy readable by all Delta and Iceberg clients",
+        "texto_opcion": "`dp.create_streaming_table(\"silver\")` and `dp.create_auto_cdc_flow(target=\"silver\", source=\"bronze_customers\", keys=[\"customer_id\"], sequence_by=\"event_ts\", apply_as_deletes=expr(\"operation = 'DELETE'\"))`",
         "es_correcta": true,
-        "explicacion": "External data access for pipeline datasets needs Iceberg v3 catalog clients and does not support path-based readers; Databricks points such clients to compatibility mode, which supports path-based access but requires a full copy."
+        "explicacion": "create_auto_cdc_flow applies change events into a declared target streaming table by key in sequence_by order, and apply_as_deletes marks which events are deletes."
       },
       {
-        "texto_opcion": "Rebuild the target as a materialized view with `USING ICEBERG`, which v2 path-based readers support natively",
+        "texto_opcion": "`@dp.table` returning `spark.readStream.table(\"bronze_customers\")`, so each event is appended to Silver",
         "es_correcta": false,
-        "explicacion": "`USING ICEBERG` is equivalent syntax for the Iceberg properties of external access on materialized views; it has the same v3 and catalog-API requirements."
+        "explicacion": "Appending stores every change event as a new row; updates and deletes are never applied to the current state."
+      },
+      {
+        "texto_opcion": "`@dp.materialized_view` returning the latest row per `customer_id` from `bronze_customers` using a window over `event_ts`",
+        "es_correcta": false,
+        "explicacion": "This ignores delete events, so deleted customers remain in Silver, and it requires custom logic that AUTO CDC provides declaratively."
+      },
+      {
+        "texto_opcion": "`dp.create_auto_cdc_from_snapshot_flow` reading `bronze_customers` as the snapshot source",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC FROM SNAPSHOT is for sources that only provide full snapshots; Bronze here is a change feed, which create_auto_cdc_flow processes."
       }
     ],
     "tags": [
       "2.2",
-      "Iceberg",
-      "external access",
-      "compatibility mode"
+      "AUTO CDC",
+      "Python",
+      "create_auto_cdc_flow"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/external-access/external-for-pipelines"
+      "https://docs.databricks.com/aws/en/ldp/developer/ldp-python-ref-apply-changes",
+      "https://docs.databricks.com/aws/en/ldp/cdc"
     ]
   },
   {

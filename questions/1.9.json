@@ -101,10 +101,10 @@
     ]
   },
   {
-    "pregunta": "A For each task `load_all` iterates over 40 table names supplied by an upstream task. Each iteration of the nested notebook task takes about 3 minutes and none fail, yet the whole loop takes about 2 hours. The run's iteration table shows that every iteration started only after the previous one finished. What should the engineer change?",
+    "pregunta": "A For each task iterates over 40 table names from an upstream task. Each iteration takes about 3 minutes, yet the loop takes about 2 hours because every iteration starts only after the previous one finishes. What should the engineer change?",
     "opciones": [
       {
-        "texto_opcion": "Pass the table list as a job parameter instead of a task value, since task value inputs always run iterations serially",
+        "texto_opcion": "Pass the table list as a job parameter, because task value inputs always run serially",
         "es_correcta": false,
         "explicacion": "Inputs can come from a JSON array, task values or job parameters; the input source does not decide parallelism. Concurrency does."
       },
@@ -114,12 +114,12 @@
         "explicacion": "Iterations of the nested task can run concurrently, but the optional Concurrency setting defaults to 1, so iterations run one at a time until it is raised."
       },
       {
-        "texto_opcion": "Replace the nested notebook task with a second For each task so that the 40 tables are split across two loops",
+        "texto_opcion": "Nest a second For each task inside the first to split the tables across two loops",
         "es_correcta": false,
-        "explicacion": "A For each task cannot be the nested task of another For each task, and parallelism is controlled by Concurrency."
+        "explicacion": "A For each task cannot have another For each task as its nested task; parallelism is set with Concurrency."
       },
       {
-        "texto_opcion": "Set `run_if: ALL_DONE` on the nested task so that each iteration stops waiting for the previous iteration's outcome",
+        "texto_opcion": "Set `run_if: ALL_DONE` on the nested task so iterations stop waiting for each other",
         "es_correcta": false,
         "explicacion": "Run if conditions govern dependencies on upstream tasks; they do not control how many iterations of a loop run at once."
       }
@@ -203,10 +203,10 @@
     ]
   },
   {
-    "pregunta": "A Python notebook task `score` computes a data-quality ratio and calls `dbutils.jobs.taskValues.set(key=\"ratio\", value=round(r, 1))`. On a run where the ratio was exactly 1, the task value was stored as `1.0`. The next task is an If/else condition task configured as `{{tasks.score.values.ratio}}` `==` `1`, and the `publish` task depends on the true outcome. The run took the false branch even though the data was perfect. What explains this and what is the best fix?",
+    "pregunta": "Task `score` sets the task value `ratio`, which is stored as `1.0` on a perfect run. An If/else task checks `{{tasks.score.values.ratio}}` `==` `1`, and `publish` depends on its true outcome. On that run, the job took the false branch. What explains this, and what is the fix?",
     "opciones": [
       {
-        "texto_opcion": "`==` compares operands as strings, so `1.0` does not equal `1`; use `>=` with `1`, which compares numerically",
+        "texto_opcion": "`==` compares operands as strings, so `1.0` is not equal to `1`; use `>=` `1`, which compares numerically",
         "es_correcta": true,
         "explicacion": "The If/else documentation states that `==` and `!=` perform string comparison (12.0 == 12 evaluates to false), while `>`, `>=`, `<`, `<=` perform numeric comparison. Switching to `>= 1` makes the check numeric and evaluates true for 1.0."
       },
@@ -216,12 +216,12 @@
         "explicacion": "The documentation lists task values (`{{tasks.<task_name>.values.<value_name>}}`) as a valid operand alongside job and task parameters."
       },
       {
-        "texto_opcion": "Task values are rounded to integers when serialized, so the stored value was `0`; set the value with `str(r)` instead",
+        "texto_opcion": "Task values are rounded to integers when stored, so the value was `0`; set it with `str(r)` instead",
         "es_correcta": false,
         "explicacion": "Task values are stored as their JSON representation; nothing rounds floats to integers. The failure comes from string comparison in `==`, and passing a string would not change that."
       },
       {
-        "texto_opcion": "The condition read a stale value because task values are cached; reference it as `{{tasks.score.output.first_row.ratio}}`",
+        "texto_opcion": "The condition read a stale cached value; reference `{{tasks.score.output.first_row.ratio}}` instead",
         "es_correcta": false,
         "explicacion": "There is no caching of task values. `output.first_row` references are for upstream SQL task output, not values set from a notebook with taskValues."
       }
@@ -374,7 +374,7 @@
     ]
   },
   {
-    "pregunta": "A team must run the same ingestion notebook for every combination of 6 regions and 25 source tables (150 runs), with at most 15 running at once. Their first design put a For each task over regions whose nested task is another For each task over tables, but the UI does not allow it. Which design is supported and keeps a single job run view of all iterations?",
+    "pregunta": "A job must run the same ingestion notebook for every combination of 6 regions and 25 source tables (150 runs), with at most 15 running at once. An engineer tries to put a For each task inside another For each task, but this is not allowed. What should they do instead?",
     "opciones": [
       {
         "texto_opcion": "Loop once over 150 region/table objects with concurrency 15 and read `{{input.region}}` and `{{input.table}}`",
@@ -382,7 +382,7 @@
         "explicacion": "A For each task cannot have another For each task as its nested task, but its input can be an array of objects whose fields are referenced with `{{input.<key>}}`; concurrency limits parallel iterations."
       },
       {
-        "texto_opcion": "Keep the outer For each task over regions and set the nested task type to If/else condition so it can branch per table",
+        "texto_opcion": "Make the nested task an If/else condition task that branches once per table",
         "es_correcta": false,
         "explicacion": "An If/else task only evaluates a boolean expression; it does not iterate over tables, so it cannot replace the inner loop."
       },
@@ -392,7 +392,7 @@
         "explicacion": "Concurrency is set per For each task, so six parallel loops could run up to 90 iterations at once, violating the limit of 15, and the region list is duplicated in six task definitions."
       },
       {
-        "texto_opcion": "Use one For each task over regions and set the nested task's Run if to `ALL_DONE` so it repeats for each table in the list",
+        "texto_opcion": "Loop over regions and set the nested task's Run if to `ALL_DONE` so it repeats per table",
         "es_correcta": false,
         "explicacion": "Run if conditions decide whether a task runs based on upstream states; they never make a task repeat over a list."
       }
@@ -443,25 +443,25 @@
     ]
   },
   {
-    "pregunta": "A job has If/else task `has_new_data`. On the true branch, `transform` depends on `has_new_data (true)`. A task `write_audit_log` depends only on `transform` and uses Run if `ALL_DONE`, because the team wants an audit row \"no matter what\". On nights when the condition evaluates false, `write_audit_log` does not run. What explains this, and what fixes it?",
+    "pregunta": "If/else task `has_new_data` has `transform` on its true branch. Task `write_audit_log` depends only on `transform` and uses Run if `ALL_DONE`. When the condition is false, `write_audit_log` does not run. Why, and what fixes it?",
     "opciones": [
       {
-        "texto_opcion": "`ALL_DONE` counts excluded tasks as not done, so the Run if must be changed to `AT_LEAST_ONE_FAILED`",
+        "texto_opcion": "`ALL_DONE` treats excluded tasks as not done; change Run if to `AT_LEAST_ONE_FAILED`",
         "es_correcta": false,
         "explicacion": "Excluded upstream tasks are treated as successful, not failed, so At least one failed would also not run; the cause is that all dependencies are excluded."
       },
       {
-        "texto_opcion": "If/else branches cannot have downstream tasks that use Run if; the audit must move into the `transform` notebook",
+        "texto_opcion": "Tasks after an If/else branch cannot use Run if; move the audit into `transform`",
         "es_correcta": false,
         "explicacion": "Run if dependencies can be combined with If/else outcomes; the documentation even suggests Run if for failure-based conditions after an If/else."
       },
       {
-        "texto_opcion": "All its dependencies are excluded, so it is excluded despite `ALL_DONE`; also depend on a false-branch task",
+        "texto_opcion": "All its dependencies are excluded, so it is excluded too; also make it depend on a false-branch task",
         "es_correcta": true,
         "explicacion": "The documentation states that if all of a task's dependencies are excluded the task is excluded regardless of its Run if condition, and that Excluded upstream tasks are treated as successful, so adding a dependency on a false-branch task lets it run."
       },
       {
-        "texto_opcion": "The false outcome cancels the run, and cancellation stops all downstream tasks; set `run_if: ALL_DONE` on `has_new_data` too",
+        "texto_opcion": "A false outcome cancels the run; set `run_if: ALL_DONE` on `has_new_data` as well",
         "es_correcta": false,
         "explicacion": "A false evaluation does not cancel the run; it excludes tasks on the true branch. Run if on the condition task does not change how `write_audit_log` is evaluated."
       }
@@ -612,25 +612,25 @@
     ]
   },
   {
-    "pregunta": "A For each task `load_tables` iterates over 60 table names with concurrency 8. Its nested notebook task occasionally fails on one table because of a transient throttling error from the source system; a single retry after a few minutes almost always succeeds. Today one failed iteration makes the whole job run fail, and operators repair the run manually every morning.\n\nWhere should the engineer configure the automatic retry?",
+    "pregunta": "A For each task runs a notebook for 60 tables. Occasionally one iteration fails with a transient source error that succeeds when retried a few minutes later, but the failure fails the whole job run. Where should the engineer configure automatic retries?",
     "opciones": [
       {
-        "texto_opcion": "In the For each task's Inputs, by listing every table name twice so a failed table is processed again by a later iteration",
+        "texto_opcion": "In the For each Inputs, by listing every table twice so a later iteration reprocesses it",
         "es_correcta": false,
         "explicacion": "Each array element is passed to one iteration; duplicates would process every table twice regardless of success and would not prevent the failed iteration from failing the task."
       },
       {
-        "texto_opcion": "In the Advanced task settings of the nested task, so a failed iteration is retried by the For each task",
+        "texto_opcion": "In the nested task's advanced settings, so a failed iteration is retried",
         "es_correcta": true,
         "explicacion": "The For each page says the nested task is a standard task type with the same configuration options, and points to Advanced task settings for retries. A retry policy on the nested task retries the failed iteration, so a transient error no longer fails the For each task."
       },
       {
-        "texto_opcion": "On a new downstream task with Run if `AT_LEAST_ONE_FAILED` that calls the repair API for the current run from inside the same job",
+        "texto_opcion": "In a downstream task with Run if `AT_LEAST_ONE_FAILED` that calls the repair API",
         "es_correcta": false,
         "explicacion": "Run if conditions decide whether a task runs based on upstream states; building self-repair into the job is not the documented way to retry a transient failure of a nested task."
       },
       {
-        "texto_opcion": "In the job's settings, by setting the maximum concurrent runs to 2 so that a second run of the job can retry the failed tables",
+        "texto_opcion": "In the job settings, by allowing two concurrent runs so a second run retries the tables",
         "es_correcta": false,
         "explicacion": "Maximum concurrent runs controls how many runs of the job may execute at once; it does not retry failed tasks or iterations."
       }
@@ -647,25 +647,25 @@
     ]
   },
   {
-    "pregunta": "An external scheduler triggers the same job several times a day through the Jobs API, each time for a different set of regions decided by the caller (for example `[\"emea\", \"apac\"]` or `[\"us_east\", \"us_west\", \"latam\"]`). Inside the job, a For each task must run the ingestion notebook once per region with concurrency 4. No upstream task in the job knows which regions to process.\n\nHow should the For each Inputs be configured?",
+    "pregunta": "An external scheduler triggers a job through the Jobs API several times a day, each time with a different list of regions (for example `[\"emea\", \"apac\"]`). A For each task must run the ingestion notebook once per region in the caller's list. How should the For each Inputs be configured?",
     "opciones": [
       {
-        "texto_opcion": "Hard-code all regions in the Inputs box and let each iteration exit early when its region is not in the caller's list",
+        "texto_opcion": "Hard-code all regions in Inputs and let each iteration exit early if its region was not requested",
         "es_correcta": false,
         "explicacion": "This processes every region on each run and needs a separate way to pass the caller's list; the documented approach references a job parameter in Inputs."
       },
       {
-        "texto_opcion": "Set Inputs to `{{input.regions}}`, which the For each task resolves from the parameters supplied in the API request",
+        "texto_opcion": "Set Inputs to `{{input.regions}}`, which resolves from the parameters in the API request",
         "es_correcta": false,
         "explicacion": "`{{input}}` and `{{input.<key>}}` are used inside the nested task to refer to the current iteration's element; they do not read job parameters."
       },
       {
         "texto_opcion": "Define a job parameter `regions`, pass the array when triggering, and set Inputs to `{{job.parameters.regions}}`",
         "es_correcta": true,
-        "explicacion": "The For each documentation lists job parameters (`{{job.parameters.<name>}}`) as a valid source for the input array, with job parameter values of up to 10,000 characters, and each element is passed to one iteration."
+        "explicacion": "The For each documentation lists job parameters (`{{job.parameters.<name>}}`) as a valid source for the input array; each element is passed to one iteration."
       },
       {
-        "texto_opcion": "Add a notebook task that calls `dbutils.jobs.taskValues.get(taskKey=\"api\", key=\"regions\")` to read the API request payload",
+        "texto_opcion": "Read the request payload with `dbutils.jobs.taskValues.get(taskKey=\"api\", key=\"regions\")`",
         "es_correcta": false,
         "explicacion": "`taskValues.get` reads values set by an upstream task in the same job; there is no task called `api` that exposes the trigger request, whereas job parameters carry caller-supplied values directly."
       }
