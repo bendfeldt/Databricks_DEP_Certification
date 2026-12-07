@@ -199,25 +199,25 @@
     ]
   },
   {
-    "pregunta": "A Structured Streaming query computes 1-hour windowed revenue with `withWatermark('event_ts', '2 hours')` and writes to a Unity Catalog Delta table. A dashboard must show running totals for open windows within about a minute. Events up to 2 hours late must still update their window, and state must stay bounded.\n\nWhich configuration meets these requirements?",
+    "pregunta": "A query computes 1-hour windowed revenue with a 2-hour watermark. A dashboard reading a Unity Catalog Delta table must see updated totals for open windows within about a minute, and late events must still update their window. Which configuration fits?",
     "opciones": [
       {
-        "texto_opcion": "Use `outputMode('complete')` so the table is overwritten with every window on each trigger and always shows current totals",
+        "texto_opcion": "`outputMode('complete')`, so every window is rewritten to the table on each trigger",
         "es_correcta": false,
         "explicacion": "Complete mode emits every row it has ever produced and does not perform well as data grows, so state is not kept small."
       },
       {
-        "texto_opcion": "Use `outputMode('update')` with `foreachBatch`, and MERGE each micro-batch into the Delta table on the window key",
+        "texto_opcion": "`outputMode('update')` with `foreachBatch` that MERGEs each micro-batch into the table on the window key",
         "es_correcta": true,
         "explicacion": "Update mode emits changed windows on every trigger, the watermark still bounds state, and MERGE in foreachBatch gives update-like behavior for a Delta sink."
       },
       {
-        "texto_opcion": "Use `outputMode('update')` with `.toTable(...)` so each trigger writes only the windows that changed directly to the Delta table",
+        "texto_opcion": "`outputMode('update')` with `.toTable(...)` writing the changed windows directly to the table",
         "es_correcta": false,
         "explicacion": "Delta Lake sinks support append and complete modes, but not update mode."
       },
       {
-        "texto_opcion": "Keep append output mode and lower the watermark to 1 minute so that windows are finalized and written almost immediately",
+        "texto_opcion": "Append mode with the watermark lowered to 1 minute so windows are finalized almost immediately",
         "es_correcta": false,
         "explicacion": "In append mode, a window is emitted only after the watermark passes it. A 1-minute watermark would drop events that arrive up to 2 hours late."
       }
@@ -301,25 +301,25 @@
     ]
   },
   {
-    "pregunta": "A streaming job aggregates sensor readings into 10-minute windows with a 20-minute watermark. Each finished window is sent to a downstream ticketing service that opens a ticket per output record; duplicate tickets for the same window are costly. A latency of about 30 minutes is acceptable. Which output mode best fits this requirement?",
+    "pregunta": "A job aggregates sensor readings into 10-minute windows with a 20-minute watermark. Each output record opens a ticket in a downstream service, so duplicate records for the same window are costly. About 30 minutes of latency is acceptable. Which output mode fits?",
     "opciones": [
       {
-        "texto_opcion": "Update mode, because it emits each window as soon as it changes and the ticketing service can ignore later versions",
+        "texto_opcion": "Update mode, because each window is emitted as soon as it changes",
         "es_correcta": false,
         "explicacion": "Update mode writes a record every time its state changes, which would generate multiple writes per window and multiple tickets."
       },
       {
-        "texto_opcion": "Append mode, which emits each window once after the watermark passes, at least 20 minutes later",
+        "texto_opcion": "Append mode, because each window is emitted once after the watermark passes",
         "es_correcta": true,
         "explicacion": "The output mode page recommends append mode when downstream services take a single action per write: records are emitted once, after the watermark delay. A 20-minute watermark fits the 30-minute tolerance."
       },
       {
-        "texto_opcion": "Complete mode, because emitting all windows on each trigger guarantees no window is ever missed",
+        "texto_opcion": "Complete mode, because emitting all windows each trigger guarantees none is missed",
         "es_correcta": false,
         "explicacion": "Complete mode emits all rows in the result each trigger, so every window would be sent repeatedly and state is never dropped."
       },
       {
-        "texto_opcion": "Update mode with a shorter 5-minute watermark, because a shorter watermark makes each window emit only once",
+        "texto_opcion": "Update mode with a 5-minute watermark, because each window then emits only once",
         "es_correcta": false,
         "explicacion": "The watermark length does not change update semantics; update mode still emits a row each time its aggregate changes."
       }
@@ -401,20 +401,20 @@
     ]
   },
   {
-    "pregunta": "A stateful streaming aggregation was started months ago with `spark.sql.shuffle.partitions = 32`. Data volume grew tenfold and state operators are now the bottleneck. An engineer sets `spark.sql.shuffle.partitions = 256` in the job and restarts the query with the same checkpoint, but the Spark UI still shows 32 tasks for the stateful stage. What is the correct explanation and action?",
+    "pregunta": "A stateful streaming aggregation was started with `spark.sql.shuffle.partitions = 32`. Data volume has grown, so an engineer sets the value to 256 and restarts the query with the same checkpoint, but the stateful stage still runs 32 tasks. Why?",
     "opciones": [
       {
-        "texto_opcion": "The value only applies after the RocksDB state store is enabled, so switch the state store provider and restart with the same checkpoint",
+        "texto_opcion": "The new value applies only after switching to the RocksDB state store provider",
         "es_correcta": false,
         "explicacion": "The state management scheme cannot be changed between restarts without a new checkpoint, and it does not control shuffle partitions."
       },
       {
         "texto_opcion": "The partition count is fixed when the checkpoint is created; a new checkpoint location is required",
         "es_correcta": true,
-        "explicacion": "The stateful streaming page states that the number of shuffle partitions is fixed at checkpoint creation and changing the setting has no effect on a query that already has a checkpoint; a new checkpoint location is needed (on-demand repartitioning requires a newer runtime)."
+        "explicacion": "The stateful streaming page states that the number of shuffle partitions is fixed at checkpoint creation and changing the setting has no effect on a query that already has a checkpoint; a new checkpoint location is needed."
       },
       {
-        "texto_opcion": "The setting must be passed as a `writeStream` option instead of a Spark conf for streaming queries to honor it",
+        "texto_opcion": "Streaming queries read the value only from a `writeStream` option, not from the Spark conf",
         "es_correcta": false,
         "explicacion": "The shuffle partition count is a Spark configuration; the documented reason it is ignored is that the existing checkpoint fixes it."
       },
@@ -435,37 +435,36 @@
     ]
   },
   {
-    "pregunta": "A streaming query deduplicates events by `event_id` and counts them per 10-minute window, writing in append mode. After a few weeks, memory use on the executors keeps climbing and micro-batches slow down. The code has no `withWatermark`. What is the fix?",
+    "pregunta": "A streaming query counts events per 10-minute window with `withWatermark('event_ts', '10 minutes')` in append mode. Analysis shows that many events arrive up to 45 minutes late and are missing from the counts. The business accepts later results. What should the engineer change?",
     "opciones": [
       {
-        "texto_opcion": "Add `withWatermark` on the event-time column with a delay that covers expected lateness, so old state can be dropped",
+        "texto_opcion": "Increase the watermark delay to about 1 hour, accepting more state and later output",
         "es_correcta": true,
-        "explicacion": "A watermark lets stateful operators drop old aggregation and deduplication state once the threshold passes, bounding state growth."
+        "explicacion": "Longer watermarks have a high tolerance for late data, at the cost of more state and a longer wait before results are written in append mode."
       },
       {
-        "texto_opcion": "Switch to complete output mode so the full result is rewritten and state is cleared each trigger",
+        "texto_opcion": "Remove the watermark so that all late events are always counted in append mode",
         "es_correcta": false,
-        "explicacion": "In complete mode aggregation state is never dropped, so state keeps growing."
+        "explicacion": "Without a watermark, state is never dropped and append mode cannot emit finalized windows for the aggregation."
       },
       {
-        "texto_opcion": "Restart the query with the same checkpoint every night to clear the state",
+        "texto_opcion": "Shorten the window to 1 minute so late events fall into a newer window",
         "es_correcta": false,
-        "explicacion": "State is restored from the checkpoint on restart, so restarting does not shrink it."
+        "explicacion": "Window length does not change how late an event may be; events are assigned to windows by event time."
       },
       {
-        "texto_opcion": "Write the results with `foreachBatch`, which keeps no state between micro-batches",
+        "texto_opcion": "Switch to update mode, which processes every late event regardless of the watermark",
         "es_correcta": false,
-        "explicacion": "The state belongs to the stateful operators before the sink; changing the sink does not bound it."
+        "explicacion": "The watermark still controls when state is dropped in update mode; events later than the threshold are not guaranteed to be processed."
       }
     ],
     "tags": [
       "1.10",
       "Watermarks",
-      "State growth"
+      "Late data"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/structured-streaming/watermarks",
-      "https://docs.databricks.com/aws/en/structured-streaming/stateful-streaming"
+      "https://docs.databricks.com/aws/en/structured-streaming/watermarks"
     ]
   },
   {
@@ -605,25 +604,25 @@
     ]
   },
   {
-    "pregunta": "A Kafka streaming query that aggregates orders per customer has run for a year with a stable checkpoint, and its state must be preserved. Four changes are proposed for the next release. Which change can be deployed while restarting from the **same** checkpoint, according to Databricks guidance?",
+    "pregunta": "A Kafka streaming aggregation has run for a year and its state must be preserved. Which proposed change can be deployed while restarting from the same checkpoint?",
     "opciones": [
       {
-        "texto_opcion": "Changing a stream-stream join from inner to left outer while keeping the same join keys",
+        "texto_opcion": "Changing a stream-stream join from inner to left outer",
         "es_correcta": false,
         "explicacion": "Changes in join type (outer or inner) of a stream-stream join are not allowed between restarts."
       },
       {
-        "texto_opcion": "Adding a `.where(\"country IS NOT NULL\")` filter and a `maxOffsetsPerTrigger` rate limit",
+        "texto_opcion": "Adding a `.where()` filter and a `maxOffsetsPerTrigger` rate limit",
         "es_correcta": true,
         "explicacion": "The checkpoints page lists adding or removing filters and adding, deleting or modifying rate limits such as `maxOffsetsPerTrigger` as allowed changes."
       },
       {
-        "texto_opcion": "Changing the `subscribe` option from `orders` to `orders_v2` while keeping the rest of the query unchanged",
+        "texto_opcion": "Changing the `subscribe` option from `orders` to `orders_v2`",
         "es_correcta": false,
         "explicacion": "Changes to subscribed topics are generally not allowed because results are unpredictable and typically require a new checkpoint."
       },
       {
-        "texto_opcion": "Adding `customer_tier` as a second grouping key of the streaming aggregation feeding the sink",
+        "texto_opcion": "Adding `customer_tier` as a second grouping key of the aggregation",
         "es_correcta": false,
         "explicacion": "Any change in number or type of grouping keys or aggregates in a streaming aggregation is not allowed between restarts."
       }
@@ -705,36 +704,37 @@
     ]
   },
   {
-    "pregunta": "A stateful streaming query with windowed aggregations is running when the driver crashes. The job retries and restarts the query with the same checkpoint location. What does the restarted query do?",
+    "pregunta": "A streaming query writes total sales per product to a Delta table in complete output mode. As the number of products grows, every trigger takes longer because all rows are rewritten. The team still needs a table that always holds the full, correct result. What does Databricks recommend?",
     "opciones": [
       {
-        "texto_opcion": "It restores the saved offsets and state from the checkpoint and continues from the last committed micro-batch",
+        "texto_opcion": "Use a materialized view, which provides complete-mode semantics with incremental processing",
         "es_correcta": true,
-        "explicacion": "The checkpoint stores offsets, commits and state, which lets the query resume exactly where it left off without reprocessing data."
+        "explicacion": "The output mode page notes that complete mode can perform poorly as data scales and recommends materialized views to get the same semantic guarantees with incremental processing."
       },
       {
-        "texto_opcion": "It rebuilds state by reprocessing the full source from the earliest offset",
+        "texto_opcion": "Switch to update mode and write directly to the Delta table with `.toTable()`",
         "es_correcta": false,
-        "explicacion": "State is restored from the checkpoint; the query does not reprocess the full source."
+        "explicacion": "Delta Lake sinks do not support update output mode."
       },
       {
-        "texto_opcion": "It starts with empty state and processes only new data",
+        "texto_opcion": "Keep complete mode and delete the checkpoint each night to reset the state",
         "es_correcta": false,
-        "explicacion": "The checkpoint state is restored, so aggregation results continue correctly."
+        "explicacion": "Deleting the checkpoint forces a full reprocess of the source and does not make complete mode incremental."
       },
       {
-        "texto_opcion": "It fails, because a checkpoint cannot be reused after an unclean shutdown",
+        "texto_opcion": "Switch to append mode without a watermark so that only new totals are written",
         "es_correcta": false,
-        "explicacion": "Recovery from failures is the purpose of the checkpoint."
+        "explicacion": "Append mode emits only finalized rows, which for an aggregation requires a watermark; totals that keep changing would not be emitted."
       }
     ],
     "tags": [
       "1.10",
-      "Checkpoints",
-      "Fault tolerance"
+      "Output modes",
+      "Complete mode",
+      "Materialized views"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/structured-streaming/checkpoints"
+      "https://docs.databricks.com/aws/en/structured-streaming/output-mode"
     ]
   }
 ]

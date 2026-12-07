@@ -1,26 +1,26 @@
 [
   {
-    "pregunta": "A 200 TB clickstream table is queried almost always by day and often by `user_id`. Which layout aligns with Databricks guidance?",
+    "pregunta": "A new 200 TB clickstream table will be queried almost always by day and often by `user_id`, which has hundreds of millions of distinct values. Which layout aligns with Databricks guidance?",
     "opciones": [
       {
-        "texto_opcion": "Partition by `(event_date, user_id, page_url)` so that every common filter can prune whole partition directories",
+        "texto_opcion": "Partition by `event_date`, `user_id` and `page_url` so every common filter prunes directories",
         "es_correcta": false,
-        "explicacion": "Over-partitioning creates huge numbers of tiny partitions and files."
+        "explicacion": "Partitioning on high-cardinality columns creates huge numbers of tiny partitions and small files."
       },
       {
-        "texto_opcion": "No explicit layout; rely on the disk cache and the query result cache for repeated scans",
+        "texto_opcion": "No explicit layout; rely on the disk cache and query result cache for repeated scans",
         "es_correcta": false,
-        "explicacion": "Caching won't make 200 TB scans efficient."
+        "explicacion": "Caching does not organize data for skipping, so 200 TB scans stay expensive."
       },
       {
-        "texto_opcion": "Partition by `user_id` and Z-ORDER each partition by `event_date` with a daily OPTIMIZE",
+        "texto_opcion": "Partition by `user_id` and Z-order each partition by `event_date` with a daily OPTIMIZE",
         "es_correcta": false,
-        "explicacion": "`user_id` has extremely high cardinality, producing millions of tiny partitions."
+        "explicacion": "`user_id` has extremely high cardinality, producing millions of tiny partitions; partitioning suits only low or known cardinality fields."
       },
       {
-        "texto_opcion": "Liquid Clustering on `(event_date, user_id)`; if partitioning is required (e.g. daily retention), use date alone",
+        "texto_opcion": "Liquid clustering on `event_date` and `user_id`, without partitioning",
         "es_correcta": true,
-        "explicacion": "Partition (if at all) by the coarse grain that matches data lifecycle and keep files compacted; cluster by access-pattern columns. Liquid clustering can't be combined with partitioning."
+        "explicacion": "Databricks recommends liquid clustering for new tables and, even at 100 TB or more, trying liquid clustering before partitioning; it handles high-cardinality columns such as `user_id` without tiny partitions."
       }
     ],
     "tags": [
@@ -186,7 +186,7 @@
       {
         "texto_opcion": "Create the table and run `OPTIMIZE ... ZORDER BY (region, event_date)` every night",
         "es_correcta": false,
-        "explicacion": "Iceberg tables use clustering and sorting strategies instead of ZORDER, and nightly jobs are what the team wants to avoid."
+        "explicacion": "Liquid clustering is not compatible with ZORDER, and a nightly job is the manual maintenance the team wants to avoid."
       },
       {
         "texto_opcion": "Create it as an external Iceberg table so that predictive optimization can manage it",
@@ -458,7 +458,7 @@
       {
         "texto_opcion": "Raise `delta.targetFileSize` so predictive optimization writes larger, better-ordered files",
         "es_correcta": false,
-        "explicacion": "On UC managed tables only OPTIMIZE respects this property, and file size does not co-locate rows by `account_id`; the missing Z-order is the cause."
+        "explicacion": "Changing the target file size does not co-locate rows by `account_id`; the missing data organization on that column is the cause."
       },
       {
         "texto_opcion": "Switch the table to liquid clustering on `account_id`, which predictive optimization clusters incrementally",
@@ -716,37 +716,37 @@
     ]
   },
   {
-    "pregunta": "A 400 GB unpartitioned Delta table is appended once per hour. Nearly all queries filter on the last few days of ingestion, and no updates or merges occur. A new engineer proposes adding a generated `ingest_date` column and partitioning by it to speed up these time-range queries. What is the best recommendation?",
+    "pregunta": "A Lakeflow pipeline publishes the materialized view `gold.daily_store_sales` (about 2 TB). Dashboards filter it by `store_id` and `sale_date`, and queries scan far more files than needed.\n\nHow should the engineer define its layout?",
     "opciones": [
       {
-        "texto_opcion": "Keep it unpartitioned: ingestion time clustering already gives partition-like pruning for these recent-time queries",
+        "texto_opcion": "Add `CLUSTER BY (store_id, sale_date)` to the `CREATE MATERIALIZED VIEW` definition",
         "es_correcta": true,
-        "explicacion": "The docs state that unpartitioned tables automatically use ingestion time clustering, giving partition-like performance for datetime queries without manual tuning; also, tables under 1 TB should not be partitioned."
+        "explicacion": "Liquid clustering applies to materialized views, and the CREATE MATERIALIZED VIEW syntax accepts a CLUSTER BY clause, which Databricks recommends over PARTITIONED BY for materialized views."
       },
       {
-        "texto_opcion": "Define liquid clustering on an ingestion-ordered column, which Databricks recommends for every append-only table",
+        "texto_opcion": "Add `PARTITIONED BY (store_id, sale_date)`, because materialized views do not support clustering",
         "es_correcta": false,
-        "explicacion": "The docs recommend this for tables with heavy UPDATE or MERGE workloads; this table is append-only, so ingestion time clustering already suffices."
+        "explicacion": "Materialized views support CLUSTER BY, and two-level partitioning on these columns would create many small partitions."
       },
       {
-        "texto_opcion": "Z-order the table nightly by ingestion timestamp to keep recent files together for time-range filters",
+        "texto_opcion": "Run `OPTIMIZE ... ZORDER BY (store_id, sale_date)` after every refresh in a separate job",
         "es_correcta": false,
-        "explicacion": "Ingestion time clustering already co-locates data by arrival time, so a nightly Z-order adds cost without a clear benefit for this pattern."
+        "explicacion": "This adds a manual job outside the pipeline after every refresh; Databricks recommends liquid clustering over Z-order, and CLUSTER BY declares the layout in the dataset definition."
       },
       {
-        "texto_opcion": "Partition by the generated `ingest_date`, since generated columns let Delta derive partition filters automatically",
+        "texto_opcion": "Create a secondary index on `store_id` and `sale_date` in the materialized view",
         "es_correcta": false,
-        "explicacion": "Generated partition columns do let Delta derive partition filters, but partitioning is not recommended under 1 TB and daily partitions would be far below 1 GB each."
+        "explicacion": "Delta tables and materialized views do not use secondary indexes; data skipping relies on file statistics and clustering."
       }
     ],
     "tags": [
       "9.1",
-      "Ingestion time clustering",
-      "Partitioning",
-      "Small tables"
+      "Liquid clustering",
+      "Materialized views"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/tables/partitions"
+      "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-materialized-view",
+      "https://docs.databricks.com/aws/en/tables/clustering"
     ]
   }
 ]

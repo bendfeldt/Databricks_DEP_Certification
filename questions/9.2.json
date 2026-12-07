@@ -1,26 +1,26 @@
 [
   {
-    "pregunta": "Which design is typical for a Gold layer serving BI dashboards?",
+    "pregunta": "A team is designing a new Gold layer that BI dashboards will query, slicing sales by date, product and customer. Which data model fits Databricks guidance?",
     "opciones": [
       {
-        "texto_opcion": "Fully normalized 3NF tables, so each attribute is stored once and every dashboard joins them at query time",
+        "texto_opcion": "Fully normalized 3NF tables, so each attribute is stored once and dashboards join them at query time",
         "es_correcta": false,
-        "explicacion": "Requires many joins for BI."
+        "explicacion": "Databricks recommends against heavily normalized models such as 3NF for new lakehouse datasets, because standard queries need many joins."
       },
       {
-        "texto_opcion": "One wide table containing every column from all source systems, refreshed nightly",
+        "texto_opcion": "One wide table with every column from all source systems, rebuilt nightly",
         "es_correcta": false,
-        "explicacion": "Hard to govern and maintain."
+        "explicacion": "An unmodeled dump of all sources is hard to govern and maintain, and nightly rebuilds are costly."
       },
       {
-        "texto_opcion": "Raw JSON in VARIANT columns, parsed by each dashboard with `:` path expressions",
+        "texto_opcion": "Raw JSON in VARIANT columns that each dashboard parses with path expressions",
         "es_correcta": false,
-        "explicacion": "Fine for Bronze/Silver flexibility, not for BI modeling."
+        "explicacion": "Semi-structured raw data suits Bronze and Silver flexibility, not governed BI models."
       },
       {
-        "texto_opcion": "A star schema: fact tables with measures and foreign keys to conformed dimensions (often SCD Type 2)",
+        "texto_opcion": "A star schema: a fact table of measures and keys joined to denormalized dimension tables",
         "es_correcta": true,
-        "explicacion": "Star schemas (dimensions with surrogate keys, often SCD Type 2 for history) are intuitive for BI and efficient for aggregations."
+        "explicacion": "Star and snowflake schemas perform well on Databricks because standard queries need fewer joins, and dimensions hold the descriptive context analysts slice by."
       }
     ],
     "tags": [
@@ -30,7 +30,7 @@
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/transform/data-modeling",
-      "https://docs.databricks.com/aws/en/lakehouse/medallion"
+      "https://docs.databricks.com/aws/en/ldp/best-practices/dimensional-modeling"
     ]
   },
   {
@@ -39,17 +39,17 @@
       {
         "texto_opcion": "A materialized view per team, each computing `net_revenue` with its own formula",
         "es_correcta": false,
-        "explicacion": "Duplicates logic."
+        "explicacion": "Separate team-specific formulas keep the inconsistency; materialized views store results but do not centralize the metric definition."
       },
       {
         "texto_opcion": "A Unity Catalog metric view defining dimensions and measures, queried with `MEASURE(net_revenue)`",
         "es_correcta": true,
-        "explicacion": "Metric views centralize business metric definitions, governed like other UC objects."
+        "explicacion": "Metric views define dimensions and measures once as a governed Unity Catalog object, and SQL, dashboards and Genie query the measures with MEASURE()."
       },
       {
         "texto_opcion": "A column comment on `revenue` documenting the agreed net revenue formula",
         "es_correcta": false,
-        "explicacion": "Documentation, not a computable definition."
+        "explicacion": "A comment documents the formula but nothing computes it, so each team can still implement it differently."
       },
       {
         "texto_opcion": "A Python UDF `net_revenue(amount, discount, tax)` registered in Unity Catalog and shared with every team",
@@ -100,38 +100,37 @@
     ]
   },
   {
-    "pregunta": "How are surrogate keys and relationships commonly modeled in Databricks dimensional tables?",
+    "pregunta": "A team builds a star schema in a Lakeflow pipeline. `fact_orders` is fed from an append-only `orders_silver` table that grows continuously, and `dim_customer` must hold one current row per customer, without history.\n\nWhich dataset types should they use?",
     "opciones": [
       {
-        "texto_opcion": "Identity columns (`GENERATED ALWAYS AS IDENTITY`) as surrogate keys, with informational PK/FK constraints",
+        "texto_opcion": "`fact_orders` as a streaming table and `dim_customer` as a materialized view",
         "es_correcta": true,
-        "explicacion": "PK/FK constraints in Unity Catalog are informational, not enforced; `RELY` lets the optimizer use them."
+        "explicacion": "Databricks recommends building facts as streaming tables fed incrementally from silver, and dimensions as materialized views that recompute one row per business entity as inputs change."
       },
       {
-        "texto_opcion": "CHECK constraints on the fact table that look up each key in the dimension table to validate foreign keys",
+        "texto_opcion": "`fact_orders` as a materialized view and `dim_customer` as a streaming table",
         "es_correcta": false,
-        "explicacion": "CHECK constraints can't reference other tables."
+        "explicacion": "A streaming table appends each new customer record, so the dimension would not keep one current row per customer."
       },
       {
-        "texto_opcion": "`AUTO_INCREMENT` key columns with enforced FOREIGN KEY constraints that reject orphan rows",
+        "texto_opcion": "Both as streaming tables, so every change is appended as it arrives",
         "es_correcta": false,
-        "explicacion": "`AUTO_INCREMENT` is MySQL syntax; FKs aren't enforced in Databricks."
+        "explicacion": "Appending every customer change leaves several rows per customer, which breaks the one-row-per-entity dimension."
       },
       {
-        "texto_opcion": "`monotonically_increasing_id()` computed in a separate job and stored as the key column",
+        "texto_opcion": "Both as standard views over silver, so no data is stored twice",
         "es_correcta": false,
-        "explicacion": "IDs aren't stable or consecutive across runs."
+        "explicacion": "Standard views recompute their query on every read, so BI queries would repeat the work instead of reading maintained Gold tables."
       }
     ],
     "tags": [
       "9.2",
-      "Identity columns",
-      "Constraints"
+      "Dimensional modeling",
+      "Lakeflow pipelines",
+      "Star schema"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/tables/features/generated-columns",
-      "https://docs.databricks.com/aws/en/tables/constraints",
-      "https://www.databricks.com/blog/implementing-dimensional-data-warehouse-databricks-sql-part-1"
+      "https://docs.databricks.com/aws/en/ldp/best-practices/dimensional-modeling"
     ]
   },
   {
@@ -207,12 +206,12 @@
       {
         "texto_opcion": "Keep the fact table at the order-line grain and add a materialized view for the daily totals by store",
         "es_correcta": true,
-        "explicacion": "Keeping facts at the most detailed grain preserves detailed analysis, and a materialized view pre-computes the aggregate that dashboards read directly."
+        "explicacion": "Each fact row should represent one occurrence of the business event (the Databricks dimensional modeling example keeps one row per order line), and a materialized view pre-computes the daily aggregate that dashboards read directly."
       },
       {
         "texto_opcion": "Store only the daily totals, because detailed analysis can be rebuilt from them when needed",
         "es_correcta": false,
-        "explicacion": "Detail cannot be recovered from aggregates, so order-line analysis would no longer be possible."
+        "explicacion": "Order-line detail cannot be recovered from daily totals, so detailed analysis would no longer be possible."
       },
       {
         "texto_opcion": "Store order lines and daily totals in the same fact table, distinguished by a flag column",
@@ -232,6 +231,7 @@
       "Materialized views"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/ldp/best-practices/dimensional-modeling",
       "https://docs.databricks.com/aws/en/views/materialized",
       "https://www.databricks.com/glossary/star-schema"
     ]

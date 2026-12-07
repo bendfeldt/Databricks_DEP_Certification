@@ -442,9 +442,9 @@
     "pregunta": "A Lakeflow Connect gateway cannot reach an on-premises SQL Server that sits behind a corporate firewall. Where must network connectivity be established?",
     "opciones": [
       {
-        "texto_opcion": "From the workspace's classic compute network (VPC or VNet), where the gateway runs, to the database, for example over VPN or Direct Connect",
+        "texto_opcion": "From the workspace's classic compute network, where the gateway runs, to the database, for example over AWS Direct Connect",
         "es_correcta": true,
-        "explicacion": "The ingestion gateway runs on classic compute in the workspace VPC or VNet and must reach the database; any network path, such as VPN, Direct Connect or peering, is supported."
+        "explicacion": "The ingestion gateway runs on classic compute in the workspace network and extracts data from the source; the SQL Server connector supports on-premises databases over AWS Direct Connect or Azure ExpressRoute."
       },
       {
         "texto_opcion": "From the serverless ingestion pipeline to the database only",
@@ -468,6 +468,7 @@
       "networking"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-pipeline",
       "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/cdc-overview"
     ]
   },
@@ -512,12 +513,12 @@
       {
         "texto_opcion": "`REPLICA IDENTITY DEFAULT`",
         "es_correcta": false,
-        "explicacion": "DEFAULT uses the primary key to identify rows, and this table has none."
+        "explicacion": "DEFAULT identifies rows by the primary key, and this table has none, so old-row values for updates and deletes would be missing."
       },
       {
         "texto_opcion": "`REPLICA IDENTITY FULL`",
         "es_correcta": true,
-        "explicacion": "Databricks requires REPLICA IDENTITY FULL for tables without a primary key, so changes carry the full row."
+        "explicacion": "Databricks recommends REPLICA IDENTITY FULL for tables without a primary key, so each change carries the full old row and updates and deletes can be matched."
       },
       {
         "texto_opcion": "`REPLICA IDENTITY NOTHING`",
@@ -541,37 +542,38 @@
     ]
   },
   {
-    "pregunta": "A SQL Server table has a primary key, and the DBA has enabled both change tracking and change data capture on it. Which method does the Lakeflow Connect connector use for this table?",
+    "pregunta": "An admin has already created a Unity Catalog connection to the company's SQL Server database. A data engineer must now create a Lakeflow Connect ingestion pipeline that uses this connection, writing to a schema where they already have USE SCHEMA, CREATE TABLE and CREATE VOLUME. Which additional privilege do they need?",
     "opciones": [
       {
-        "texto_opcion": "Change data capture, because it records every operation",
-        "es_correcta": false,
-        "explicacion": "When both are enabled, the SQL Server connector uses change tracking."
-      },
-      {
-        "texto_opcion": "Change tracking",
+        "texto_opcion": "`USE CONNECTION` on the existing connection",
         "es_correcta": true,
-        "explicacion": "If change tracking and CDC are both enabled, the SQL Server connector uses change tracking, the lighter option recommended for tables with a primary key."
+        "explicacion": "To use an existing connection for a managed ingestion pipeline, the user needs USE CONNECTION (or ALL PRIVILEGES) on that connection."
       },
       {
-        "texto_opcion": "Both, merging their results",
+        "texto_opcion": "`CREATE CONNECTION` on the metastore",
         "es_correcta": false,
-        "explicacion": "The connector uses only one method per table; with both enabled it uses change tracking."
+        "explicacion": "CREATE CONNECTION is only needed to create a new connection; the connection already exists."
       },
       {
-        "texto_opcion": "Neither; it falls back to full snapshots",
+        "texto_opcion": "`SELECT` on every table in the source SQL Server database, granted in Unity Catalog",
         "es_correcta": false,
-        "explicacion": "The connector uses change tracking when it is enabled."
+        "explicacion": "Source tables are not Unity Catalog objects; access to them comes from the database user stored in the connection."
+      },
+      {
+        "texto_opcion": "`MODIFY` on the staging volume before the pipeline creates it",
+        "es_correcta": false,
+        "explicacion": "The pipeline creates the staging volume, which is why CREATE VOLUME on the schema is required; there is no volume to grant MODIFY on yet."
       }
     ],
     "tags": [
       "2.3",
       "Lakeflow Connect",
-      "SQL Server",
-      "change tracking"
+      "Unity Catalog",
+      "privileges"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-source-setup"
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-pipeline",
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/cdc-overview"
     ]
   },
   {
@@ -711,27 +713,27 @@
     ]
   },
   {
-    "pregunta": "A team must ingest 700 tables from one SQL Server database with Lakeflow Connect. A colleague proposes one gateway shared by three ingestion pipelines to pay for only one classic gateway. Which design follows Databricks guidance?",
+    "pregunta": "A team must ingest several hundred tables from one SQL Server database with Lakeflow Connect, which is more than Databricks recommends for a single pipeline. A colleague proposes one gateway shared by three ingestion pipelines to pay for only one classic gateway. Which design follows Databricks guidance?",
     "opciones": [
       {
-        "texto_opcion": "One gateway shared by three ingestion pipelines, each with about 233 tables, as the colleague proposed",
+        "texto_opcion": "One gateway shared by three ingestion pipelines, as the colleague proposed",
         "es_correcta": false,
-        "explicacion": "Gateways cannot be shared across pipelines, so this design is not supported."
+        "explicacion": "Each ingestion pipeline must be associated with exactly one ingestion gateway; gateways cannot be shared across pipelines."
       },
       {
-        "texto_opcion": "One gateway-pipeline pair per table, 700 pairs in total",
+        "texto_opcion": "One gateway-pipeline pair per table",
         "es_correcta": false,
-        "explicacion": "Databricks recommends up to 250 tables per pipeline, not one pair per table, which would multiply classic gateway cost."
+        "explicacion": "Splitting is recommended for large table counts, but one pair per table multiplies the cost of continuously running classic gateways."
       },
       {
-        "texto_opcion": "One gateway-pipeline pair with all 700 tables, because there is no limit on objects per pipeline",
+        "texto_opcion": "One gateway-pipeline pair with all tables, because tables have no row or column limits",
         "es_correcta": false,
-        "explicacion": "There is no limit on rows or columns, but Databricks recommends 250 or fewer tables per pipeline."
+        "explicacion": "There is no row or column limit, but Databricks recommends limiting the number of tables per pipeline (about 250)."
       },
       {
-        "texto_opcion": "Three gateway-pipeline pairs, each pipeline with 250 tables or fewer, because gateways can't be shared",
+        "texto_opcion": "Several gateway-pipeline pairs, each pipeline with its own gateway and a share of the tables",
         "es_correcta": true,
-        "explicacion": "Databricks recommends ingesting 250 or fewer tables per pipeline, and each ingestion pipeline must be associated with exactly one ingestion gateway; gateways cannot be shared across pipelines."
+        "explicacion": "Databricks recommends limiting the tables per pipeline, and each ingestion pipeline must have exactly one gateway, so the tables are split across several pairs."
       }
     ],
     "tags": [
@@ -741,8 +743,7 @@
       "pipeline design"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-limits",
-      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-integrated-pipeline"
+      "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/sql-server-limits"
     ]
   }
 ]
