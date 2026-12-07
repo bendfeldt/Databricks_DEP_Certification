@@ -129,7 +129,7 @@
     ]
   },
   {
-    "pregunta": "A platform team on Databricks Runtime 19 manages about 400 Unity Catalog managed Delta tables. Downstream teams want to read row-level changes from any of them, but the platform team does not want to set a change data feed property table by table.\n\nWhat should they rely on?",
+    "pregunta": "A platform team on a current Databricks Runtime manages about 400 Unity Catalog managed Delta tables. Downstream teams want to read row-level changes from any of them, but the platform team does not want to set a change data feed property table by table.\n\nWhat should they rely on?",
     "opciones": [
       {
         "texto_opcion": "Set delta.enableChangeDataFeed = true on every table",
@@ -197,22 +197,22 @@
     "pregunta": "A scheduled batch job reads the change data feed of main.sales.orders with table_changes and must remember where to resume on the next run.\n\nWhich value should it store after each run?",
     "opciones": [
       {
-        "texto_opcion": "The row count returned by the last run",
+        "texto_opcion": "The number of change rows returned by the last run",
         "es_correcta": false,
         "explicacion": "A row count does not identify a position in the table history."
       },
       {
-        "texto_opcion": "The largest _commit_version it processed, starting the next run at that value plus one",
+        "texto_opcion": "The largest _commit_version processed, to start the next run just after it",
         "es_correcta": true,
         "explicacion": "_commit_version identifies the table version of each change, so the next run can start just after the last processed version."
       },
       {
-        "texto_opcion": "The latest value of DESCRIBE DETAIL numFiles",
+        "texto_opcion": "The latest numFiles value reported by DESCRIBE DETAIL",
         "es_correcta": false,
         "explicacion": "File counts do not map to table versions."
       },
       {
-        "texto_opcion": "The largest _change_type value it processed",
+        "texto_opcion": "The largest _change_type value it processed in the run",
         "es_correcta": false,
         "explicacion": "_change_type describes the kind of change, not a position in history."
       }
@@ -227,33 +227,33 @@
     ]
   },
   {
-    "pregunta": "A Structured Streaming job reads the change data feed of silver.orders into gold.orders_latest. Its checkpoint is corrupted. gold.orders_latest already contains all changes up to and including source version 75, and source history is available from version 70.\n\nHow should the stream be restarted?",
+    "pregunta": "silver.orders is a large Unity Catalog managed table with row tracking enabled. It uses legacy change data feed and receives heavy MERGE traffic. Writes have slowed and storage has grown from recorded change data. Downstream jobs must keep reading changes with table_changes and readChangeFeed.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Start with startingVersion 75 and the old checkpoint",
-        "es_correcta": false,
-        "explicacion": "The corrupted checkpoint cannot be reused, and version 75 was already processed."
-      },
-      {
-        "texto_opcion": "Start with a new checkpoint and no starting version, then deduplicate",
-        "es_correcta": false,
-        "explicacion": "Without a starting version the stream first emits the whole table as inserts, which is wasteful."
-      },
-      {
-        "texto_opcion": "Delete the checkpoint's offsets folder and restart",
-        "es_correcta": false,
-        "explicacion": "Editing checkpoint internals is unsupported and does not fix the corruption."
-      },
-      {
-        "texto_opcion": "Start with startingVersion 76 and a new checkpoint location",
+        "texto_opcion": "Unset delta.enableChangeDataFeed so the table uses automatic change data feed",
         "es_correcta": true,
-        "explicacion": "Databricks documents restarting from the first unprocessed version with a new checkpoint to recover from a corrupted one."
+        "explicacion": "Automatic change data feed computes changes at read time from row tracking, improving MERGE and UPDATE write performance and storage, with the same read APIs; legacy and automatic cannot be used together."
+      },
+      {
+        "texto_opcion": "Turn off change data feed and have downstream jobs use DESCRIBE HISTORY",
+        "es_correcta": false,
+        "explicacion": "DESCRIBE HISTORY lists commit-level operations, not the changed rows."
+      },
+      {
+        "texto_opcion": "Run VACUUM more often to delete change data files sooner",
+        "es_correcta": false,
+        "explicacion": "This shortens how long changes are readable and does not reduce the cost of recording them on each write."
+      },
+      {
+        "texto_opcion": "Keep legacy change data feed and also enable automatic change data feed",
+        "es_correcta": false,
+        "explicacion": "Legacy and automatic change data feed cannot be used together on a table."
       }
     ],
     "tags": [
       "5.4",
-      "Streaming",
-      "startingVersion"
+      "Automatic CDF",
+      "Legacy CDF"
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/tables/features/change-data-feed"
@@ -300,7 +300,7 @@
         "explicacion": "Databricks recommends change data feed with Structured Streaming because the stream automatically tracks versions."
       },
       {
-        "texto_opcion": "Read the whole table nightly and compare it with the previous snapshot",
+        "texto_opcion": "Read the whole table nightly and compare it with the previous snapshot of it",
         "es_correcta": false,
         "explicacion": "Full comparisons scan all data and defeat the purpose of the change feed."
       },
@@ -395,22 +395,22 @@
     "pregunta": "silver.customers has column mapping and legacy change data feed. At version 210 an engineer renamed the column phone to phone_number. A backfill that reads changes from version 180 to 240 with table_changes now fails.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Read from version 180 with no ending version",
+        "texto_opcion": "Read from version 180 with no ending version, so the latest schema applies",
         "es_correcta": false,
         "explicacion": "The range would still span the rename and fail."
       },
       {
-        "texto_opcion": "Disable column mapping to make the rename additive",
+        "texto_opcion": "Disable column mapping so the rename becomes an additive change",
         "es_correcta": false,
         "explicacion": "Disabling column mapping does not change the history, and the rename remains non-additive."
       },
       {
-        "texto_opcion": "Rename the column back before reading",
+        "texto_opcion": "Rename the column back to phone before running the read",
         "es_correcta": false,
         "explicacion": "A second rename is another non-additive change in the range."
       },
       {
-        "texto_opcion": "Split the read into a range that ends before version 210 and one that starts after it",
+        "texto_opcion": "Read two ranges: one ending before 210 and one starting after it",
         "es_correcta": true,
         "explicacion": "Change data feed queries cannot span a non-additive schema change such as a rename; reading the ranges separately works."
       }
@@ -563,17 +563,17 @@
         "explicacion": "This works but adds configuration that an append-only source does not need."
       },
       {
-        "texto_opcion": "Use time travel to read yesterday's version each night",
+        "texto_opcion": "Use time travel each night to read yesterday's version of the table",
         "es_correcta": false,
         "explicacion": "Time travel returns whole snapshots, not just the new rows."
       },
       {
-        "texto_opcion": "Read the table with a normal Structured Streaming read, which processes newly appended data incrementally",
+        "texto_opcion": "Use a normal Structured Streaming read of the table, which picks up new appends",
         "es_correcta": true,
         "explicacion": "Structured Streaming incrementally reads new records from an append-only Delta table; the change feed is needed only to process updates and deletes."
       },
       {
-        "texto_opcion": "Use DESCRIBE HISTORY to find new files and read them by path",
+        "texto_opcion": "Use DESCRIBE HISTORY to find new files and read those files by path",
         "es_correcta": false,
         "explicacion": "Reading files directly bypasses Delta APIs and is error-prone."
       }
@@ -625,22 +625,22 @@
     "pregunta": "An analyst asks for the values of every row that changed in a table during the last week. A colleague suggests DESCRIBE HISTORY.\n\nWhy is the change data feed the better choice?",
     "opciones": [
       {
-        "texto_opcion": "DESCRIBE HISTORY returns rows only for the last 24 hours",
+        "texto_opcion": "DESCRIBE HISTORY only returns operations from the last 24 hours",
         "es_correcta": false,
         "explicacion": "History covers all retained versions; the issue is the level of detail."
       },
       {
-        "texto_opcion": "DESCRIBE HISTORY works only on external tables",
+        "texto_opcion": "DESCRIBE HISTORY works only on external Delta tables",
         "es_correcta": false,
         "explicacion": "DESCRIBE HISTORY works on Delta tables generally."
       },
       {
-        "texto_opcion": "The change data feed is faster because it reads the full table",
+        "texto_opcion": "The change data feed is faster because it always reads the full table",
         "es_correcta": false,
         "explicacion": "The feed is efficient because it returns only changed rows, not the full table."
       },
       {
-        "texto_opcion": "DESCRIBE HISTORY lists commit-level operations, while the feed returns the changed rows and change type",
+        "texto_opcion": "History lists operations per commit; the feed returns the changed rows themselves",
         "es_correcta": true,
         "explicacion": "The change data feed tracks row-level changes with row data and change metadata, whereas history reports operations per commit."
       }

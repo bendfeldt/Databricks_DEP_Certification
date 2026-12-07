@@ -204,22 +204,22 @@
     "pregunta": "A team fixes a bug in its internal package, rebuilds `acme_utils-2.3.0-py3-none-any.whl` and overwrites the file at the same volume path. Serverless jobs list that path as a dependency. The next runs succeed without install errors but still produce the old, buggy output. What should the team do?",
     "opciones": [
       {
-        "texto_opcion": "Publish the fix with a new version number (for example 2.3.1) and reference it, because serverless caches the environment",
+        "texto_opcion": "Publish the fix under a new version number (for example 2.3.1) and reference that version",
         "es_correcta": true,
         "explicacion": "Serverless caches the Python environment; the docs state that when a custom package changes, its version number must also change so jobs pick up the new implementation."
       },
       {
-        "texto_opcion": "Grant `READ VOLUME` again after every overwrite so the new file is downloaded",
+        "texto_opcion": "Grant `READ VOLUME` on the volume again after every overwrite so that the new file is downloaded",
         "es_correcta": false,
         "explicacion": "Permissions are unchanged by overwriting the file and the install did not fail, so access is not the problem."
       },
       {
-        "texto_opcion": "Restart the serverless compute from the compute page to clear the cache",
+        "texto_opcion": "Restart the serverless compute from the compute page to clear its cached package files",
         "es_correcta": false,
         "explicacion": "Serverless compute is managed by Databricks; there is no cluster to restart, and the documented fix is a version bump."
       },
       {
-        "texto_opcion": "Move the wheel to the DBFS root so it is re-read on every run",
+        "texto_opcion": "Move the wheel to the DBFS root so that it is re-read from storage on every run",
         "es_correcta": false,
         "explicacion": "Libraries in the DBFS root are deprecated, and moving the file does not address the cached package version."
       }
@@ -238,22 +238,22 @@
     "pregunta": "A company blocks public PyPI. All Python packages must come from an internal, authenticated Artifactory index, for many serverless notebooks, jobs and pipelines. Security does not allow repository credentials in job, pipeline or bundle definitions. What should they do?",
     "opciones": [
       {
-        "texto_opcion": "Have a workspace admin configure Artifactory as the workspace default package repository, with credentials in Databricks secrets",
+        "texto_opcion": "Have an admin set Artifactory as the workspace default package repository, with credentials in secrets",
         "es_correcta": true,
         "explicacion": "Default package repositories let users install from internal repositories without specifying index URLs; admins store the URLs and tokens in a designated secret scope."
       },
       {
-        "texto_opcion": "Add `--index-url https://user:token@...` to each task's and pipeline's dependency list",
+        "texto_opcion": "Add `--index-url https://user:token@...` to the dependency list of every serverless task and pipeline",
         "es_correcta": false,
         "explicacion": "This puts credentials into every definition, which security forbids."
       },
       {
-        "texto_opcion": "Set `PIP_INDEX_URL` from a secret in the first notebook cell",
+        "texto_opcion": "Set `PIP_INDEX_URL` from a Databricks secret in the first cell of every notebook",
         "es_correcta": false,
         "explicacion": "Dependencies are installed before notebook or task code runs, so code cannot change where they are fetched from."
       },
       {
-        "texto_opcion": "Write `/etc/pip.conf` from a cluster-scoped init script",
+        "texto_opcion": "Write `/etc/pip.conf` with the index URL and token from a cluster-scoped init script",
         "es_correcta": false,
         "explicacion": "Serverless compute does not support init scripts."
       }
@@ -409,17 +409,17 @@
     "pregunta": "A team migrates a Spark job to a Lakeflow pipeline. The job used a Scala UDF packaged as a Maven JAR plus a Python package installed by an init script. The engineer plans to keep the init script and have it also load the JAR. What is the correct assessment?",
     "opciones": [
       {
-        "texto_opcion": "Pipelines support only SQL and Python, so the Scala UDF must be rewritten; the Python package belongs in the pipeline's Environment settings",
+        "texto_opcion": "Pipelines support only SQL and Python, so the UDF must be rewritten; the package belongs in Environment settings",
         "es_correcta": true,
         "explicacion": "JVM libraries are not supported in pipelines (and must not be installed through init scripts); Databricks recommends Environment settings for Python dependencies."
       },
       {
-        "texto_opcion": "The plan works, because init scripts can install any library type on pipeline compute",
+        "texto_opcion": "The plan works, because init scripts can install any library type, including JARs, on pipeline compute",
         "es_correcta": false,
         "explicacion": "Even where init scripts are allowed, the docs say not to install JVM libraries with them in pipelines."
       },
       {
-        "texto_opcion": "Attach the JAR as a pipeline `libraries` entry of type `jar` instead",
+        "texto_opcion": "Keep the init script for the Python package and attach the JAR as a pipeline `libraries` entry of type `jar`",
         "es_correcta": false,
         "explicacion": "Pipelines do not support JVM libraries in any form."
       },
@@ -443,22 +443,22 @@
     "pregunta": "A nightly serverless Python script task has no environment version selected. After several months, a run fails because a pre-installed library changed version, although the team changed nothing. How should they make runs repeatable?",
     "opciones": [
       {
-        "texto_opcion": "Explicitly select a serverless environment version for the task's environment and pin the versions of added dependencies",
+        "texto_opcion": "Explicitly select a serverless environment version for the task and pin added dependencies",
         "es_correcta": true,
         "explicacion": "The environment version fixes the Python version and pre-installed libraries; Databricks recommends selecting it explicitly for repeatable job runs."
       },
       {
-        "texto_opcion": "Switch the job from performance-optimized to standard mode",
+        "texto_opcion": "Switch the job from performance-optimized to standard mode so that the environment stays stable",
         "es_correcta": false,
         "explicacion": "Performance mode affects startup time and cost, not which library versions are installed."
       },
       {
-        "texto_opcion": "Add a retry policy so the task is retried after a library change",
+        "texto_opcion": "Add a retry policy so the task is retried automatically after a library changes version",
         "es_correcta": false,
         "explicacion": "Retries would fail the same way; the environment itself must be fixed."
       },
       {
-        "texto_opcion": "Install all libraries at runtime with `%pip` from the script",
+        "texto_opcion": "Install all libraries at runtime with `%pip` at the top of the script",
         "es_correcta": false,
         "explicacion": "A Python script task cannot run `%pip`, and runtime installs do not fix the pre-installed library set."
       }
@@ -478,12 +478,12 @@
     "pregunta": "A serverless job has a notebook task. The engineer adds `xgboost==2.1.1` to the task's `libraries` list, and the task fails. How should `xgboost` be provided to this task?",
     "opciones": [
       {
-        "texto_opcion": "Add it as a dependency in the notebook's environment (or a job-level environment selected for the task) instead of task libraries",
+        "texto_opcion": "Add it as a dependency in the notebook's environment (or a job environment) instead of task libraries",
         "es_correcta": true,
         "explicacion": "Task libraries are not supported for serverless notebook tasks; notebook tasks use the notebook's environment, or a job environment that overrides it."
       },
       {
-        "texto_opcion": "Change the library type from `pypi` to `whl` and point it at an uploaded wheel",
+        "texto_opcion": "Change the library type from `pypi` to `whl` and point it at an uploaded `xgboost` wheel in a volume",
         "es_correcta": false,
         "explicacion": "The problem is that task libraries are not supported for serverless notebook tasks, whatever the library type."
       },
@@ -493,7 +493,7 @@
         "explicacion": "Serverless does not support compute-scoped libraries or compute policies for installing them."
       },
       {
-        "texto_opcion": "Add an init script to the job that runs `pip install xgboost`",
+        "texto_opcion": "Add an init script to the job that runs `pip install xgboost==2.1.1`",
         "es_correcta": false,
         "explicacion": "Serverless compute does not support init scripts."
       }
@@ -548,17 +548,17 @@
     "pregunta": "A notebook in a Git folder runs `import requests` and fails with `AttributeError: module 'requests' has no attribute 'get'`. The same code works in a copy of the notebook outside the Git folder. The repository has a top-level `requests.py` file with internal helpers. What explains this?",
     "opciones": [
       {
-        "texto_opcion": "In Git folders the working directory and repo root take precedence over installed libraries, so `requests.py` shadows the package",
+        "texto_opcion": "In Git folders the repo root precedes installed libraries on the import path, so `requests.py` shadows the package",
         "es_correcta": true,
         "explicacion": "The documented import precedence puts the current working directory and Git folder root ahead of notebook-scoped, compute-scoped and runtime libraries."
       },
       {
-        "texto_opcion": "A compute-scoped `requests` library overrides the runtime version only in Git folders",
+        "texto_opcion": "A compute-scoped `requests` library overrides the runtime version, but only for notebooks in Git folders",
         "es_correcta": false,
         "explicacion": "Library precedence does not depend on whether the notebook is in a Git folder; the local file is what changes the result."
       },
       {
-        "texto_opcion": "Git folders block PyPI imports unless they are listed in a root `requirements.txt`",
+        "texto_opcion": "Git folders block PyPI package imports unless the packages are listed in a root `requirements.txt`",
         "es_correcta": false,
         "explicacion": "Git folders do not block package imports."
       },
@@ -582,17 +582,17 @@
     "pregunta": "An admin configures an internal Nexus index as the workspace default package repository because public PyPI is blocked. Most serverless jobs work, but one job's environment lists `--index-url https://pypi.org/simple` followed by `pydantic==2.8.2`, and its installs fail. Why?",
     "opciones": [
       {
-        "texto_opcion": "An index URL specified in the job's own dependencies takes precedence over the workspace default, so the job still targets public PyPI",
+        "texto_opcion": "An index URL in the job's own dependencies takes precedence over the workspace default repository",
         "es_correcta": true,
         "explicacion": "The docs state that index-url values specified in code or notebooks take precedence over the workspace default repository."
       },
       {
-        "texto_opcion": "Pinned versions bypass the default repository",
+        "texto_opcion": "Pinned versions such as `==2.8.2` bypass the default package repository and go to public PyPI",
         "es_correcta": false,
         "explicacion": "Pinning a version does not change which index is used."
       },
       {
-        "texto_opcion": "Default package repositories apply only to notebooks, not jobs",
+        "texto_opcion": "Default package repositories apply only to serverless notebooks, not to jobs",
         "es_correcta": false,
         "explicacion": "Default repositories apply to serverless notebooks and jobs."
       },
@@ -718,12 +718,12 @@
     "pregunta": "A team keeps 14 pinned packages in a `requirements.txt` synced to `/Workspace/Shared/etl/requirements.txt`. Their job runs a Python script task on serverless compute. How should the task install these packages?",
     "opciones": [
       {
-        "texto_opcion": "Add `-r /Workspace/Shared/etl/requirements.txt` as a dependency in the task's serverless environment",
+        "texto_opcion": "Add `-r /Workspace/Shared/etl/requirements.txt` as a dependency in the task's environment",
         "es_correcta": true,
         "explicacion": "Serverless task environments accept any requirements.txt format, including a requirements file reference such as `-r /Workspace/...`."
       },
       {
-        "texto_opcion": "Add the file under the task's `libraries` block as on classic job compute",
+        "texto_opcion": "Add the file under the task's `libraries` block, as for a script task on classic job compute",
         "es_correcta": false,
         "explicacion": "Python script tasks on serverless get their libraries from the environment configuration, not from task libraries."
       },
@@ -733,7 +733,7 @@
         "explicacion": "Installing from code at runtime is not the documented approach; dependencies are resolved before the task code runs."
       },
       {
-        "texto_opcion": "Ask an admin to add the packages to a cluster policy",
+        "texto_opcion": "Ask an admin to add the 14 packages to a cluster policy used by the job",
         "es_correcta": false,
         "explicacion": "Serverless does not use cluster policies to install libraries."
       }

@@ -171,7 +171,7 @@
     "pregunta": "A daily ETL job converts a `STRING` column in `yyyy-MM-dd` format to a date for 1 billion rows. The engineer wrote a Python UDF that calls `datetime.strptime`, and the job is slow. What should they do?",
     "opciones": [
       {
-        "texto_opcion": "Replace the UDF with the built-in `to_date` function, because built-in Spark functions are optimized for distributed processing",
+        "texto_opcion": "Replace the UDF with the built-in `to_date` function, which runs natively in the Spark engine",
         "es_correcta": true,
         "explicacion": "Databricks recommends built-in Spark functions over UDFs for large, regularly running workloads such as ETL; they run in the engine without Python serialization."
       },
@@ -181,7 +181,7 @@
         "explicacion": "Pandas UDFs reduce Python overhead compared with row-at-a-time UDFs, but they are not faster than a built-in function that runs natively in the engine."
       },
       {
-        "texto_opcion": "Register the Python UDF in Unity Catalog so it runs inside the SQL engine",
+        "texto_opcion": "Register the Python UDF in Unity Catalog so that it runs natively inside the SQL engine",
         "es_correcta": false,
         "explicacion": "A Unity Catalog Python UDF still runs Python code; registering it adds governance, not native execution."
       },
@@ -204,7 +204,7 @@
     "pregunta": "Sales reps must see only rows of `sales.orders` where `region` matches their region group, while members of `sales_admins` see every row. The rule must apply to every query on the table, from any compute. What should the engineer implement?",
     "opciones": [
       {
-        "texto_opcion": "A SQL UDF that returns a BOOLEAN based on group membership and `region`, applied with `ALTER TABLE ... SET ROW FILTER`",
+        "texto_opcion": "A SQL UDF returning BOOLEAN from group membership and `region`, applied with `SET ROW FILTER`",
         "es_correcta": true,
         "explicacion": "A Unity Catalog row filter is a SQL UDF returning BOOLEAN that is evaluated for every query on the table."
       },
@@ -214,7 +214,7 @@
         "explicacion": "A session-scoped UDF is not enforced; users could simply not call it."
       },
       {
-        "texto_opcion": "A column mask that returns NULL for rows from other regions",
+        "texto_opcion": "A column mask on `region` that returns NULL for rows that belong to other regions",
         "es_correcta": false,
         "explicacion": "A column mask changes column values; it does not remove rows from the result."
       },
@@ -237,22 +237,22 @@
     "pregunta": "A Unity Catalog Python UDF returns `len(s.split())`. A query fails intermittently with `TypeError: 'NoneType' object has no attribute 'split'`, even though it is written as `WHERE body IS NOT NULL AND main.util.word_count(body) > 50`. What is the correct fix?",
     "opciones": [
       {
-        "texto_opcion": "Handle NULL inside the UDF (return `None` when `s is None`), because Spark does not guarantee the evaluation order of predicates",
+        "texto_opcion": "Handle NULL inside the UDF (return `None` when `s is None`), since predicate order is not guaranteed",
         "es_correcta": true,
         "explicacion": "Spark SQL does not guarantee left-to-right evaluation or short-circuiting, so a UDF can receive NULL despite the filter; the docs recommend null checks in the UDF."
       },
       {
-        "texto_opcion": "Add `RETURNS NULL ON NULL INPUT` to the definition so the UDF is skipped for NULLs",
+        "texto_opcion": "Add `RETURNS NULL ON NULL INPUT` to the function definition so that the UDF is skipped for NULL inputs",
         "es_correcta": false,
         "explicacion": "Python UDFs do not support automatic null-input skipping through `RETURNS NULL ON NULL INPUT`."
       },
       {
-        "texto_opcion": "Swap the predicates so the UDF call comes after the null check",
+        "texto_opcion": "Swap the predicates so that the UDF call comes after the `IS NOT NULL` check",
         "es_correcta": false,
         "explicacion": "The order in the query text does not control evaluation order; the predicates already appear in that order."
       },
       {
-        "texto_opcion": "Move the null filter into a CTE so it runs before the UDF",
+        "texto_opcion": "Move the null filter into a CTE so that it runs before the UDF is evaluated",
         "es_correcta": false,
         "explicacion": "The optimizer can still reorder or push down expressions, so this does not guarantee the UDF never sees NULL."
       }
@@ -340,22 +340,22 @@
     "pregunta": "Analysts on a SQL warehouse need a governed function `main.utils.parse_phone(s STRING)` whose logic relies on the third-party Python package `phonenumbers`. How should the engineer create it?",
     "opciones": [
       {
-        "texto_opcion": "A Unity Catalog Python UDF whose `ENVIRONMENT` clause lists `phonenumbers` under `dependencies`",
+        "texto_opcion": "A Unity Catalog Python UDF whose `ENVIRONMENT` clause lists `phonenumbers` as a dependency",
         "es_correcta": true,
         "explicacion": "Unity Catalog Python UDFs can declare pip dependencies in the `ENVIRONMENT` section, so the function works wherever it is called."
       },
       {
-        "texto_opcion": "A SQL UDF that imports `phonenumbers` with an `IMPORT` clause",
+        "texto_opcion": "A SQL UDF that imports `phonenumbers` with an `IMPORT` clause in its body",
         "es_correcta": false,
         "explicacion": "SQL UDFs are written in SQL and cannot import Python packages."
       },
       {
-        "texto_opcion": "A session-scoped UDF after `%pip install phonenumbers` in a notebook",
+        "texto_opcion": "A session-scoped UDF created after `%pip install phonenumbers` in a notebook",
         "es_correcta": false,
         "explicacion": "A session-scoped UDF is not visible to SQL warehouses or other users."
       },
       {
-        "texto_opcion": "Install `phonenumbers` as a library on the SQL warehouse",
+        "texto_opcion": "Install `phonenumbers` as a library on the SQL warehouse used by the analysts",
         "es_correcta": false,
         "explicacion": "SQL warehouses do not take user-installed libraries; dependencies belong in the UDF definition."
       }
@@ -374,22 +374,22 @@
     "pregunta": "Each input row has a `tags` string such as `\"a:1;b:2;c:3\"`. The engineer needs a Python function, used in a notebook, that returns one output row with two columns (`key`, `value`) for every pair in the string. Which construct fits?",
     "opciones": [
       {
-        "texto_opcion": "A Python UDTF: a class decorated with `@udtf(returnType=\"key: string, value: string\")` whose `eval` method yields one tuple per pair",
+        "texto_opcion": "A Python UDTF: a `@udtf` class whose `eval` method yields one `(key, value)` tuple per pair",
         "es_correcta": true,
         "explicacion": "UDTFs return multiple rows and columns per input; the `eval` method uses `yield` to emit each output row."
       },
       {
-        "texto_opcion": "A scalar Python UDF returning a `STRING` with the pairs joined by commas",
+        "texto_opcion": "A scalar Python UDF returning a `STRING` with the key-value pairs joined by commas",
         "es_correcta": false,
         "explicacion": "A scalar UDF returns exactly one value per input row, not multiple rows."
       },
       {
-        "texto_opcion": "A Series-to-scalar Pandas UDF used with `groupBy().agg()`",
+        "texto_opcion": "A Series-to-scalar Pandas UDF applied to the tags column with `groupBy().agg()`",
         "es_correcta": false,
         "explicacion": "That aggregates many rows into one value, the opposite of what is needed."
       },
       {
-        "texto_opcion": "A SQL UDF returning `BOOLEAN` applied as a row filter",
+        "texto_opcion": "A SQL UDF returning `BOOLEAN` applied as a row filter on the table",
         "es_correcta": false,
         "explicacion": "Row filters decide which rows are visible; they do not generate new rows."
       }
@@ -509,22 +509,22 @@
     "pregunta": "An engineer must process each partition of a DataFrame with pandas code that filters rows and sometimes emits extra rows, so the output length differs from the input. No grouping is needed. Which API fits?",
     "opciones": [
       {
-        "texto_opcion": "`df.mapInPandas(func, schema)`, where `func` takes and yields an iterator of pandas DataFrames",
+        "texto_opcion": "`df.mapInPandas(func, schema)`, with `func` mapping an iterator of pandas DataFrames",
         "es_correcta": true,
         "explicacion": "`mapInPandas` transforms an iterator of pandas DataFrames into another and can return output of arbitrary length."
       },
       {
-        "texto_opcion": "A Series-to-Series Pandas UDF applied with `withColumn`",
+        "texto_opcion": "A Series-to-Series Pandas UDF applied to each column with `withColumn`",
         "es_correcta": false,
         "explicacion": "Series-to-Series UDFs must return the same number of rows as their input."
       },
       {
-        "texto_opcion": "`df.groupBy(...).applyInPandas(func, schema)`",
+        "texto_opcion": "`df.groupBy(...).applyInPandas(func, schema)` returning pandas DataFrames per group",
         "es_correcta": false,
         "explicacion": "`applyInPandas` is for grouped data; the requirement has no grouping and would force an unnecessary shuffle."
       },
       {
-        "texto_opcion": "A SQL UDF called in a `SELECT` list",
+        "texto_opcion": "A SQL UDF called in a `SELECT` list over the DataFrame",
         "es_correcta": false,
         "explicacion": "A scalar SQL UDF returns one value per row and cannot add or remove rows."
       }
@@ -576,22 +576,22 @@
     "pregunta": "A team needs a governed Python function that analysts can call from SQL warehouses and that processes rows in pandas batches to reduce per-row overhead, while keeping one output row per input row. What should they create?",
     "opciones": [
       {
-        "texto_opcion": "A Batch Unity Catalog Python UDF using `PARAMETER STYLE PANDAS` and a `HANDLER` that yields a Series per batch",
+        "texto_opcion": "A Batch Unity Catalog Python UDF with `PARAMETER STYLE PANDAS` and a batch `HANDLER`",
         "es_correcta": true,
         "explicacion": "Batch Unity Catalog Python UDFs are governed, run on SQL warehouses and process data in pandas batches with 1:1 row parity."
       },
       {
-        "texto_opcion": "A session-scoped `@pandas_udf` registered in a notebook",
+        "texto_opcion": "A session-scoped `@pandas_udf` registered in a notebook and shared with analysts",
         "es_correcta": false,
         "explicacion": "Session-scoped UDFs are not visible to SQL warehouses or other users."
       },
       {
-        "texto_opcion": "A Unity Catalog SQL table function returning `TABLE(...)`",
+        "texto_opcion": "A Unity Catalog SQL table function returning `TABLE(...)` for each batch of rows",
         "es_correcta": false,
         "explicacion": "A table function returns a set of rows in `FROM`, not a per-row batch-processed value, and is written in SQL."
       },
       {
-        "texto_opcion": "`applyInPandas` exposed through a view",
+        "texto_opcion": "`applyInPandas` exposed to analysts through a view",
         "es_correcta": false,
         "explicacion": "`applyInPandas` is a DataFrame API and cannot be called by analysts from SQL."
       }
@@ -611,17 +611,17 @@
     "pregunta": "A Batch Unity Catalog Python UDF is defined as follows:\n\n```sql\nCREATE FUNCTION main.util.flag_outliers(v DOUBLE) RETURNS BOOLEAN\nLANGUAGE PYTHON\nPARAMETER STYLE PANDAS\nHANDLER 'h'\nAS $$\ndef h(batches):\n    for s in batches:\n        s = s.dropna()\n        yield (s - s.mean()).abs() > 3 * s.std()\n$$;\n```\n\nQueries over columns that contain NULLs fail. What is wrong?",
     "opciones": [
       {
-        "texto_opcion": "The handler drops rows, but each yielded Series must have the same number of rows as its input batch",
+        "texto_opcion": "The handler drops rows, so a yielded Series no longer matches its input batch's row count",
         "es_correcta": true,
         "explicacion": "Batch UDFs keep 1:1 input/output row parity; `dropna()` shortens the Series, so the output no longer matches the batch."
       },
       {
-        "texto_opcion": "A batch UDF must `return` one Series instead of yielding per batch",
+        "texto_opcion": "A batch UDF must `return` one Series for the whole column instead of yielding per batch",
         "es_correcta": false,
         "explicacion": "Batch UDF handlers take an iterator of batches and yield one output per batch."
       },
       {
-        "texto_opcion": "Batch UDFs cannot return `BOOLEAN`",
+        "texto_opcion": "Batch UDFs cannot return `BOOLEAN`; the return type must be `DOUBLE`",
         "es_correcta": false,
         "explicacion": "The return type is not the issue; the row count mismatch is."
       },
@@ -645,7 +645,7 @@
     "pregunta": "A Python function that explodes a JSON array into one row per element is used in several notebooks. The team now wants analysts on SQL warehouses to call it in a `FROM` clause, governed by Unity Catalog permissions. What should they create?",
     "opciones": [
       {
-        "texto_opcion": "A Unity Catalog Python UDTF: `CREATE FUNCTION ... RETURNS TABLE (...) LANGUAGE PYTHON HANDLER '<class>'`",
+        "texto_opcion": "A Unity Catalog Python UDTF created with `RETURNS TABLE (...) LANGUAGE PYTHON`",
         "es_correcta": true,
         "explicacion": "Unity Catalog UDTFs are governed objects invoked in a `FROM` clause and are supported on SQL warehouses."
       },
@@ -655,7 +655,7 @@
         "explicacion": "Session-scoped UDTFs are isolated to the current notebook or job and are not available on SQL warehouses."
       },
       {
-        "texto_opcion": "A scalar Unity Catalog Python UDF returning `ARRAY<STRING>`",
+        "texto_opcion": "A scalar Unity Catalog Python UDF that returns the elements as `ARRAY<STRING>`",
         "es_correcta": false,
         "explicacion": "A scalar UDF returns one value per row; it cannot be used as a table in `FROM`."
       },
@@ -689,7 +689,7 @@
         "explicacion": "A pandas DataFrame parameter is not the iterator form; the iterator UDF must take an iterator of batches and yield outputs whose total length matches the input."
       },
       {
-        "texto_opcion": "`amount: pd.Series, risk: pd.Series`",
+        "texto_opcion": "`amount: pd.Series, merchant_risk: pd.Series`",
         "es_correcta": false,
         "explicacion": "Plain Series parameters define a Series-to-Series UDF that is called once per batch, so the model would still be loaded for each batch, and the return type would not be an iterator."
       },
@@ -718,17 +718,17 @@
         "explicacion": "To run a Unity Catalog UDF, users need `EXECUTE` on the function plus usage on its schema and catalog."
       },
       {
-        "texto_opcion": "`SELECT` on the function",
+        "texto_opcion": "`SELECT` on the function `main.utils.clean_sku`",
         "es_correcta": false,
         "explicacion": "Functions are granted with `EXECUTE`, not `SELECT`."
       },
       {
-        "texto_opcion": "`MODIFY` on `main.utils`",
+        "texto_opcion": "`MODIFY` on the schema `main.utils`",
         "es_correcta": false,
         "explicacion": "`MODIFY` lets users change data in tables; it is not required to call a function."
       },
       {
-        "texto_opcion": "Ownership of the function",
+        "texto_opcion": "Ownership of the function, transferred from the engineer",
         "es_correcta": false,
         "explicacion": "Ownership is not required; `EXECUTE` plus catalog and schema usage is enough."
       }

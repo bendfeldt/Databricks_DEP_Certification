@@ -172,9 +172,9 @@
         "explicacion": "The result cache belongs to SQL warehouses and does not affect persisted DataFrames."
       },
       {
-        "texto_opcion": "persist() stores blocks off-heap, and idle executors release that memory",
+        "texto_opcion": "persist() writes blocks to the disk cache, which is cleared on resize",
         "es_correcta": false,
-        "explicacion": "The default storage level is not off-heap; the loss comes from removed workers."
+        "explicacion": "persist() uses the Spark cache, not the disk cache; the loss comes from workers that were removed."
       },
       {
         "texto_opcion": "Decommissioned workers lose their Spark cache blocks, so Spark recomputes the missing partitions",
@@ -197,36 +197,37 @@
     ]
   },
   {
-    "pregunta": "A performance engineer turns off the disk cache for the current session on a cluster that has already cached many files:\n\n```scala\nspark.conf.set(\"spark.databricks.io.cache.enabled\", \"false\")\n```\n\nWhat is the effect?",
+    "pregunta": "A Lakeflow Jobs job has five tasks that each read the same large Delta dimension table. Each task runs on its own new job cluster with SSD-backed workers, so every task reads the table from cloud storage.\n\nHow can the later tasks benefit from the disk cache?",
     "opciones": [
       {
-        "texto_opcion": "All cached files are deleted from every worker immediately",
-        "es_correcta": false,
-        "explicacion": "Disabling the cache does not drop the data that is already stored locally."
-      },
-      {
-        "texto_opcion": "The setting has no effect until the cluster restarts",
-        "es_correcta": false,
-        "explicacion": "The flag can be set at runtime with spark.conf.set."
-      },
-      {
-        "texto_opcion": "Cached files are still read, but new files are no longer cached",
-        "es_correcta": false,
-        "explicacion": "Disabling stops both reading from and adding to the cache."
-      },
-      {
-        "texto_opcion": "Queries stop reading from and adding to the cache, but cached data stays on local storage",
+        "texto_opcion": "Configure the tasks to share one job compute resource, so files cached by earlier tasks are read locally",
         "es_correcta": true,
-        "explicacion": "Disabling prevents queries from using or populating the cache without removing data already stored locally."
+        "explicacion": "The disk cache is local to a compute resource's workers, and job compute can be shared across tasks in the same job."
+      },
+      {
+        "texto_opcion": "Call df.cache() in the first task so the other tasks reuse its cached DataFrame",
+        "es_correcta": false,
+        "explicacion": "The Spark cache lives in one task's Spark session and is not visible to other clusters."
+      },
+      {
+        "texto_opcion": "Run CACHE TABLE in the first task so the disk caches of all clusters are populated",
+        "es_correcta": false,
+        "explicacion": "CACHE TABLE uses the Spark cache, and disk caches are not shared between clusters."
+      },
+      {
+        "texto_opcion": "Raise the disk cache size on each task's cluster",
+        "es_correcta": false,
+        "explicacion": "Each new cluster still starts with an empty cache, whatever its size."
       }
     ],
     "tags": [
       "5.3",
       "Disk cache",
-      "Configuration"
+      "Lakeflow Jobs"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/optimizations/disk-cache"
+      "https://docs.databricks.com/aws/en/optimizations/disk-cache",
+      "https://docs.databricks.com/aws/en/jobs/compute"
     ]
   },
   {
@@ -427,71 +428,69 @@
     ]
   },
   {
-    "pregunta": "On a classic SQL warehouse that stays running, an engineer benchmarks a scan-heavy query. Run 1 takes 90 seconds. Before run 2 they execute SET use_cached_result = false, and run 2 takes 25 seconds; the query profile shows it executed. No data changed.\n\nWhat explains the faster run 2?",
+    "pregunta": "A team moves some read-heavy reports from a Databricks cluster to an open-source Apache Spark cluster that reads the same Delta tables. They expect the same speedup on repeated reads that they called the \"Delta cache\" on Databricks.\n\nWhat should they expect?",
     "opciones": [
       {
-        "texto_opcion": "The remote result cache still served run 2",
-        "es_correcta": false,
-        "explicacion": "The profile shows the query executed, so no cached result was returned."
-      },
-      {
-        "texto_opcion": "The disk cache held local copies of the files run 1 read, and use_cached_result does not disable it",
+        "texto_opcion": "No disk cache speedup, because the disk cache is a Databricks feature, not part of the Delta Lake protocol",
         "es_correcta": true,
-        "explicacion": "use_cached_result controls the result cache only; the disk cache still serves the data files from local SSD."
+        "explicacion": "The disk cache, formerly called the Delta cache, is a proprietary Databricks feature; it was renamed to avoid the impression that it is part of Delta Lake."
       },
       {
-        "texto_opcion": "The Databricks SQL UI cache returned run 1's results",
+        "texto_opcion": "The same speedup, because any Delta Lake reader caches files from the transaction log",
         "es_correcta": false,
-        "explicacion": "The UI cache shows past results in the UI; it does not speed up an executing query."
+        "explicacion": "Delta Lake readers do not include the Databricks disk cache."
       },
       {
-        "texto_opcion": "SET use_cached_result = false loads the table into the Spark cache",
+        "texto_opcion": "The same speedup, provided the open-source workers have local SSDs",
         "es_correcta": false,
-        "explicacion": "The setting only disables result caching; it does not load anything into memory."
+        "explicacion": "Local SSDs alone do not provide the Databricks disk cache."
+      },
+      {
+        "texto_opcion": "A larger speedup, because open-source Spark caches query results instead of files",
+        "es_correcta": false,
+        "explicacion": "Open-source Spark has no automatic result cache of this kind; the Spark cache is manual."
       }
     ],
     "tags": [
       "5.3",
-      "Disk cache",
-      "Result cache",
-      "Benchmarking"
+      "Disk cache"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/user/queries/query-caching",
       "https://docs.databricks.com/aws/en/optimizations/disk-cache"
     ]
   },
   {
-    "pregunta": "A performance engineer must measure cold-read performance on a classic cluster with SSD-backed workers. Many queries already ran, so most data files are in the disk cache.\n\nWhich action ensures the benchmark starts with an empty disk cache?",
+    "pregunta": "Before a morning demo, an engineer wants the files of a large fact table already in the disk cache of a pro SQL warehouse that started a few minutes ago. A colleague suggests running CACHE SELECT on the table.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Run CLEAR CACHE",
-        "es_correcta": false,
-        "explicacion": "CLEAR CACHE removes Spark cache entries, not the disk cache."
-      },
-      {
-        "texto_opcion": "Run UNCACHE TABLE on each table",
-        "es_correcta": false,
-        "explicacion": "UNCACHE TABLE affects the Spark cache only."
-      },
-      {
-        "texto_opcion": "Toggle spark.databricks.io.cache.enabled off and on",
-        "es_correcta": false,
-        "explicacion": "Disabling the cache does not drop data already stored locally."
-      },
-      {
-        "texto_opcion": "Restart the cluster",
+        "texto_opcion": "Run the demo's representative queries once, because files are cached automatically on first read",
         "es_correcta": true,
-        "explicacion": "The disk cache is evicted automatically by LRU or on file changes, and manually by restarting the cluster."
+        "explicacion": "The disk cache is populated automatically when files are first read; on SQL warehouses CACHE SELECT is ignored in favor of an enhanced disk caching algorithm."
+      },
+      {
+        "texto_opcion": "Run CACHE SELECT as suggested, because it loads the files into the disk cache",
+        "es_correcta": false,
+        "explicacion": "CACHE SELECT is ignored on SQL warehouses."
+      },
+      {
+        "texto_opcion": "Rely on the remote result cache to keep the table's files across restarts",
+        "es_correcta": false,
+        "explicacion": "The result cache stores query results, not data files."
+      },
+      {
+        "texto_opcion": "Enable the disk cache in the warehouse's Spark configuration",
+        "es_correcta": false,
+        "explicacion": "Warehouses use the disk cache automatically; it is empty only because the files have not been read yet."
       }
     ],
     "tags": [
       "5.3",
       "Disk cache",
-      "Eviction"
+      "SQL warehouse"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/optimizations/disk-cache"
+      "https://docs.databricks.com/aws/en/optimizations/disk-cache",
+      "https://docs.databricks.com/aws/en/sql/user/queries/query-caching"
     ]
   },
   {

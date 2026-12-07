@@ -239,22 +239,22 @@
     "pregunta": "Auto Loader ingests vendor CSV files into Bronze with schema inference and a `cloudFiles.schemaLocation`. Analysts need `amount` as DECIMAL(12,2) no matter which files are sampled. A few rows contain values such as `N/A` in `amount`; those rows must still load with the raw value kept for review. Which configuration meets the requirements?",
     "opciones": [
       {
-        "texto_opcion": "Provide the full schema with `.schema(...)` and use `DROPMALFORMED` mode",
+        "texto_opcion": "Provide the full schema with `.schema(...)` and use `DROPMALFORMED` mode for bad rows",
         "es_correcta": false,
         "explicacion": "DROPMALFORMED drops the bad rows, so the raw values are not kept for review."
       },
       {
-        "texto_opcion": "Set `cloudFiles.schemaHints` to `amount DECIMAL(12,2)` and rely on the `_rescued_data` column",
+        "texto_opcion": "Set `cloudFiles.schemaHints` to `amount DECIMAL(12,2)` and rely on `_rescued_data`",
         "es_correcta": true,
         "explicacion": "Schema hints fix the type of known columns during inference, and values that do not match the type are placed in the rescued data column instead of dropping the row."
       },
       {
-        "texto_opcion": "Set `cloudFiles.inferColumnTypes` to true so Spark picks a numeric type",
+        "texto_opcion": "Set `cloudFiles.inferColumnTypes` to true so Spark picks a numeric type for `amount`",
         "es_correcta": false,
         "explicacion": "Inferred types depend on the sampled files, so the type of amount is not guaranteed to be DECIMAL(12,2)."
       },
       {
-        "texto_opcion": "Set `cloudFiles.schemaEvolutionMode` to `none` so the type never changes",
+        "texto_opcion": "Set `cloudFiles.schemaEvolutionMode` to `none` so the inferred type never changes",
         "es_correcta": false,
         "explicacion": "none only stops schema evolution; it does not set amount to DECIMAL(12,2)."
       }
@@ -340,22 +340,22 @@
     "pregunta": "A SQL-only analytics engineering team must continuously ingest JSON events from a Kafka topic into a governed table. They do not write Python. Which approach fits?",
     "opciones": [
       {
-        "texto_opcion": "A streaming table defined with `CREATE OR REFRESH STREAMING TABLE ... AS SELECT ... FROM STREAM read_kafka(...)`",
+        "texto_opcion": "A streaming table: `CREATE OR REFRESH STREAMING TABLE ... FROM STREAM read_kafka(...)`",
         "es_correcta": true,
         "explicacion": "read_kafka supports streaming ingestion in SQL through streaming tables or Lakeflow pipelines, and the value can be parsed in the SELECT."
       },
       {
-        "texto_opcion": "A materialized view over `read_kafka(...)` refreshed every minute",
+        "texto_opcion": "A materialized view over `read_kafka(...)` that is refreshed every minute from the topic",
         "es_correcta": false,
         "explicacion": "A materialized view recomputes its result from the source and is not the incremental ingestion pattern for an append-only message bus; streaming tables are."
       },
       {
-        "texto_opcion": "A `COPY INTO` statement that points at the Kafka bootstrap servers",
+        "texto_opcion": "A `COPY INTO` statement that points at the Kafka bootstrap servers and topic",
         "es_correcta": false,
         "explicacion": "COPY INTO loads files from cloud storage; it cannot read from Kafka."
       },
       {
-        "texto_opcion": "A batch `SELECT * FROM read_kafka(...)` scheduled hourly in a SQL warehouse",
+        "texto_opcion": "A batch `SELECT * FROM read_kafka(...)` scheduled hourly on a SQL warehouse, inserting into the table",
         "es_correcta": false,
         "explicacion": "A batch read_kafka query keeps no checkpoint, so each run reads the configured offset range again (earliest to latest by default) instead of only new messages."
       }
@@ -482,7 +482,7 @@
         "explicacion": "The change data feed exposes inserts, updates and deletes as rows with a _change_type column, and Databricks recommends streaming from it rather than from the table when changes must propagate."
       },
       {
-        "texto_opcion": "Stream from the table with `skipChangeCommits` set to true",
+        "texto_opcion": "Stream from the table with `skipChangeCommits` set to true so MERGE commits do not fail it",
         "es_correcta": false,
         "explicacion": "skipChangeCommits ignores commits that update or delete rows, so those changes never reach Gold."
       },
@@ -492,7 +492,7 @@
         "explicacion": "A plain Delta streaming source accepts only appends and fails when an UPDATE, DELETE or MERGE modifies the source."
       },
       {
-        "texto_opcion": "Run a nightly batch read of the full table and overwrite Gold",
+        "texto_opcion": "Run a nightly batch read of the full Silver table and overwrite the Gold table",
         "es_correcta": false,
         "explicacion": "This reprocesses the whole table each time instead of processing only the changes incrementally."
       }
@@ -584,17 +584,17 @@
         "explicacion": "read_files reads files from a path and returns them in tabular form, inferring a unified schema, without creating a table."
       },
       {
-        "texto_opcion": "`COPY INTO` a temporary table and query it afterwards",
+        "texto_opcion": "`COPY INTO` a temporary table and query that table afterwards to inspect it",
         "es_correcta": false,
         "explicacion": "COPY INTO loads data into an existing table, which the analyst wants to avoid."
       },
       {
-        "texto_opcion": "`CREATE OR REFRESH STREAMING TABLE` with `STREAM read_files(...)`",
+        "texto_opcion": "`CREATE OR REFRESH STREAMING TABLE` with `STREAM read_files(...)` over the volume path",
         "es_correcta": false,
         "explicacion": "A streaming table creates and maintains a table; it is meant for ingestion, not a quick look."
       },
       {
-        "texto_opcion": "`SELECT * FROM read_kafka(...)` pointed at the volume path",
+        "texto_opcion": "`SELECT * FROM read_kafka(...)` with its source pointed at the volume path",
         "es_correcta": false,
         "explicacion": "read_kafka reads from a Kafka cluster, not from files in a volume."
       }

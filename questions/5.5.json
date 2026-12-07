@@ -3,22 +3,22 @@
     "pregunta": "In a query profile, the scan of a large Delta table shows that 9,800 of 10,000 files were read for a query that filters on customer_id = 42.\n\nWhat does this most likely indicate?",
     "opciones": [
       {
-        "texto_opcion": "The disk cache served most files, so they are counted as read",
+        "texto_opcion": "The disk cache served most files, so they are counted as files read",
         "es_correcta": false,
         "explicacion": "Cache hits do not change how many files survive pruning."
       },
       {
-        "texto_opcion": "Data skipping is ineffective for customer_id: the layout or statistics do not let files be pruned on it",
+        "texto_opcion": "Data skipping is not working for customer_id with the current layout",
         "es_correcta": true,
         "explicacion": "Reading almost every file for a selective filter means per-file statistics could not exclude files, typically because the data is not clustered on the column or lacks statistics."
       },
       {
-        "texto_opcion": "Photon was disabled, so file statistics were ignored",
+        "texto_opcion": "Photon was disabled, so per-file statistics were ignored by the scan",
         "es_correcta": false,
         "explicacion": "Data skipping with file statistics does not depend on Photon."
       },
       {
-        "texto_opcion": "The table is too small for data skipping",
+        "texto_opcion": "The table is too small for data skipping to prune any files",
         "es_correcta": false,
         "explicacion": "A 10,000-file table is not too small; the layout prevents pruning."
       }
@@ -36,22 +36,22 @@
     "pregunta": "A query profile shows a large shuffle on both sides of a join followed by a sort merge join, although one side is only a few MB after filtering.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Disable AQE so the planner keeps its original choice",
+        "texto_opcion": "Disable AQE so the planner keeps the join strategy it chose before running",
         "es_correcta": false,
         "explicacion": "AQE is what can switch a sort merge join to a broadcast hash join at runtime."
       },
       {
-        "texto_opcion": "Increase spark.sql.shuffle.partitions",
+        "texto_opcion": "Increase spark.sql.shuffle.partitions so each shuffle task is smaller",
         "es_correcta": false,
         "explicacion": "More partitions still shuffle both sides; a broadcast join avoids the large shuffle."
       },
       {
-        "texto_opcion": "Make sure statistics are current and AQE is on, or add a BROADCAST hint for the small side",
+        "texto_opcion": "Keep statistics current and AQE on, or add a BROADCAST hint on the small side",
         "es_correcta": true,
         "explicacion": "With accurate size information the small side can be broadcast, avoiding the shuffle of the large side; a BROADCAST hint forces this."
       },
       {
-        "texto_opcion": "Rewrite the join as a CROSS JOIN with a filter",
+        "texto_opcion": "Rewrite the join as a CROSS JOIN followed by a filter on the key",
         "es_correcta": false,
         "explicacion": "A cross join is far more expensive than a broadcast hash join."
       }
@@ -133,7 +133,7 @@
     ]
   },
   {
-    "pregunta": "Every weekday between 9:00 and 9:30, dashboard queries on a Pro SQL warehouse (Medium, min 1 / max 1 cluster) take about 45 seconds; the same queries take 6 seconds in the afternoon. The query details show most of the time spent queued, and the EXCESSIVE_QUEUE_TIME insight appears.\n\nWhat should the engineer change?",
+    "pregunta": "Every weekday between 9:00 and 9:30, dashboard queries on a Pro SQL warehouse (Medium, min 1 / max 1 cluster) take about 45 seconds; the same queries take 6 seconds in the afternoon. The query details show that most of the time is spent waiting in the queue.\n\nWhat should the engineer change?",
     "opciones": [
       {
         "texto_opcion": "Increase the warehouse size from Medium to Large",
@@ -198,53 +198,54 @@
     ]
   },
   {
-    "pregunta": "A query joins orders (2 million rows) to promotions (40,000 rows) on region. The profile shows the join outputting 3.1 billion rows and dominating time spent, and the details panel lists an insight.\n\nWhich insight and remedy apply?",
+    "pregunta": "A query joins orders (2 million rows) to promotions (40,000 rows) on region alone. The query profile shows the join outputting 3.1 billion rows and dominating the time spent.\n\nWhat is the problem, and what should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "DATA_SKEW; salt the region key",
-        "es_correcta": false,
-        "explicacion": "The problem is the join multiplying rows, not uneven distribution."
-      },
-      {
-        "texto_opcion": "REDUNDANT_JOIN; remove the join",
-        "es_correcta": false,
-        "explicacion": "The join changes the row count, so it is not redundant."
-      },
-      {
-        "texto_opcion": "SELECTIVE_JOIN; add filters below the join",
-        "es_correcta": false,
-        "explicacion": "SELECTIVE_JOIN is when a join outputs far fewer rows than it reads."
-      },
-      {
-        "texto_opcion": "EXPLODING_JOIN; tighten the join condition or reduce the input rows",
+        "texto_opcion": "An exploding join; make the join condition more selective or reduce the input rows",
         "es_correcta": true,
-        "explicacion": "EXPLODING_JOIN flags joins that produce far more rows than they read; the fix is a more selective condition or fewer input rows."
+        "explicacion": "A join that produces far more rows than it reads is an exploding join; the recommendation is to tighten the join condition or reduce the rows from both inputs."
+      },
+      {
+        "texto_opcion": "Data skew on region; salt the region key",
+        "es_correcta": false,
+        "explicacion": "Salting balances uneven work, but the problem here is the join multiplying rows."
+      },
+      {
+        "texto_opcion": "A redundant join; remove it from the query",
+        "es_correcta": false,
+        "explicacion": "The join changes the row count dramatically, so it is not redundant."
+      },
+      {
+        "texto_opcion": "Too few shuffle partitions; increase spark.sql.shuffle.partitions",
+        "es_correcta": false,
+        "explicacion": "More partitions spread the work but still produce billions of unwanted rows."
       }
     ],
     "tags": [
       "5.5",
-      "Performance insights",
+      "Query profile",
       "Joins"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/user/queries/performance-insights"
+      "https://docs.databricks.com/aws/en/sql/user/queries/performance-insights",
+      "https://docs.databricks.com/aws/en/sql/user/queries/query-profile"
     ]
   },
   {
-    "pregunta": "A query joins an 8-billion-row events table with devices and then applies WHERE e.event_type = 'purchase' AND d.country = 'BR'. The profile shows the join reading billions of rows but outputting only a few hundred thousand, and the SELECTIVE_JOIN insight appears.\n\nWhat is the recommended fix?",
+    "pregunta": "A query joins an 8-billion-row events table to a 2,000-row list of flagged devices, but the report only needs the last 7 days of events. The profile shows the join reading billions of rows and outputting a few thousand.\n\nWhat is the recommended fix?",
     "opciones": [
       {
-        "texto_opcion": "Filter both inputs to the needed subset before the join",
+        "texto_opcion": "Filter events to the last 7 days before joining",
         "es_correcta": true,
-        "explicacion": "SELECTIVE_JOIN recommends adding filters before the join to reduce its input rows."
+        "explicacion": "When a join outputs far fewer rows than it reads, Databricks recommends adding filters before the join to reduce its input rows."
       },
       {
-        "texto_opcion": "Add a BROADCAST(events) hint",
+        "texto_opcion": "Add a BROADCAST(events) hint to the join",
         "es_correcta": false,
         "explicacion": "Broadcasting the 8-billion-row side would be very expensive."
       },
       {
-        "texto_opcion": "Increase the warehouse size",
+        "texto_opcion": "Increase the SQL warehouse size",
         "es_correcta": false,
         "explicacion": "More resources still process billions of unnecessary rows."
       },
@@ -264,25 +265,25 @@
     ]
   },
   {
-    "pregunta": "main.iot.readings is an external Delta table with 60 columns. Queries filter on device_serial (column 45). The profile shows almost every file read and the COVERAGE_STATS_DELTA insight with status Unavailable.\n\nWhat should the engineer do?",
+    "pregunta": "main.iot.readings is an external Delta table with 60 columns. Queries filter on device_serial, one of the last columns in the schema. The profile shows almost every file read, and the performance insight reports that data skipping statistics are unavailable for that filter.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Run OPTIMIZE ... ZORDER BY (device_serial) without changing statistics settings",
-        "es_correcta": false,
-        "explicacion": "Z-ordering is ineffective on a column without statistics."
-      },
-      {
-        "texto_opcion": "Add device_serial to delta.dataSkippingStatsColumns, then run ANALYZE TABLE ... COMPUTE DELTA STATISTICS",
+        "texto_opcion": "Configure statistics collection to include device_serial, then recompute statistics for the table",
         "es_correcta": true,
-        "explicacion": "External tables collect statistics on the first 32 columns by default; adding the column and recomputing gives existing files statistics for skipping."
+        "explicacion": "External tables collect file statistics on the first 32 columns by default; adding the column to the statistics columns and recomputing gives existing files statistics for skipping."
       },
       {
-        "texto_opcion": "Only set delta.dataSkippingStatsColumns; existing files get statistics automatically",
+        "texto_opcion": "Run OPTIMIZE ... ZORDER BY (device_serial) without other changes",
         "es_correcta": false,
-        "explicacion": "Changing the property affects future writes only; existing files need a recompute."
+        "explicacion": "Z-ordering on a column without statistics is ineffective."
       },
       {
-        "texto_opcion": "Increase the warehouse size",
+        "texto_opcion": "Rely on the disk cache to make the full scans faster",
+        "es_correcta": false,
+        "explicacion": "Caching speeds up repeated reads but does not let the query skip files."
+      },
+      {
+        "texto_opcion": "Increase the SQL warehouse size",
         "es_correcta": false,
         "explicacion": "More compute still reads every file."
       }
@@ -298,7 +299,7 @@
     ]
   },
   {
-    "pregunta": "sales.orders is liquid clustered by order_id (BIGINT) and has file statistics on it. A BI tool generates:\n\n```sql\nSELECT * FROM sales.orders\nWHERE CAST(order_id AS STRING) = '9918273645';\n```\n\nThe profile shows nearly all files read and COVERAGE_STATS_DELTA with status Unused. What is the fix?",
+    "pregunta": "sales.orders is liquid clustered by order_id (BIGINT) and has file statistics on it. A BI tool generates:\n\n```sql\nSELECT * FROM sales.orders\nWHERE CAST(order_id AS STRING) = '9918273645';\n```\n\nThe profile shows nearly all files read, and the insight reports that statistics cannot be used for this filter. What is the fix?",
     "opciones": [
       {
         "texto_opcion": "Run OPTIMIZE FULL so equality filters use clustering",
@@ -308,7 +309,7 @@
       {
         "texto_opcion": "Compare order_id to a BIGINT literal instead of casting the column",
         "es_correcta": true,
-        "explicacion": "Unused means statistics cannot be used because the filter converts the column's data type; filtering on the native type enables skipping."
+        "explicacion": "Statistics cannot be used because the filter converts the column's data type; filtering on the native type enables skipping."
       },
       {
         "texto_opcion": "Run ANALYZE TABLE ... COMPUTE DELTA STATISTICS",
@@ -331,7 +332,7 @@
     ]
   },
   {
-    "pregunta": "main.web.clicks is liquid clustered by (event_date, site_id). A dashboard query filters only on session_id and browser, and its profile shows most files read plus the COVERAGE_FILTER_KEYS_CLUSTERING insight. The analyst cannot change the table.\n\nWhat should the analyst do?",
+    "pregunta": "main.web.clicks is liquid clustered by (event_date, site_id). A dashboard query filters only on session_id and browser, and its profile shows most files read because no filter uses the clustering keys. The analyst cannot change the table.\n\nWhat should the analyst do?",
     "opciones": [
       {
         "texto_opcion": "Add filters on the clustering keys, such as an event_date range",
@@ -364,7 +365,7 @@
     ]
   },
   {
-    "pregunta": "A 3 TB managed table is partitioned by ingest_date and store_id, producing tens of thousands of small partitions. Predictive optimization is enabled, yet query profiles show the DATA_FILE_SIZE insight with scans reading huge numbers of small files.\n\nWhat is the recommended fix?",
+    "pregunta": "A 3 TB managed table is partitioned by ingest_date and store_id, producing tens of thousands of small partitions. Predictive optimization is enabled, yet query profiles show scans reading huge numbers of small files.\n\nWhat is the recommended fix?",
     "opciones": [
       {
         "texto_opcion": "Add the partition columns to delta.dataSkippingStatsColumns",
@@ -431,7 +432,7 @@
     ]
   },
   {
-    "pregunta": "A SQL warehouse query aggregates payments by merchant_id. The profile shows the aggregation dominating time spent, and the DATA_SKEW insight appears. A few marketplace merchants account for most rows.\n\nWhat is the documented remedy?",
+    "pregunta": "A SQL warehouse query aggregates payments by merchant_id. The profile shows the aggregation dominating time spent, with a few tasks running far longer than the rest. A few marketplace merchants account for most rows.\n\nWhat is the documented remedy?",
     "opciones": [
       {
         "texto_opcion": "Increase the warehouse's maximum number of clusters",
@@ -446,7 +447,7 @@
       {
         "texto_opcion": "Review the data distribution, then use key salting or pre-aggregation",
         "es_correcta": true,
-        "explicacion": "DATA_SKEW recommends salting or pre-aggregation to balance the workload across tasks."
+        "explicacion": "For data skew, Databricks recommends salting or pre-aggregation to balance the workload across tasks."
       },
       {
         "texto_opcion": "Run OPTIMIZE to compact small files",
@@ -467,17 +468,17 @@
     "pregunta": "An engineer wants to analyze a dashboard query that returned instantly, but the query history shows 'Query profile is not available' for that run.\n\nWhat is the most likely reason, and how can they get a profile?",
     "opciones": [
       {
-        "texto_opcion": "The engineer lacks SELECT on the tables; request access",
+        "texto_opcion": "The engineer lacks SELECT on the tables; request access and reopen it",
         "es_correcta": false,
         "explicacion": "Missing profiles are not caused by table privileges."
       },
       {
-        "texto_opcion": "Profiles are kept only for 24 hours; rerun tomorrow",
+        "texto_opcion": "Profiles are kept only for 24 hours; rerun the dashboard tomorrow",
         "es_correcta": false,
         "explicacion": "The run is recent; the issue is how it was served."
       },
       {
-        "texto_opcion": "The result came from the query cache; make a trivial change to the query and rerun it",
+        "texto_opcion": "It was served from the query cache; change the query slightly and rerun",
         "es_correcta": true,
         "explicacion": "Queries served from the query cache have no profile; changing the query slightly, such as the LIMIT, bypasses the cache."
       },
@@ -500,22 +501,22 @@
     "pregunta": "To check whether AQE switched join strategies or coalesced shuffle partitions, an engineer runs SQL EXPLAIN on the statement, sees a plain sort merge join, and concludes AQE did nothing.\n\nWhy is this conclusion unreliable?",
     "opciones": [
       {
-        "texto_opcion": "SQL EXPLAIN does not run the query, so it shows only the initial plan before AQE re-optimizes",
+        "texto_opcion": "SQL EXPLAIN does not run the query, so it shows only the initial plan",
         "es_correcta": true,
         "explicacion": "AQE changes the plan during execution; the Spark UI or DataFrame.explain() after the run shows the current or final plan."
       },
       {
-        "texto_opcion": "AQE applies only to streaming queries",
+        "texto_opcion": "AQE applies only to streaming queries, not to batch SQL",
         "es_correcta": false,
         "explicacion": "AQE does not apply to streaming queries; it applies to batch queries with exchanges or subqueries."
       },
       {
-        "texto_opcion": "AQE is disabled by default",
+        "texto_opcion": "AQE is disabled by default, so it never changes a plan",
         "es_correcta": false,
         "explicacion": "AQE is enabled by default."
       },
       {
-        "texto_opcion": "EXPLAIN hides all join nodes",
+        "texto_opcion": "EXPLAIN hides join nodes, so the join strategy is not shown",
         "es_correcta": false,
         "explicacion": "EXPLAIN shows join nodes, but only of the initial plan."
       }
@@ -530,7 +531,7 @@
     ]
   },
   {
-    "pregunta": "A nightly report runs SELECT * on a table with 150 columns, although it uses only 6 of them. Its profile shows a slow scan reading many bytes, and the WIDE_PROJECTION insight appears.\n\nWhat should the engineer do?",
+    "pregunta": "A nightly report runs SELECT * on a table with 150 columns, although it uses only 6 of them. Its profile shows a slow scan reading many bytes.\n\nWhat should the engineer do?",
     "opciones": [
       {
         "texto_opcion": "Add a BROADCAST hint to the scan",
@@ -550,7 +551,7 @@
       {
         "texto_opcion": "Select only the 6 needed columns instead of SELECT *",
         "es_correcta": true,
-        "explicacion": "WIDE_PROJECTION recommends projecting only needed columns to reduce bytes read."
+        "explicacion": "Databricks recommends projecting only needed columns to reduce bytes read."
       }
     ],
     "tags": [
@@ -562,25 +563,25 @@
     ]
   },
   {
-    "pregunta": "A five-table join is far slower than expected. Its profile shows the COVERAGE_STATS_OPTIMIZER insight, and EXPLAIN shows missing statistics for two of the tables. Predictive optimization is not enabled on them.\n\nWhat is the recommended remedy?",
+    "pregunta": "A five-table join is far slower than expected. Its profile reports missing optimizer statistics, and EXPLAIN confirms none exist for two of the tables. Predictive optimization is not enabled on them.\n\nWhat is the recommended remedy?",
     "opciones": [
       {
-        "texto_opcion": "Disable the cost-based optimizer",
+        "texto_opcion": "Disable the cost-based optimizer for this query",
         "es_correcta": false,
         "explicacion": "Disabling the CBO is only for mitigating specific planning issues caused by statistics."
       },
       {
-        "texto_opcion": "Run ANALYZE TABLE ... COMPUTE STATISTICS FOR ALL COLUMNS on those tables",
+        "texto_opcion": "Run ANALYZE TABLE ... COMPUTE STATISTICS on those tables",
         "es_correcta": true,
-        "explicacion": "The cost-based optimizer relies on table and column statistics to choose join order and strategy; ANALYZE TABLE collects them."
+        "explicacion": "The cost-based optimizer relies on table and column statistics to choose join order and strategy; ANALYZE TABLE (for example with FOR ALL COLUMNS) collects them."
       },
       {
-        "texto_opcion": "Run OPTIMIZE on the tables",
+        "texto_opcion": "Run OPTIMIZE to compact files on those tables",
         "es_correcta": false,
         "explicacion": "Compaction does not provide optimizer statistics."
       },
       {
-        "texto_opcion": "Add BROADCAST hints on every join",
+        "texto_opcion": "Add BROADCAST hints on every join in the query",
         "es_correcta": false,
         "explicacion": "Blanket hints can force poor plans; collecting statistics lets the optimizer choose."
       }
@@ -628,25 +629,25 @@
     ]
   },
   {
-    "pregunta": "A reporting view runs orders o LEFT JOIN customers c ON o.customer_id = c.customer_id, but the dashboard selects only columns from orders. The profile shows the join and a shuffle of customers taking significant time, and the REDUNDANT_JOIN insight appears.\n\nWhat is the recommended fix?",
+    "pregunta": "A reporting view runs orders o LEFT JOIN customers c ON o.customer_id = c.customer_id, but the dashboard selects only columns from orders. The profile shows the join and a shuffle of customers taking significant time, while the join does not change the row count of orders.\n\nWhat is the recommended fix?",
     "opciones": [
       {
-        "texto_opcion": "Remove the join, or declare a primary key or unique constraint on customers.customer_id",
+        "texto_opcion": "Remove the join, or declare a primary key on customers.customer_id",
         "es_correcta": true,
-        "explicacion": "REDUNDANT_JOIN recommends removing the join or applying primary key or unique constraints."
+        "explicacion": "For a redundant outer join, Databricks recommends removing the join or applying primary key or unique constraints."
       },
       {
-        "texto_opcion": "Add a BROADCAST(c) hint",
+        "texto_opcion": "Add a BROADCAST(c) hint so the customers side is not shuffled",
         "es_correcta": false,
         "explicacion": "This makes an unnecessary join cheaper instead of eliminating it."
       },
       {
-        "texto_opcion": "Convert the outer join to an inner join",
+        "texto_opcion": "Convert the outer join to an inner join to cut rows",
         "es_correcta": false,
         "explicacion": "An inner join can change the row count, altering results."
       },
       {
-        "texto_opcion": "Run ANALYZE TABLE customers",
+        "texto_opcion": "Run ANALYZE TABLE customers so the optimizer picks a cheaper strategy",
         "es_correcta": false,
         "explicacion": "Statistics may change strategy but the join is still unnecessary."
       }
@@ -661,39 +662,42 @@
     ]
   },
   {
-    "pregunta": "While examining a query profile, an engineer notices that some operations expected from the plan do not appear in the DAG, and some additional metrics are missing. They own the query.\n\nWhat should they do?",
+    "pregunta": "A sort-merge join on customer_id is slow. In the query profile, one task of the join stage processes about 40% of all rows and runs far longer than the other tasks, which finish quickly.\n\nWhat does this most likely indicate?",
     "opciones": [
       {
-        "texto_opcion": "Request CAN MANAGE on the SQL warehouse",
-        "es_correcta": false,
-        "explicacion": "As the owner they already see the profile; the hidden operations are a display setting."
-      },
-      {
-        "texto_opcion": "Enable verbose mode in the query profile",
+        "texto_opcion": "Data skew: a few customer_id values hold a disproportionate share of rows",
         "es_correcta": true,
-        "explicacion": "By default metrics for some operations are hidden; verbose mode shows all operations and additional metrics."
+        "explicacion": "Uneven work across tasks indicates skew; AQE can split skewed sort-merge join partitions, and salting or pre-aggregation balance the workload."
       },
       {
-        "texto_opcion": "Rerun with SET use_cached_result = false",
+        "texto_opcion": "An exploding join that outputs more rows than it reads",
         "es_correcta": false,
-        "explicacion": "The query clearly executed, since a profile exists."
+        "explicacion": "An exploding join shows a high output row count, not one oversized task."
       },
       {
-        "texto_opcion": "Download the profile as JSON",
+        "texto_opcion": "Too few shuffle partitions for the data volume",
         "es_correcta": false,
-        "explicacion": "Exporting does not reveal hidden operations; verbose mode does."
+        "explicacion": "Too few partitions would make all tasks large, not one task far larger than the rest."
+      },
+      {
+        "texto_opcion": "Missing file statistics that prevent data skipping",
+        "es_correcta": false,
+        "explicacion": "Statistics affect how many files the scan reads, not how rows are spread across join tasks."
       }
     ],
     "tags": [
       "5.5",
-      "Query profile"
+      "Query profile",
+      "Skew",
+      "Joins"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/sql/user/queries/query-profile"
+      "https://docs.databricks.com/aws/en/optimizations/aqe",
+      "https://docs.databricks.com/aws/en/sql/user/queries/performance-insights"
     ]
   },
   {
-    "pregunta": "A nightly report on a SQL warehouse runs SELECT * over a tickets table that includes a large transcript STRING column and an attachments ARRAY column, then sorts and aggregates by account_id. The profile shows these operators spilling to disk, and the DATA_SPILL insight appears.\n\nWhat is the recommended remedy?",
+    "pregunta": "A nightly report on a SQL warehouse runs SELECT * over a tickets table that includes a large transcript STRING column and an attachments ARRAY column, then sorts and aggregates by account_id. The profile shows these operators spilling to disk.\n\nWhat is the recommended remedy?",
     "opciones": [
       {
         "texto_opcion": "Increase the warehouse's maximum number of clusters",
@@ -701,17 +705,17 @@
         "explicacion": "More clusters spread concurrent queries; they do not add memory to this query."
       },
       {
-        "texto_opcion": "Run ANALYZE TABLE ... COMPUTE DELTA STATISTICS",
+        "texto_opcion": "Run ANALYZE TABLE ... COMPUTE DELTA STATISTICS on tickets",
         "es_correcta": false,
         "explicacion": "Statistics help file skipping, not the memory needed by the sort."
       },
       {
-        "texto_opcion": "Increase the warehouse size and project only needed columns, dropping large ones",
+        "texto_opcion": "Use a larger warehouse and select only needed columns",
         "es_correcta": true,
-        "explicacion": "DATA_SPILL recommends a larger warehouse for more memory and reducing rows, columns or large column sizes."
+        "explicacion": "For spill, Databricks recommends a larger warehouse for more memory and reducing rows, columns or large column sizes."
       },
       {
-        "texto_opcion": "Run OPTIMIZE on the table",
+        "texto_opcion": "Run OPTIMIZE on the tickets table before the report",
         "es_correcta": false,
         "explicacion": "File compaction does not reduce the memory needed by the sort and aggregate."
       }

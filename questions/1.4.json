@@ -104,12 +104,12 @@
     "pregunta": "A triggered pipeline loads Silver tables each morning. An engineer starts it by clicking Run now in the pipeline editor. After a transient error the update failed without retrying, and the compute stayed up for two hours. How should the production pipeline be started instead?",
     "opciones": [
       {
-        "texto_opcion": "From a scheduled Lakeflow Jobs pipeline task (or the Pipelines API), which uses automatic retry and restart behavior",
+        "texto_opcion": "From a scheduled pipeline task in Lakeflow Jobs (or the API), which retries recoverable errors",
         "es_correcta": true,
         "explicacion": "Updates started from Jobs or the API retry recoverable errors and restart the cluster when needed; editor runs of triggered pipelines use fast-start, debugging-focused behavior."
       },
       {
-        "texto_opcion": "From the editor again, but with serverless enabled, which always retries failed updates",
+        "texto_opcion": "From the editor again, but with serverless compute enabled, which always retries failed updates",
         "es_correcta": false,
         "explicacion": "Retry behavior depends on how the update is started, not on whether compute is serverless."
       },
@@ -119,7 +119,7 @@
         "explicacion": "The pipeline must stay triggered; continuous mode keeps compute running all the time."
       },
       {
-        "texto_opcion": "Run a full refresh each morning so that failed updates are rebuilt automatically",
+        "texto_opcion": "Run a full refresh each morning so that any failed update is rebuilt automatically on the next run",
         "es_correcta": false,
         "explicacion": "A full refresh reprocesses all data and does not add retries."
       }
@@ -171,22 +171,22 @@
     "pregunta": "A streaming table `events` in a Lakeflow pipeline ingests Kafka topics for the EU and US regions. More regional topics will be added later, and Kafka keeps only 7 days of data, so the table must not be fully refreshed. Which design lets the team add a region without a full refresh?",
     "opciones": [
       {
-        "texto_opcion": "Create the streaming table once and write to it with one append flow per region, adding a new append flow for each new topic",
+        "texto_opcion": "One streaming table fed by one append flow per region, adding a new append flow for each new topic",
         "es_correcta": true,
         "explicacion": "Multiple append flows can write to one streaming table, and a flow can be added later without a full refresh of the target."
       },
       {
-        "texto_opcion": "A single `@dp.table` whose query unions all topics, editing the union for each new region",
+        "texto_opcion": "A single `@dp.table` whose query unions all topics, editing the union whenever a region is added",
         "es_correcta": false,
         "explicacion": "Changing the query of a single streaming flow can require a full refresh, which would lose data beyond Kafka's retention."
       },
       {
-        "texto_opcion": "A materialized view over all regional topics",
+        "texto_opcion": "A materialized view that unions all of the regional Kafka topics",
         "es_correcta": false,
         "explicacion": "A materialized view recomputes from its sources, which cannot work when Kafka keeps only 7 days."
       },
       {
-        "texto_opcion": "A separate pipeline per region writing to the same table",
+        "texto_opcion": "A separate pipeline per region, each writing its topic into the same `events` table",
         "es_correcta": false,
         "explicacion": "A table is managed by a single pipeline; multiple flows in one pipeline are the documented way to combine sources."
       }
@@ -308,22 +308,22 @@
     "pregunta": "In a Lakeflow pipeline, `silver_orders` must process only rows newly appended to the streaming table `bronze_orders` on each update, instead of re-reading the whole table. How should `silver_orders` read its source?",
     "opciones": [
       {
-        "texto_opcion": "Define `silver_orders` as a streaming table that reads `bronze_orders` as a stream (`spark.readStream.table` or `STREAM(bronze_orders)` in SQL)",
+        "texto_opcion": "As a streaming table reading `bronze_orders` as a stream (`spark.readStream.table` or `STREAM(...)`)",
         "es_correcta": true,
         "explicacion": "A streaming read processes only new appended data since the last update, tracked by the flow's checkpoint."
       },
       {
-        "texto_opcion": "Define it as a materialized view with `spark.read.table(\"bronze_orders\")`",
+        "texto_opcion": "As a materialized view that reads it with `spark.read.table(\"bronze_orders\")`",
         "es_correcta": false,
         "explicacion": "A materialized view computes its result from the full source; it is not an append-only incremental read."
       },
       {
-        "texto_opcion": "Use `spark.read.table` and filter on `ingest_time > current_date()`",
+        "texto_opcion": "With `spark.read.table` and a filter on `ingest_time > current_date()` to keep only new rows",
         "es_correcta": false,
         "explicacion": "A time filter is fragile: it can miss or duplicate rows and still scans the table."
       },
       {
-        "texto_opcion": "Use Auto Loader on the `bronze_orders` table's storage location",
+        "texto_opcion": "With Auto Loader pointed at the storage location of the `bronze_orders` table",
         "es_correcta": false,
         "explicacion": "Auto Loader ingests files from cloud storage; Delta tables should be read as streaming sources directly."
       }
@@ -343,22 +343,22 @@
     "pregunta": "An Auto Loader stream normally receives a few hundred files per hour, but after an outage 300,000 files land at once and the first micro-batch is very large and slow. The team wants each micro-batch to stay a predictable size. Which option should they set?",
     "opciones": [
       {
-        "texto_opcion": "`cloudFiles.maxFilesPerTrigger` (optionally with `cloudFiles.maxBytesPerTrigger`) to cap how much each micro-batch processes",
+        "texto_opcion": "`cloudFiles.maxFilesPerTrigger` (optionally with `cloudFiles.maxBytesPerTrigger`)",
         "es_correcta": true,
         "explicacion": "These options limit the number of files or bytes per micro-batch; the file limit is a hard limit."
       },
       {
-        "texto_opcion": "`cloudFiles.schemaEvolutionMode = none` to reduce work per batch",
+        "texto_opcion": "`cloudFiles.schemaEvolutionMode = none` to reduce the work done per batch",
         "es_correcta": false,
         "explicacion": "Schema evolution mode controls schema changes, not batch size."
       },
       {
-        "texto_opcion": "`cloudFiles.inferColumnTypes = false` to speed up each batch",
+        "texto_opcion": "`cloudFiles.inferColumnTypes = false` to speed up each micro-batch",
         "es_correcta": false,
         "explicacion": "Type inference does not control how many files a micro-batch takes."
       },
       {
-        "texto_opcion": "A larger `checkpointLocation` volume",
+        "texto_opcion": "A larger `checkpointLocation` volume for the stream",
         "es_correcta": false,
         "explicacion": "The checkpoint stores progress; its location does not limit batch size."
       }
@@ -446,12 +446,12 @@
     "pregunta": "An Auto Loader stream fails midway through a batch and is restarted with the same checkpoint location. What happens to the files it already ingested?",
     "opciones": [
       {
-        "texto_opcion": "They are not ingested again, because Auto Loader stores discovered file metadata in the checkpoint and resumes with exactly-once guarantees",
+        "texto_opcion": "They are not ingested again, because Auto Loader tracks processed files in its checkpoint",
         "es_correcta": true,
         "explicacion": "Auto Loader persists file metadata in RocksDB in the checkpoint location, so after a failure it resumes where it left off without reprocessing committed files."
       },
       {
-        "texto_opcion": "All files in the directory are reprocessed, so the target table must be deduplicated",
+        "texto_opcion": "All files in the directory are reprocessed, so the target table must be deduplicated afterwards",
         "es_correcta": false,
         "explicacion": "Auto Loader tracks processed files in the checkpoint, so committed files are not reprocessed."
       },
@@ -550,22 +550,22 @@
     "pregunta": "A fraud team wants a Python Lakeflow pipeline to publish scored transactions to a Kafka topic for an external consumer, in addition to storing them in a streaming table. Which implementation is supported?",
     "opciones": [
       {
-        "texto_opcion": "Create a Kafka sink with `dp.create_sink(...)` and write to it with an `@dp.append_flow(target=...)`",
+        "texto_opcion": "A Kafka sink from `dp.create_sink(...)`, written to by an `@dp.append_flow(target=...)`",
         "es_correcta": true,
         "explicacion": "Pipeline sinks write to external targets such as Kafka; a sink is created with `create_sink()` and fed by an append flow."
       },
       {
-        "texto_opcion": "Call `df.write.format(\"kafka\")` inside a `@dp.table` function",
+        "texto_opcion": "Call `df.write.format(\"kafka\")` inside the `@dp.table` function that scores transactions",
         "es_correcta": false,
         "explicacion": "Dataset functions must return a DataFrame; side-effect writes inside them are not supported."
       },
       {
-        "texto_opcion": "Use `create_auto_cdc_flow` with a Kafka target",
+        "texto_opcion": "Use `create_auto_cdc_flow` with the Kafka topic as its target",
         "es_correcta": false,
         "explicacion": "AUTO CDC flows write to streaming tables, not to Kafka."
       },
       {
-        "texto_opcion": "Define a materialized view with `format=\"kafka\"`",
+        "texto_opcion": "Define a materialized view with `format=\"kafka\"` and the topic name",
         "es_correcta": false,
         "explicacion": "Materialized views are Unity Catalog tables, not external Kafka targets."
       }
@@ -686,7 +686,7 @@
     "pregunta": "Partner files land in cloud storage a few times a day at unpredictable times. The team wants them ingested with Auto Loader soon after they arrive, without paying for always-running compute. What should they configure?",
     "opciones": [
       {
-        "texto_opcion": "A Lakeflow job with a file arrival trigger that runs the Auto Loader ingestion in triggered (AvailableNow) mode",
+        "texto_opcion": "A job with a file arrival trigger that runs Auto Loader in triggered (AvailableNow) mode",
         "es_correcta": true,
         "explicacion": "Scheduling Auto Loader as a triggered job keeps cost down, and file arrival triggers lower the latency between file arrival and processing."
       },
@@ -696,7 +696,7 @@
         "explicacion": "A continuous stream keeps compute running all day, which the team wants to avoid."
       },
       {
-        "texto_opcion": "A job scheduled every minute that does a full `spark.read` of the directory",
+        "texto_opcion": "A job scheduled every minute that does a full `spark.read` of the landing directory",
         "es_correcta": false,
         "explicacion": "Batch reads reprocess all files and lose incremental tracking."
       },

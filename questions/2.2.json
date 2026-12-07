@@ -172,12 +172,12 @@
     "pregunta": "A Lakeflow pipeline (Unity Catalog, default publishing mode) maintains `silver.customers` with AUTO CDC. A partner team must read it from Trino through the Iceberg REST catalog with an Iceberg v3 client, without the data being copied. What should the data engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Enable external data access on the streaming table, with the UniForm Iceberg v3 properties, and grant the partner access",
+        "texto_opcion": "Enable external data access on the table with the UniForm Iceberg v3 properties, and grant the partner access",
         "es_correcta": true,
         "explicacion": "External data access exposes pipeline streaming tables to Iceberg v3 clients through the Iceberg REST catalog without a data copy; the reader needs EXTERNAL USE SCHEMA on the schema and SELECT on the table."
       },
       {
-        "texto_opcion": "Nothing extra: every pipeline streaming table is already exposed to Iceberg clients",
+        "texto_opcion": "Nothing extra, because every pipeline streaming table is already exposed to Iceberg REST clients",
         "es_correcta": false,
         "explicacion": "External access must be enabled on the dataset (external metadata plus the Iceberg properties) before Iceberg clients can read it."
       },
@@ -187,7 +187,7 @@
         "explicacion": "This creates a copy and loses freshness; external data access exposes the same data without copying it."
       },
       {
-        "texto_opcion": "Point the AUTO CDC target at a foreign Iceberg catalog created with Lakehouse Federation",
+        "texto_opcion": "Point the AUTO CDC target at a foreign Iceberg catalog created with Lakehouse Federation for Trino",
         "es_correcta": false,
         "explicacion": "Foreign Iceberg tables are read-only in Databricks, so a pipeline cannot write the CDC target there."
       }
@@ -377,12 +377,12 @@
     "pregunta": "A team replicates an operational database table into a Lakeflow pipeline. They have a full snapshot of the existing rows in cloud storage and a continuous Debezium change feed for new changes. They want the target loaded once from the snapshot and then kept in sync from the feed. What is the recommended design?",
     "opciones": [
       {
-        "texto_opcion": "A one-time `AUTO CDC ONCE` flow from the snapshot plus an AUTO CDC flow from the change feed, both into the same target",
+        "texto_opcion": "An `AUTO CDC ONCE` flow from the snapshot plus an AUTO CDC flow from the feed, into the same target",
         "es_correcta": true,
         "explicacion": "Databricks documents initial hydration with a once flow into the AUTO CDC target, followed by a change flow that continuously applies new changes."
       },
       {
-        "texto_opcion": "A materialized view that unions the snapshot and the change feed",
+        "texto_opcion": "A materialized view that unions the snapshot and the change feed by key",
         "es_correcta": false,
         "explicacion": "A materialized view does not apply keyed upserts and deletes in sequence like AUTO CDC."
       },
@@ -392,7 +392,7 @@
         "explicacion": "Nightly overwrites are not incremental and lose the change feed's deletes and freshness."
       },
       {
-        "texto_opcion": "Two separate target tables, one per source, joined by a view at query time",
+        "texto_opcion": "Two separate target tables, one per source, joined together by a view at query time",
         "es_correcta": false,
         "explicacion": "Consumers would have to reconcile two tables themselves; the once flow and change flow maintain a single target."
       }
@@ -515,12 +515,12 @@
     "pregunta": "A team currently maintains a Silver table with a hand-written `foreachBatch` MERGE from a CDC feed. Events sometimes arrive out of order, and they now also need an SCD Type 2 history table. Why is AUTO CDC in a Lakeflow pipeline a better fit?",
     "opciones": [
       {
-        "texto_opcion": "It runs MERGE faster because it skips the Delta transaction log",
+        "texto_opcion": "It runs MERGE faster because it skips the Delta transaction log when writing",
         "es_correcta": false,
         "explicacion": "AUTO CDC writes Delta tables through the transaction log like any other writer."
       },
       {
-        "texto_opcion": "It applies changes by key in `SEQUENCE BY` order, handles out-of-order events, and computes SCD Type 1 or Type 2 declaratively",
+        "texto_opcion": "It applies changes by key in `SEQUENCE BY` order, handling out-of-order events, with SCD Type 1 or 2",
         "es_correcta": true,
         "explicacion": "AUTO CDC automates SCD Type 1 and Type 2 processing and uses the sequencing column to handle out-of-order events, replacing custom MERGE logic."
       },
@@ -530,7 +530,7 @@
         "explicacion": "KEYS is a required clause that identifies which target rows each event applies to."
       },
       {
-        "texto_opcion": "It works without a streaming source, so the feed can be re-read in full each run",
+        "texto_opcion": "It works without a streaming source, so the CDC feed can simply be re-read in full on each run",
         "es_correcta": false,
         "explicacion": "The AUTO CDC source must be a streaming source; it processes changes incrementally."
       }
@@ -652,7 +652,7 @@
     "pregunta": "A team writes its Lakeflow pipeline in Python. The Bronze table `bronze_customers` holds change events with `customer_id`, `event_ts` and an `operation` column whose value is `'DELETE'` for deletes. Silver must reflect the current state of each customer. Which definition should they use?",
     "opciones": [
       {
-        "texto_opcion": "A declared streaming table plus `dp.create_auto_cdc_flow(target=\"silver\", source=\"bronze_customers\", keys=[\"customer_id\"], sequence_by=\"event_ts\", apply_as_deletes=expr(\"operation = 'DELETE'\"))`",
+        "texto_opcion": "A declared streaming table plus `dp.create_auto_cdc_flow(...)` with `keys=[\"customer_id\"]`, `sequence_by=\"event_ts\"` and `apply_as_deletes=expr(\"operation = 'DELETE'\")`",
         "es_correcta": true,
         "explicacion": "create_auto_cdc_flow applies change events into a declared target streaming table by key in sequence_by order, and apply_as_deletes marks which events are deletes."
       },
@@ -667,7 +667,7 @@
         "explicacion": "This ignores delete events, so deleted customers remain in Silver, and it requires custom logic that AUTO CDC provides declaratively."
       },
       {
-        "texto_opcion": "A declared streaming table plus `dp.create_auto_cdc_from_snapshot_flow(target=\"silver\", source=\"bronze_customers\", keys=[\"customer_id\"])`",
+        "texto_opcion": "A declared streaming table plus `dp.create_auto_cdc_from_snapshot_flow(target=\"silver\", source=\"bronze_customers\", keys=[\"customer_id\"], stored_as_scd_type=1)`",
         "es_correcta": false,
         "explicacion": "AUTO CDC FROM SNAPSHOT is for sources that only provide full snapshots; Bronze here is a change feed, which create_auto_cdc_flow processes."
       }
@@ -687,22 +687,22 @@
     "pregunta": "External data access with UniForm Iceberg V3 is enabled on `silver.devices`, an AUTO CDC streaming table, and a data science team reads it from an external Spark session through the Iceberg REST catalog. They now want to fix a few bad rows by running `UPDATE` from that external session. What should the data engineer tell them?",
     "opciones": [
       {
-        "texto_opcion": "External writes to pipeline datasets aren't supported; make the correction in Databricks or at the source",
+        "texto_opcion": "External writes to pipeline datasets aren't supported; fix the rows in Databricks or at the source",
         "es_correcta": true,
         "explicacion": "Databricks lists external writes to pipeline streaming tables and materialized views as unsupported; external clients can only read them."
       },
       {
-        "texto_opcion": "External writes work after `REPAIR TABLE ... SYNC METADATA`",
+        "texto_opcion": "External writes work after running `REPAIR TABLE ... SYNC METADATA` on the table",
         "es_correcta": false,
         "explicacion": "REPAIR TABLE ... SYNC METADATA refreshes stale external metadata; it does not enable writes."
       },
       {
-        "texto_opcion": "External writes work if the team also has `MODIFY` on the table",
+        "texto_opcion": "External writes work if the team is also granted `MODIFY` on the table",
         "es_correcta": false,
         "explicacion": "Privileges do not change the limitation; external writes to pipeline datasets are not supported."
       },
       {
-        "texto_opcion": "External writes work if the table is switched to compatibility mode",
+        "texto_opcion": "External writes work once the table is switched to compatibility mode for older clients",
         "es_correcta": false,
         "explicacion": "Compatibility mode adds a readable copy for older clients; it does not make the dataset writable externally."
       }

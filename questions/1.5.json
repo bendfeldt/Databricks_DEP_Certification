@@ -279,17 +279,17 @@
         "explicacion": "Task values let a task set a key-value pair that subsequent tasks in the same job run read by task name and key."
       },
       {
-        "texto_opcion": "Write the value to a temporary view in `validate` and read it in `publish`",
+        "texto_opcion": "Write the value to a temporary view in `validate` and query that view from `publish`",
         "es_correcta": false,
         "explicacion": "Temporary views are scoped to a Spark session and are not shared between tasks."
       },
       {
-        "texto_opcion": "Store the value in a Python global variable in `validate`",
+        "texto_opcion": "Store the value in a Python global variable in `validate` and import it in `publish`",
         "es_correcta": false,
         "explicacion": "Each task runs in its own process, so Python variables are not shared across tasks."
       },
       {
-        "texto_opcion": "Set it as a job parameter from inside `validate` with `dbutils.widgets`",
+        "texto_opcion": "Set it as a job parameter from inside `validate` with `dbutils.widgets.text()` so `publish` reads it",
         "es_correcta": false,
         "explicacion": "Widgets read parameters; a running task cannot change job parameters for other tasks."
       }
@@ -307,17 +307,17 @@
     "pregunta": "A platform engineer must change only `max_concurrent_runs` of production job `8812` from a CI pipeline using the Databricks CLI. The job's tasks, schedule and notifications are maintained by other teams, and the CI step should not need to know them. Which command should CI run?",
     "opciones": [
       {
-        "texto_opcion": "`databricks jobs update 8812 --json '{\"new_settings\": {\"max_concurrent_runs\": 3}}'`, which changes only the supplied settings",
+        "texto_opcion": "`databricks jobs update 8812 --json '{\"new_settings\": {\"max_concurrent_runs\": 3}}'`",
         "es_correcta": true,
         "explicacion": "The update operation adds, changes or removes only the specified fields and leaves the others as they are."
       },
       {
-        "texto_opcion": "`databricks jobs reset 8812 --json ...` with only `max_concurrent_runs`",
+        "texto_opcion": "`databricks jobs reset 8812 --json ...` with a body containing only `max_concurrent_runs`",
         "es_correcta": false,
         "explicacion": "Reset overwrites all job settings with the body, so omitted settings such as tasks and schedule would be lost."
       },
       {
-        "texto_opcion": "`databricks jobs create --json ...` with the existing job ID",
+        "texto_opcion": "`databricks jobs create --json ...` with the existing job ID and the new setting",
         "es_correcta": false,
         "explicacion": "Create always makes a new job; it does not patch an existing one."
       },
@@ -341,22 +341,22 @@
     "pregunta": "A job with five classic-compute notebook tasks gives each task its own new job cluster, and the run spends a lot of time starting clusters. The tasks have similar resource needs. What should the engineer change?",
     "opciones": [
       {
-        "texto_opcion": "Define one job cluster in the job and have all five tasks use it, so it starts once and is shared by the tasks in the run",
+        "texto_opcion": "Define one job cluster in the job and have all five tasks use it, so it starts once per run",
         "es_correcta": true,
         "explicacion": "Job compute configured in a job is available to all tasks; a shared job cluster starts with the first task that uses it and terminates after the last."
       },
       {
-        "texto_opcion": "Use an all-purpose cluster that stays on all day",
+        "texto_opcion": "Use an all-purpose cluster that stays on all day and attach every task to it",
         "es_correcta": false,
         "explicacion": "All-purpose compute is billed at a higher rate and keeps running between runs."
       },
       {
-        "texto_opcion": "Share one job cluster across several different jobs",
+        "texto_opcion": "Share one job cluster across several different jobs so it is already running",
         "es_correcta": false,
         "explicacion": "A shared job cluster is scoped to a single job run and cannot be used by other jobs."
       },
       {
-        "texto_opcion": "Increase each task's retry count so clusters are reused on retry",
+        "texto_opcion": "Increase each task's retry count so clusters are reused when tasks are retried",
         "es_correcta": false,
         "explicacion": "Retries do not remove the per-task cluster startup."
       }
@@ -407,7 +407,7 @@
     "pregunta": "A team moves an always-on Auto Loader notebook to a job with a Continuous trigger on serverless compute. The notebook uses `.trigger(processingTime=\"30 seconds\")`, and the team wants an upstream validation task that must succeed first. What should they do?",
     "opciones": [
       {
-        "texto_opcion": "Use `availableNow` in the notebook and move the validation into the same task, because continuous jobs cannot have task dependencies",
+        "texto_opcion": "Use `availableNow` and do the validation in the same task, as continuous jobs allow no task dependencies",
         "es_correcta": true,
         "explicacion": "On serverless, continuous jobs work with bounded triggers such as AvailableNow (time-based triggers are not supported), and continuous jobs cannot use task dependencies."
       },
@@ -417,12 +417,12 @@
         "explicacion": "There can be only one running instance of a continuous job, and dependencies are still not allowed."
       },
       {
-        "texto_opcion": "Keep `processingTime` and add unlimited retries so the stream stays alive",
+        "texto_opcion": "Keep `processingTime` and add unlimited retries so the stream stays alive after failures",
         "es_correcta": false,
         "explicacion": "Time-based triggers are not supported on serverless compute."
       },
       {
-        "texto_opcion": "Change only the trigger and keep the validation task upstream",
+        "texto_opcion": "Change only the trigger to `availableNow` and keep the validation task upstream of ingestion",
         "es_correcta": false,
         "explicacion": "Task dependencies cannot be used with a continuous job."
       }
@@ -546,7 +546,7 @@
     "pregunta": "A Lakeflow pipeline must run every night right after a notebook task that lands raw files, and a notebook task that sends a summary must run after the pipeline. How should the engineer orchestrate this?",
     "opciones": [
       {
-        "texto_opcion": "A job with a notebook task, then a pipeline task that selects the pipeline, then the summary notebook task depending on it",
+        "texto_opcion": "One job: the landing notebook task, then a pipeline task, then the summary notebook task depending on it",
         "es_correcta": true,
         "explicacion": "Jobs support a pipeline task type, so a pipeline update can be one step in a job's task graph."
       },
@@ -556,12 +556,12 @@
         "explicacion": "Pipeline source code must run in the pipeline; `%run` would execute it as ordinary notebook code."
       },
       {
-        "texto_opcion": "Schedule the pipeline on its own and the notebooks in a separate job at fixed times",
+        "texto_opcion": "Schedule the pipeline on its own and run both notebooks in a separate job at fixed times",
         "es_correcta": false,
         "explicacion": "Separate schedules do not guarantee ordering between the steps."
       },
       {
-        "texto_opcion": "Set the pipeline to continuous mode so it is always ready after the notebook",
+        "texto_opcion": "Set the pipeline to continuous mode so that it is always ready right after the landing notebook",
         "es_correcta": false,
         "explicacion": "Continuous mode keeps compute running and does not sequence the summary step."
       }
@@ -613,22 +613,22 @@
     "pregunta": "A task that reads from an external API occasionally fails because of short network glitches; rerunning it a few minutes later always works. The job runs on classic job compute. What should the engineer configure?",
     "opciones": [
       {
-        "texto_opcion": "A retry policy on that task with a number of retries and a delay between attempts",
+        "texto_opcion": "A retry policy on the task, with a number of retries and a delay between attempts",
         "es_correcta": true,
         "explicacion": "Task retry policies re-run a failed task automatically; on most classic configurations tasks are not retried by default."
       },
       {
-        "texto_opcion": "A timeout on the task equal to its normal runtime",
+        "texto_opcion": "A timeout on the task equal to its normal runtime so stuck calls end early",
         "es_correcta": false,
         "explicacion": "A timeout stops slow runs; it does not retry failed ones."
       },
       {
-        "texto_opcion": "Maximum concurrent runs of 2 for the job",
+        "texto_opcion": "Maximum concurrent runs of 2 so a second run can start while the first fails",
         "es_correcta": false,
         "explicacion": "Concurrency allows overlapping runs; it does not retry a failed task."
       },
       {
-        "texto_opcion": "A Duration Warning notification",
+        "texto_opcion": "A Duration Warning notification on the task for long runs",
         "es_correcta": false,
         "explicacion": "A notification alerts on long runs but does not re-run the task."
       }

@@ -3,7 +3,7 @@
     "pregunta": "Finance asks the data engineering team for last month's cost in USD for each Lakeflow Job, using governed data already available in Unity Catalog.\n\nWhich approach should the engineer use?",
     "opciones": [
       {
-        "texto_opcion": "Join `system.billing.usage` (filtered on `usage_metadata.job_id`) to `system.billing.list_prices` on SKU and price period, and sum DBUs times price",
+        "texto_opcion": "Join `system.billing.usage` to `system.billing.list_prices` on SKU and price period, and sum DBUs times price per job",
         "es_correcta": true,
         "explicacion": "`billing.usage` records DBUs per job and `list_prices` holds the price of each SKU over time; joining them converts usage into list-price cost."
       },
@@ -13,7 +13,7 @@
         "explicacion": "Run timelines record durations, not DBUs or prices, so they cannot produce a cost in USD."
       },
       {
-        "texto_opcion": "Download the Spark UI event logs of each job cluster and estimate cost from executor time",
+        "texto_opcion": "Download the Spark UI event logs of each job cluster and estimate the cost from total executor time and the node types used",
         "es_correcta": false,
         "explicacion": "Spark UI data is per cluster and not a governed billing source; it contains no SKU or price information."
       },
@@ -73,12 +73,12 @@
     "pregunta": "A platform team wants to find which Lakeflow Jobs have become slower over the past 90 days by comparing run durations week over week across all jobs in the workspace's region.\n\nWhich system tables provide this data?",
     "opciones": [
       {
-        "texto_opcion": "`system.lakeflow.job_run_timeline` for run start and end times, joined to `system.lakeflow.jobs` for job names",
+        "texto_opcion": "`system.lakeflow.job_run_timeline` for run start and end times, joined to `system.lakeflow.jobs` for names",
         "es_correcta": true,
         "explicacion": "The job run timeline records the start and end time of each run, and the jobs table adds job metadata such as the name."
       },
       {
-        "texto_opcion": "`system.compute.node_timeline` joined to `system.compute.clusters`",
+        "texto_opcion": "`system.compute.node_timeline` joined to `system.compute.clusters`, comparing weekly node utilization per job cluster",
         "es_correcta": false,
         "explicacion": "These tables describe cluster utilization and configuration, not job run durations."
       },
@@ -140,7 +140,7 @@
     "pregunta": "Finance wants last quarter's spend in USD per business unit. Every job, cluster and SQL warehouse carries a custom tag `cost_center`, and the answer must include list-price cost from governed data in Unity Catalog.\n\nWhich query approach meets the requirement?",
     "opciones": [
       {
-        "texto_opcion": "Group `system.billing.usage` by `custom_tags['cost_center']` and join `system.billing.list_prices` on SKU and price validity period",
+        "texto_opcion": "Group `system.billing.usage` by `custom_tags['cost_center']` and join `system.billing.list_prices` on SKU and price period",
         "es_correcta": true,
         "explicacion": "Custom tags on compute flow into the `custom_tags` column of `billing.usage`; joining `list_prices` converts DBUs into list-price cost per tag value."
       },
@@ -150,7 +150,7 @@
         "explicacion": "The jobs table holds job metadata only; it has no DBU or price data and excludes SQL warehouses."
       },
       {
-        "texto_opcion": "Group `system.billing.usage` by `custom_tags['cost_center']` and sum `usage_quantity` as the USD amount",
+        "texto_opcion": "Group `system.billing.usage` by `custom_tags['cost_center']` and sum `usage_quantity` as the quarterly spend in USD per business unit",
         "es_correcta": false,
         "explicacion": "`usage_quantity` is measured in DBUs (or another usage unit), not dollars; it must be multiplied by the SKU price."
       },
@@ -210,7 +210,7 @@
     "pregunta": "A monthly cost report uses this query:\n\n```sql\nSELECT usage_metadata.job_id, SUM(usage_quantity) AS dbus\nFROM system.billing.usage\nWHERE record_type = 'ORIGINAL'\n  AND usage_date BETWEEN :start AND :end\nGROUP BY 1\n```\n\nAfter Databricks corrected some usage records, the totals no longer match the invoice. What should the engineer change?",
     "opciones": [
       {
-        "texto_opcion": "Remove the `record_type` filter and sum all records, so retraction rows cancel the originals and restatements add the corrected usage",
+        "texto_opcion": "Remove the `record_type` filter and sum all records, so retractions cancel the originals and restatements add the corrected usage",
         "es_correcta": true,
         "explicacion": "A correction adds a RETRACTION record with negative quantity plus a RESTATEMENT record; summing all record types gives the corrected total."
       },
@@ -225,7 +225,7 @@
         "explicacion": "Corrections are separate records with their own IDs; deduplication does not apply the negative retraction."
       },
       {
-        "texto_opcion": "Replace `usage_date` with `ingestion_date`, because corrections change the usage date",
+        "texto_opcion": "Replace `usage_date` with `ingestion_date` in the filter, because corrections change the usage date of the original records",
         "es_correcta": false,
         "explicacion": "The date column is not the problem; the filter excludes the retraction and restatement records."
       }
@@ -244,7 +244,7 @@
     "pregunta": "A platform team wants to charge each team for the DBUs consumed by the all-purpose clusters its members own. Cluster ownership is sometimes transferred after creation.\n\nWhich approach attributes usage to the current cluster owner?",
     "opciones": [
       {
-        "texto_opcion": "Join `system.billing.usage` to `system.compute.clusters` on `usage_metadata.cluster_id` and use the cluster's `owned_by` value",
+        "texto_opcion": "Join `system.billing.usage` to `system.compute.clusters` on `usage_metadata.cluster_id` and use `owned_by`",
         "es_correcta": true,
         "explicacion": "Databricks documents joining usage to `compute.clusters` on cluster ID to attribute costs to the compute owner; for all-purpose compute `run_as` is the creator, not necessarily the owner."
       },
@@ -259,7 +259,7 @@
         "explicacion": "`job_id` is not populated for all-purpose compute usage, so this returns no owner information."
       },
       {
-        "texto_opcion": "Query `system.access.audit` for `createCluster` events and sum the cluster DBUs per creator",
+        "texto_opcion": "Query `system.access.audit` for `createCluster` events and sum the cluster DBUs attributed to each creator",
         "es_correcta": false,
         "explicacion": "Audit logs show who created the cluster, not who owns it now, and they contain no DBU data."
       }
@@ -279,7 +279,7 @@
     "pregunta": "An engineer needs the current name of every Lakeflow Job from `system.lakeflow.jobs`. A simple `SELECT job_id, name` returns several rows for many jobs, some with old names.\n\nWhy does this happen, and what should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "The table is a slowly changing dimension that adds a row on each change; keep the latest `change_time` row per job and exclude deleted jobs",
+        "texto_opcion": "It is a slowly changing dimension; keep the latest `change_time` row per job and exclude deleted jobs",
         "es_correcta": true,
         "explicacion": "`jobs` is an SCD2 table holding the full history of each job; the current state is the most recent row per `workspace_id, job_id`, filtered for `delete_time IS NULL`."
       },
@@ -289,12 +289,12 @@
         "explicacion": "The rows are history, not duplicates; DISTINCT still returns every historical name."
       },
       {
-        "texto_opcion": "The table is partitioned by run; join it to `job_run_timeline` and keep the last run",
+        "texto_opcion": "The table is partitioned by run; join it to `job_run_timeline` and keep the row of each job's most recent run",
         "es_correcta": false,
         "explicacion": "`jobs` contains one row per job change, not per run; the run timeline is not needed to get the current name."
       },
       {
-        "texto_opcion": "Old names come from other regions; filter on the current `workspace_id` only",
+        "texto_opcion": "Old names come from workspaces in other regions; filter on the current `workspace_id` to keep only local rows",
         "es_correcta": false,
         "explicacion": "Lakeflow tables are regional, but multiple rows per job are caused by change history, not by regions."
       }
@@ -347,12 +347,12 @@
     "pregunta": "A dashboard counts job runs per day with `COUNT(*)` on `system.lakeflow.job_run_timeline`. Long ETL runs of 3-5 hours make the count much higher than the number of runs shown in the Jobs UI.\n\nWhat is the correct fix?",
     "opciones": [
       {
-        "texto_opcion": "Count `DISTINCT run_id`, because long runs are split into multiple hourly rows in the timeline table",
+        "texto_opcion": "Count `DISTINCT run_id`, because runs longer than an hour are split into multiple hourly rows",
         "es_correcta": true,
         "explicacion": "The timeline tables slice runs longer than an hour into multiple rows; counting distinct run IDs counts each run once."
       },
       {
-        "texto_opcion": "Filter rows where `result_state IS NULL`, because those are duplicate retries",
+        "texto_opcion": "Filter rows where `result_state IS NULL`, because those rows are duplicate retries of the same run",
         "es_correcta": false,
         "explicacion": "A NULL `result_state` marks intermediate time slices of one run, not retries; filtering them out does not fix the count logic."
       },
@@ -415,22 +415,22 @@
     "pregunta": "A SQL warehouse bill doubled last month. The platform team suspects the warehouse stayed scaled out to several clusters for long periods.\n\nWhich system table gives the most direct evidence?",
     "opciones": [
       {
-        "texto_opcion": "`system.compute.warehouse_events`, reviewing scale-up and scale-down events and the cluster count over time",
+        "texto_opcion": "`system.compute.warehouse_events`, reviewing scale-up and scale-down events over time",
         "es_correcta": true,
         "explicacion": "Warehouse events capture starting, stopping, `SCALED_UP` and `SCALED_DOWN` events with the number of active clusters."
       },
       {
-        "texto_opcion": "`system.compute.node_timeline`",
+        "texto_opcion": "`system.compute.node_timeline`, reviewing the number of active nodes per minute",
         "es_correcta": false,
         "explicacion": "Node timeline covers all-purpose and jobs compute nodes, not SQL warehouses."
       },
       {
-        "texto_opcion": "`system.lakeflow.job_run_timeline`",
+        "texto_opcion": "`system.lakeflow.job_run_timeline`, reviewing long-running job runs",
         "es_correcta": false,
         "explicacion": "This table tracks job runs, not warehouse scaling."
       },
       {
-        "texto_opcion": "`system.access.table_lineage`",
+        "texto_opcion": "`system.access.table_lineage`, reviewing query volume per table",
         "es_correcta": false,
         "explicacion": "Lineage shows table reads and writes, not compute scaling."
       }
@@ -484,7 +484,7 @@
     "pregunta": "A manager wants to know which users drive the most serverless notebook spend so the team can review their workloads.\n\nWhich column of `system.billing.usage` identifies the user for this usage?",
     "opciones": [
       {
-        "texto_opcion": "`identity_metadata.run_as`, which for serverless notebooks records the user who ran the commands",
+        "texto_opcion": "`identity_metadata.run_as`, which records the user who ran the notebook commands",
         "es_correcta": true,
         "explicacion": "For serverless compute for notebooks, `run_as` is the user who created the notebook session and ran the commands."
       },
@@ -494,7 +494,7 @@
         "explicacion": "`job_id` is populated for jobs, not interactive serverless notebooks, and it does not identify a user."
       },
       {
-        "texto_opcion": "`custom_tags['user']`, which Databricks adds automatically to all usage",
+        "texto_opcion": "`custom_tags['user']`, which Databricks adds automatically to all serverless usage",
         "es_correcta": false,
         "explicacion": "Databricks does not automatically add a user tag; custom tags come from compute or usage policies."
       },
@@ -586,17 +586,17 @@
     "pregunta": "A company has workspaces in `us-east-1` and `eu-west-1` in one account. An engineer in a `us-east-1` workspace sees EU usage in `system.billing.usage`, but EU jobs do not appear in `system.lakeflow.job_run_timeline`.\n\nWhy?",
     "opciones": [
       {
-        "texto_opcion": "Billing usage is global across the account, while the lakeflow tables contain data only for workspaces in the querying workspace's region",
+        "texto_opcion": "`billing.usage` is global, while the lakeflow tables are regional and show only the current region's workspaces",
         "es_correcta": true,
         "explicacion": "`billing.usage` is a global table; the lakeflow tables are regional, so EU job runs must be queried from an EU workspace."
       },
       {
-        "texto_opcion": "EU jobs are not recorded in system tables until the EU workspace enables Unity Catalog",
+        "texto_opcion": "EU jobs are not recorded in system tables until the EU workspace enables Unity Catalog and the `lakeflow` schema",
         "es_correcta": false,
         "explicacion": "System tables include data from all workspaces in the account; the difference here is global versus regional tables."
       },
       {
-        "texto_opcion": "The engineer needs a separate SELECT grant per region on `job_run_timeline`",
+        "texto_opcion": "The engineer needs a separate SELECT grant per region on `job_run_timeline`, issued from an EU workspace",
         "es_correcta": false,
         "explicacion": "Grants are not region-specific; the data simply lives in the region where the workspace is deployed."
       },
@@ -653,12 +653,12 @@
     "pregunta": "An auditor asks for a list of Lakeflow Jobs that still run as the identity of an employee who left the company last month.\n\nWhich query approach should the engineer use?",
     "opciones": [
       {
-        "texto_opcion": "Take the latest row per job from `system.lakeflow.jobs`, exclude deleted jobs, and filter on `run_as_user_name`",
+        "texto_opcion": "Filter the latest non-deleted row per job in `system.lakeflow.jobs` on `run_as_user_name`",
         "es_correcta": true,
         "explicacion": "The jobs table records each job's run-as identity; using the most recent row per job gives its current configuration."
       },
       {
-        "texto_opcion": "Filter `system.billing.usage` on `identity_metadata.owned_by`",
+        "texto_opcion": "Filter `system.billing.usage` on `identity_metadata.owned_by` for the employee's user name",
         "es_correcta": false,
         "explicacion": "`owned_by` applies only to SQL warehouse usage, and billing shows only jobs that ran, not current job configuration."
       },
@@ -668,7 +668,7 @@
         "explicacion": "Login events show when the user signed in, not which jobs are configured to run as that user."
       },
       {
-        "texto_opcion": "Filter `system.compute.clusters` on `owned_by`",
+        "texto_opcion": "Filter `system.compute.clusters` on `owned_by` and list the jobs that use those clusters",
         "es_correcta": false,
         "explicacion": "Cluster ownership is not the run-as identity of a job, and serverless jobs have no cluster rows."
       }
@@ -687,17 +687,17 @@
     "pregunta": "A shared all-purpose cluster suddenly became much more expensive. The team suspects someone changed its autoscaling maximum or node type in the last two weeks.\n\nWhich system table shows how the cluster's configuration changed over time?",
     "opciones": [
       {
-        "texto_opcion": "`system.compute.clusters`, which keeps a row for each configuration change",
+        "texto_opcion": "`system.compute.clusters`, which keeps a row per configuration change",
         "es_correcta": true,
         "explicacion": "The clusters table is a slowly changing dimension holding the full history of compute configurations over time."
       },
       {
-        "texto_opcion": "`system.compute.node_timeline`",
+        "texto_opcion": "`system.compute.node_timeline`, which records per-node utilization metrics by minute",
         "es_correcta": false,
         "explicacion": "Node timeline shows utilization metrics per node, not configuration changes."
       },
       {
-        "texto_opcion": "`system.billing.list_prices`",
+        "texto_opcion": "`system.billing.list_prices`, which records SKU price changes over time",
         "es_correcta": false,
         "explicacion": "`list_prices` records SKU price changes, not cluster configuration."
       },
@@ -721,17 +721,17 @@
     "pregunta": "A platform team suspects that some pipelines fail repeatedly overnight. They need, for the last 30 days and across all pipelines in the region, the number of failed updates per pipeline using a single SQL query.\n\nWhich query pattern provides this?",
     "opciones": [
       {
-        "texto_opcion": "Count distinct `update_id` in `system.lakeflow.pipeline_update_timeline` where `result_state` indicates failure, grouped by `pipeline_id`",
+        "texto_opcion": "Count distinct `update_id` in `system.lakeflow.pipeline_update_timeline` for failed updates, grouped by `pipeline_id`",
         "es_correcta": true,
         "explicacion": "The pipeline update timeline records each update with its result; distinct `update_id` avoids double counting updates split into hourly rows."
       },
       {
-        "texto_opcion": "Count rows in `system.lakeflow.pipelines` grouped by `pipeline_id`",
+        "texto_opcion": "Count rows in `system.lakeflow.pipelines` grouped by `pipeline_id`, filtering on the failure state",
         "es_correcta": false,
         "explicacion": "The pipelines table is an SCD2 table of pipeline definitions; it does not record updates or failures."
       },
       {
-        "texto_opcion": "Query each pipeline's event log separately and union the results",
+        "texto_opcion": "Query each pipeline's event log separately for failed update events and union the results",
         "es_correcta": false,
         "explicacion": "This works per pipeline but is not a single query across all pipelines; the system table covers them all."
       },
