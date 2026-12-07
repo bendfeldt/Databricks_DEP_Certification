@@ -80,7 +80,7 @@
         "explicacion": "Table privileges control data access, not viewing another user's query profile."
       },
       {
-        "texto_opcion": "Workspace admin rights; only admins can see other users' profiles",
+        "texto_opcion": "Workspace admin rights, because only admins can open other users' query profiles",
         "es_correcta": false,
         "explicacion": "CAN MONITOR on the warehouse is sufficient."
       },
@@ -174,12 +174,12 @@
         "explicacion": "A cached query has no profile metrics, and task time does not measure spill."
       },
       {
-        "texto_opcion": "A ran many tasks in parallel; B's tasks likely waited for available nodes",
+        "texto_opcion": "A ran many tasks in parallel; B's tasks probably waited for free nodes",
         "es_correcta": true,
         "explicacion": "Aggregated task time sums time across all cores, so it exceeds wall-clock time with parallelism and is shorter when tasks waited for resources."
       },
       {
-        "texto_opcion": "Both measure the same interval with rounding differences",
+        "texto_opcion": "Both measure the same interval, with small rounding differences between them",
         "es_correcta": false,
         "explicacion": "They measure different things: elapsed time versus combined task time."
       },
@@ -201,12 +201,12 @@
     "pregunta": "A query joins orders (2 million rows) to promotions (40,000 rows) on region alone. The query profile shows the join outputting 3.1 billion rows and dominating the time spent.\n\nWhat is the problem, and what should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "An exploding join; make the join condition more selective or reduce the input rows",
+        "texto_opcion": "An exploding join; tighten the join condition or reduce the input rows",
         "es_correcta": true,
         "explicacion": "A join that produces far more rows than it reads is an exploding join; the recommendation is to tighten the join condition or reduce the rows from both inputs."
       },
       {
-        "texto_opcion": "Data skew on region; salt the region key",
+        "texto_opcion": "Data skew on region; salt the region key to spread the join work",
         "es_correcta": false,
         "explicacion": "Salting balances uneven work, but the problem here is the join multiplying rows."
       },
@@ -216,7 +216,7 @@
         "explicacion": "The join changes the row count dramatically, so it is not redundant."
       },
       {
-        "texto_opcion": "Too few shuffle partitions; increase spark.sql.shuffle.partitions",
+        "texto_opcion": "Too few shuffle partitions; increase spark.sql.shuffle.partitions for the join",
         "es_correcta": false,
         "explicacion": "More partitions spread the work but still produce billions of unwanted rows."
       }
@@ -240,7 +240,7 @@
         "explicacion": "When a join outputs far fewer rows than it reads, Databricks recommends adding filters before the join to reduce its input rows."
       },
       {
-        "texto_opcion": "Add a BROADCAST(events) hint to the join",
+        "texto_opcion": "Add a BROADCAST(events) hint so the join avoids a shuffle",
         "es_correcta": false,
         "explicacion": "Broadcasting the 8-billion-row side would be very expensive."
       },
@@ -268,17 +268,17 @@
     "pregunta": "main.iot.readings is an external Delta table with 60 columns. Queries filter on device_serial, one of the last columns in the schema. The profile shows almost every file read, and the performance insight reports that data skipping statistics are unavailable for that filter.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Configure statistics collection to include device_serial, then recompute statistics for the table",
+        "texto_opcion": "Add device_serial to the statistics columns, then recompute statistics for the table",
         "es_correcta": true,
         "explicacion": "External tables collect file statistics on the first 32 columns by default; adding the column to the statistics columns and recomputing gives existing files statistics for skipping."
       },
       {
-        "texto_opcion": "Run OPTIMIZE ... ZORDER BY (device_serial) without other changes",
+        "texto_opcion": "Run OPTIMIZE ... ZORDER BY (device_serial) on the table without any other changes",
         "es_correcta": false,
         "explicacion": "Z-ordering on a column without statistics is ineffective."
       },
       {
-        "texto_opcion": "Rely on the disk cache to make the full scans faster",
+        "texto_opcion": "Rely on the disk cache to make the repeated full scans of the table faster",
         "es_correcta": false,
         "explicacion": "Caching speeds up repeated reads but does not let the query skip files."
       },
@@ -302,7 +302,7 @@
     "pregunta": "sales.orders is liquid clustered by order_id (BIGINT) and has file statistics on it. A BI tool generates:\n\n```sql\nSELECT * FROM sales.orders\nWHERE CAST(order_id AS STRING) = '9918273645';\n```\n\nThe profile shows nearly all files read, and the insight reports that statistics cannot be used for this filter. What is the fix?",
     "opciones": [
       {
-        "texto_opcion": "Run OPTIMIZE FULL so equality filters use clustering",
+        "texto_opcion": "Run OPTIMIZE FULL so equality filters on order_id can use clustering",
         "es_correcta": false,
         "explicacion": "The layout is fine; the predicate prevents statistics from being used."
       },
@@ -312,7 +312,7 @@
         "explicacion": "Statistics cannot be used because the filter converts the column's data type; filtering on the native type enables skipping."
       },
       {
-        "texto_opcion": "Run ANALYZE TABLE ... COMPUTE DELTA STATISTICS",
+        "texto_opcion": "Run ANALYZE TABLE ... COMPUTE DELTA STATISTICS to refresh the statistics",
         "es_correcta": false,
         "explicacion": "Statistics already exist; the cast makes them unusable."
       },
@@ -340,7 +340,7 @@
         "explicacion": "The insight means the clustering keys are not used in the scan's filters; adding filters on them reduces bytes read."
       },
       {
-        "texto_opcion": "Ask for the table to be repartitioned by session_id",
+        "texto_opcion": "Ask the table owner to repartition the table by session_id instead",
         "es_correcta": false,
         "explicacion": "The analyst cannot change the table, and partitioning is not the recommended layout."
       },
@@ -402,12 +402,12 @@
     "pregunta": "In a query profile, two Shuffle operators account for most of the time spent.\n\nWhat do these operators represent?",
     "opciones": [
       {
-        "texto_opcion": "Reading Parquet files from cloud storage",
+        "texto_opcion": "Reading Parquet files from cloud storage into executors",
         "es_correcta": false,
         "explicacion": "Reading data is shown by Scan operators."
       },
       {
-        "texto_opcion": "Writing the final result to the client",
+        "texto_opcion": "Writing the final result set back to the client",
         "es_correcta": false,
         "explicacion": "Shuffles are intermediate data movements, not result delivery."
       },
@@ -417,7 +417,7 @@
         "explicacion": "Predicates are applied by Filter operators."
       },
       {
-        "texto_opcion": "Redistributing data between executors, which is expensive",
+        "texto_opcion": "Moving data between executors to repartition it",
         "es_correcta": true,
         "explicacion": "A Shuffle redistributes or repartitions data, and is resource-intensive because it moves data across the cluster."
       }
@@ -440,12 +440,12 @@
         "explicacion": "More clusters help concurrency, not uneven work inside one query."
       },
       {
-        "texto_opcion": "Collect Delta statistics on merchant_id",
+        "texto_opcion": "Collect Delta statistics on merchant_id so the optimizer can plan around it",
         "es_correcta": false,
         "explicacion": "Statistics help skip files, not balance the aggregation."
       },
       {
-        "texto_opcion": "Review the data distribution, then use key salting or pre-aggregation",
+        "texto_opcion": "Check the data distribution, then salt the key or pre-aggregate",
         "es_correcta": true,
         "explicacion": "For data skew, Databricks recommends salting or pre-aggregation to balance the workload across tasks."
       },
@@ -516,7 +516,7 @@
         "explicacion": "AQE is enabled by default."
       },
       {
-        "texto_opcion": "EXPLAIN hides join nodes, so the join strategy is not shown",
+        "texto_opcion": "EXPLAIN output hides join nodes, so the actual join strategy is never shown",
         "es_correcta": false,
         "explicacion": "EXPLAIN shows join nodes, but only of the initial plan."
       }
@@ -566,7 +566,7 @@
     "pregunta": "A five-table join is far slower than expected. Its profile reports missing optimizer statistics, and EXPLAIN confirms none exist for two of the tables. Predictive optimization is not enabled on them.\n\nWhat is the recommended remedy?",
     "opciones": [
       {
-        "texto_opcion": "Disable the cost-based optimizer for this query",
+        "texto_opcion": "Disable the cost-based optimizer for this query so it uses rule-based planning",
         "es_correcta": false,
         "explicacion": "Disabling the CBO is only for mitigating specific planning issues caused by statistics."
       },
@@ -665,7 +665,7 @@
     "pregunta": "A sort-merge join on customer_id is slow. In the query profile, one task of the join stage processes about 40% of all rows and runs far longer than the other tasks, which finish quickly.\n\nWhat does this most likely indicate?",
     "opciones": [
       {
-        "texto_opcion": "Data skew: a few customer_id values hold a disproportionate share of rows",
+        "texto_opcion": "Data skew: a few customer_id values hold most of the rows",
         "es_correcta": true,
         "explicacion": "Uneven work across tasks indicates skew; AQE can split skewed sort-merge join partitions, and salting or pre-aggregation balance the workload."
       },
@@ -680,7 +680,7 @@
         "explicacion": "Too few partitions would make all tasks large, not one task far larger than the rest."
       },
       {
-        "texto_opcion": "Missing file statistics that prevent data skipping",
+        "texto_opcion": "Missing file statistics that prevent data skipping on customer_id",
         "es_correcta": false,
         "explicacion": "Statistics affect how many files the scan reads, not how rows are spread across join tasks."
       }

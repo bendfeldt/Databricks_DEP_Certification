@@ -3,7 +3,7 @@
     "pregunta": "A new Delta table for card payment events will reach about 250 TB. Queries filter on an event time range and often on card_id, which has hundreds of millions of distinct values. An engineer argues that at this size partitioning is mandatory.\n\nWhat does Databricks recommend?",
     "opciones": [
       {
-        "texto_opcion": "Partition by card_id so each card's events are in their own directory",
+        "texto_opcion": "Partition by card_id so each card's events are stored in their own directory for pruning",
         "es_correcta": false,
         "explicacion": "Partitioning on a very high-cardinality column creates huge numbers of tiny partitions."
       },
@@ -70,7 +70,7 @@
     "pregunta": "A 50 GB dimension table is partitioned by country (200 values) and day. Queries on it are slow and read many small files.\n\nWhat is the cause and the fix?",
     "opciones": [
       {
-        "texto_opcion": "It needs a third partition column such as hour to spread data",
+        "texto_opcion": "It needs a third partition column such as hour to spread the data across more files",
         "es_correcta": false,
         "explicacion": "More partition columns make files even smaller and more numerous."
       },
@@ -85,7 +85,7 @@
         "explicacion": "Delta tables routinely hold far more data; size is not the issue."
       },
       {
-        "texto_opcion": "Partitioned tables cannot use file statistics for data skipping",
+        "texto_opcion": "Partitioned tables cannot use file statistics for data skipping at all",
         "es_correcta": false,
         "explicacion": "File statistics still work in partitioned tables; the problem is the tiny partitions."
       }
@@ -137,12 +137,12 @@
     "pregunta": "A new Unity Catalog managed table will hold about 30 TB of clickstream data within a year. Queries filter mostly on event_date and sometimes on user_id. An architect proposes partitioning by event_date because every big table should be partitioned.\n\nWhat is the best response?",
     "opciones": [
       {
-        "texto_opcion": "Leave the table with no layout at all, because only tables over 100 TB benefit from layout",
+        "texto_opcion": "Leave the table with no layout at all, because only tables over 100 TB benefit from any layout technique",
         "es_correcta": false,
         "explicacion": "Liquid clustering helps tables of this size."
       },
       {
-        "texto_opcion": "Skip partitioning and use liquid clustering; between 1 and 100 TB partitioning usually hurts more than it helps",
+        "texto_opcion": "Skip partitioning and use liquid clustering; at 1 to 100 TB partitioning usually hurts more than helps",
         "es_correcta": true,
         "explicacion": "Databricks guidance for 1 to 100 TB tables is to use liquid clustering instead of partitioning."
       },
@@ -184,7 +184,7 @@
         "explicacion": "This makes partitions even smaller."
       },
       {
-        "texto_opcion": "Partition size does not matter because transactions follow partition boundaries",
+        "texto_opcion": "Partition size does not matter because Delta transactions always follow partition boundaries",
         "es_correcta": false,
         "explicacion": "Transactions are not defined by partition boundaries, and partition size does matter."
       }
@@ -211,7 +211,7 @@
         "explicacion": "Running ZORDER does not switch the table's layout."
       },
       {
-        "texto_opcion": "The command is not supported, because liquid clustering is not compatible with ZORDER",
+        "texto_opcion": "It fails: liquid clustering is not compatible with ZORDER",
         "es_correcta": true,
         "explicacion": "Clustering is not compatible with Z-ordering; to cluster on device_id, change the clustering keys."
       },
@@ -240,17 +240,17 @@
         "explicacion": "Z-order cannot be combined with liquid clustering."
       },
       {
-        "texto_opcion": "Partition by tenant_id and keep the other keys for clustering",
+        "texto_opcion": "Partition by tenant_id and keep the other three keys for clustering",
         "es_correcta": false,
         "explicacion": "Partitioning a 2 TB table is not recommended."
       },
       {
-        "texto_opcion": "Use fewer clustering keys, because extra keys hurt single-column filters here",
+        "texto_opcion": "Use fewer clustering keys, since extra keys hurt single-column filters",
         "es_correcta": true,
         "explicacion": "For tables under 10 TB, using more clustering keys can degrade performance when filtering on a single column."
       },
       {
-        "texto_opcion": "Run OPTIMIZE FULL nightly to recluster with all four keys",
+        "texto_opcion": "Run OPTIMIZE FULL nightly to recluster the table with all four keys",
         "es_correcta": false,
         "explicacion": "Reclustering with the same four keys keeps the same trade-off."
       }
@@ -268,7 +268,7 @@
     "pregunta": "A team Z-orders a table by six columns, hoping to speed up filters on all of them. Filters on the later columns barely improve.\n\nWhat explains this, and what is the recommended direction?",
     "opciones": [
       {
-        "texto_opcion": "Z-order supports only two columns, and the rest are silently ignored",
+        "texto_opcion": "Z-order supports only two columns, and the remaining four are silently ignored",
         "es_correcta": false,
         "explicacion": "Multiple columns are allowed, but effectiveness declines with each one."
       },
@@ -504,17 +504,17 @@
     "pregunta": "A telemetry table has a struct column device with a field device.model_id. Most queries filter on device.model_id. An engineer tries PARTITIONED BY (device.model_id) to avoid adding a top-level column.\n\nWhat is correct?",
     "opciones": [
       {
-        "texto_opcion": "Neither partitioning nor clustering supports struct fields",
+        "texto_opcion": "Neither partitioning nor clustering supports struct fields as layout keys",
         "es_correcta": false,
         "explicacion": "Liquid clustering accepts struct fields with dot notation."
       },
       {
-        "texto_opcion": "Struct fields cannot be partition columns, but CLUSTER BY (device.model_id) is supported",
+        "texto_opcion": "Struct fields cannot be partition columns, but CLUSTER BY (device.model_id) works",
         "es_correcta": true,
         "explicacion": "Partition columns must be top-level; liquid clustering recognizes a struct field as a clustering key."
       },
       {
-        "texto_opcion": "Partitioning by a struct field works when the field is a string",
+        "texto_opcion": "Partitioning by a struct field works as long as the field is a STRING type",
         "es_correcta": false,
         "explicacion": "Partition columns must be top-level regardless of type."
       },
@@ -553,7 +553,7 @@
         "explicacion": "To keep ingestion-time clustering benefits with many UPDATE or MERGE operations, Databricks recommends liquid clustering on a column matching ingestion order."
       },
       {
-        "texto_opcion": "Disable deletion vectors so MERGE keeps files in ingestion order",
+        "texto_opcion": "Disable deletion vectors so each MERGE keeps the files in ingestion order",
         "es_correcta": false,
         "explicacion": "Deletion vectors do not determine data ordering."
       }
@@ -603,7 +603,7 @@
     "pregunta": "A downstream tool finds new data in a partitioned Delta table by listing its date=... directories in cloud storage. The team plans to convert the table to liquid clustering.\n\nWhat should they tell the tool's owners?",
     "opciones": [
       {
-        "texto_opcion": "Read the table through supported Delta clients or APIs, because workloads should not rely on partition directories",
+        "texto_opcion": "Read the table through supported Delta clients or APIs instead of partition directories",
         "es_correcta": true,
         "explicacion": "Hive-style partitioning is not part of the Delta Lake protocol, so workloads should use supported clients and APIs rather than directory layouts."
       },
@@ -618,7 +618,7 @@
         "explicacion": "Duplicating the table adds cost; the tool should read through Delta APIs."
       },
       {
-        "texto_opcion": "Z-order the converted table by date so directories are recreated",
+        "texto_opcion": "Z-order the converted table by date so the date directories are recreated",
         "es_correcta": false,
         "explicacion": "Z-order is not compatible with liquid clustering and does not create directories."
       }
@@ -636,12 +636,12 @@
     "pregunta": "A 40 TB table is Z-ordered nightly by customer_id. The OPTIMIZE job runs for hours, and its duration does not drop even on days with little new data. The team wants layout maintenance whose cost follows the amount of new data.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "Switch to liquid clustering, whose OPTIMIZE is incremental and rewrites only data that needs clustering",
+        "texto_opcion": "Switch to liquid clustering, whose OPTIMIZE rewrites only data that needs clustering",
         "es_correcta": true,
         "explicacion": "Liquid clustering is incremental, so OPTIMIZE rewrites only what needs clustering, while Z-ordering's run time is not guaranteed to decrease over runs."
       },
       {
-        "texto_opcion": "Partition by customer_id so OPTIMIZE touches only changed partitions",
+        "texto_opcion": "Partition by customer_id so each OPTIMIZE run touches only the changed partitions",
         "es_correcta": false,
         "explicacion": "Partitioning by a high-cardinality column creates many tiny partitions."
       },
@@ -651,7 +651,7 @@
         "explicacion": "This leaves new data unclustered longer and does not make Z-order incremental."
       },
       {
-        "texto_opcion": "Add more Z-order columns so each run touches fewer files",
+        "texto_opcion": "Add more Z-order columns so each nightly run touches fewer files",
         "es_correcta": false,
         "explicacion": "Extra Z-order columns reduce effectiveness and do not cut rewrite cost."
       }
@@ -671,7 +671,7 @@
     "pregunta": "A 400 GB unpartitioned Delta table receives daily appends and is never updated. Queries filter on recent dates and perform well. A new engineer wants to partition it by date to make it faster.\n\nWhat should the team do?",
     "opciones": [
       {
-        "texto_opcion": "Partition by date, because date filters always need partitions to prune",
+        "texto_opcion": "Partition by date, because date filters always need partition directories to prune",
         "es_correcta": false,
         "explicacion": "Tables under 1 TB should not be partitioned."
       },
@@ -704,7 +704,7 @@
     "pregunta": "A team compares how newly written data is organized in a Z-ordered table versus a liquid-clustered table. Both receive large INSERT batches several times a day.\n\nWhich statement is accurate?",
     "opciones": [
       {
-        "texto_opcion": "Z-ordered data is reorganized only by OPTIMIZE ZORDER BY; liquid clustering can cluster some writes, such as INSERT INTO",
+        "texto_opcion": "Z-order applies only via OPTIMIZE ZORDER BY; liquid clustering can cluster some writes like INSERT INTO",
         "es_correcta": true,
         "explicacion": "Z-order requires the OPTIMIZE command, while liquid clustering clusters on write for operations like INSERT INTO and CTAS above size thresholds, and OPTIMIZE handles the rest incrementally."
       },
@@ -714,7 +714,7 @@
         "explicacion": "Z-order is applied only by OPTIMIZE, and not every write to a clustered table is clustered."
       },
       {
-        "texto_opcion": "Z-order clusters each INSERT automatically, while liquid clustering requires OPTIMIZE FULL",
+        "texto_opcion": "Z-order clusters each INSERT batch automatically, while liquid clustering always requires OPTIMIZE FULL",
         "es_correcta": false,
         "explicacion": "This reverses the behaviour; OPTIMIZE FULL is for first enablement or key changes."
       },

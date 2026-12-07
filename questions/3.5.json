@@ -117,7 +117,7 @@
         "explicacion": "Makes duplicates unique, not prevents them."
       },
       {
-        "texto_opcion": "Use `mode('overwrite')` for the second table so a replay replaces the previous output",
+        "texto_opcion": "Use `mode('overwrite')` for the second table so that a replay replaces the previous output",
         "es_correcta": false,
         "explicacion": "Overwrite replaces the whole table on every batch, destroying earlier batches' data."
       }
@@ -174,17 +174,17 @@
         "explicacion": "Conditional WHEN MATCHED clauses let deletes and updates be applied in one MERGE, and the NOT MATCHED condition avoids inserting rows that are deletes."
       },
       {
-        "texto_opcion": "`WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *`",
+        "texto_opcion": "`WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED AND s.op != 'DELETE' THEN INSERT *`",
         "es_correcta": false,
-        "explicacion": "This ignores the `op` column, so deleted customers are updated or inserted instead of removed."
+        "explicacion": "The condition only keeps deletes from being inserted; matched rows with `op = 'DELETE'` are updated instead of removed."
       },
       {
-        "texto_opcion": "`WHEN NOT MATCHED BY SOURCE THEN DELETE WHEN NOT MATCHED THEN INSERT *`",
+        "texto_opcion": "`WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED BY SOURCE THEN DELETE WHEN NOT MATCHED THEN INSERT *`",
         "es_correcta": false,
         "explicacion": "NOT MATCHED BY SOURCE deletes target rows missing from the feed, which wipes every customer not changed today."
       },
       {
-        "texto_opcion": "Run `DELETE FROM silver.customers` for the deleted keys, then `INSERT INTO` the remaining rows",
+        "texto_opcion": "Run `DELETE FROM silver.customers` for keys with `op = 'DELETE'`, then `INSERT INTO` the remaining rows from `changes`",
         "es_correcta": false,
         "explicacion": "Plain INSERT duplicates customers that already exist; updates need a MERGE or equivalent upsert."
       }
@@ -209,7 +209,7 @@
         "explicacion": "dropDuplicatesWithinWatermark deduplicates on the chosen key for records arriving within the watermark, and the watermark lets old state be removed."
       },
       {
-        "texto_opcion": "`df.dropDuplicates([\"event_id\"])` without a watermark",
+        "texto_opcion": "`df.dropDuplicates([\"event_id\"])` with no watermark defined on the stream",
         "es_correcta": false,
         "explicacion": "Without a watermark, the stream must remember every event_id forever, so state grows without bound."
       },
@@ -219,7 +219,7 @@
         "explicacion": "distinct compares all columns, so resent events with different arrival times are not removed, and state is still unbounded."
       },
       {
-        "texto_opcion": "Run `OPTIMIZE` on the silver table after each micro-batch",
+        "texto_opcion": "Run `OPTIMIZE` on the silver table from `foreachBatch` after every micro-batch is written",
         "es_correcta": false,
         "explicacion": "OPTIMIZE compacts files; it never removes duplicate rows."
       }
@@ -238,7 +238,7 @@
     "pregunta": "A team hand-writes MERGE logic to apply a CDC feed in which updates for the same key can arrive out of order. They frequently overwrite newer values with older ones. They are moving the job into a Lakeflow pipeline.\n\nWhat does Databricks recommend?",
     "opciones": [
       {
-        "texto_opcion": "Use AUTO CDC with the key and a sequencing column, which applies changes in the correct order for SCD Type 1 or 2.",
+        "texto_opcion": "Use AUTO CDC with the key and a sequencing column to apply changes in order.",
         "es_correcta": true,
         "explicacion": "Lakeflow pipelines support AUTO CDC to process CDC feeds, using the sequencing column so out-of-order records are handled correctly."
       },
@@ -248,7 +248,7 @@
         "explicacion": "MERGE does not apply source rows in ORDER BY order, so sorting the source does not resolve out-of-order updates."
       },
       {
-        "texto_opcion": "Replace the MERGE with `INSERT OVERWRITE` of the latest snapshot each run.",
+        "texto_opcion": "Replace the MERGE with `INSERT OVERWRITE` of the latest full snapshot on each run.",
         "es_correcta": false,
         "explicacion": "Full overwrites lose incremental processing and still depend on the snapshot being complete and correct."
       },
@@ -278,7 +278,7 @@
         "explicacion": "MERGE updates matched rows and inserts unmatched ones in one atomic operation, which is the standard upsert."
       },
       {
-        "texto_opcion": "`INSERT INTO silver.products SELECT * FROM updates`",
+        "texto_opcion": "`INSERT INTO silver.products SELECT * FROM updates WHERE product_id IS NOT NULL`",
         "es_correcta": false,
         "explicacion": "INSERT appends, so existing products end up duplicated instead of updated."
       },
@@ -288,9 +288,9 @@
         "explicacion": "Overwrite replaces the whole table with the updates, deleting products that did not change."
       },
       {
-        "texto_opcion": "`UPDATE silver.products SET * FROM updates`",
+        "texto_opcion": "`MERGE INTO silver.products AS t USING updates AS s ON t.product_id = s.product_id WHEN MATCHED THEN UPDATE SET *`",
         "es_correcta": false,
-        "explicacion": "UPDATE does not insert new products, and this is not valid Delta UPDATE syntax."
+        "explicacion": "Without a WHEN NOT MATCHED clause, the MERGE only updates existing products and never inserts new ones."
       }
     ],
     "tags": [
@@ -307,22 +307,22 @@
     "pregunta": "A MERGE into a large Delta table clustered by `event_date` is slow. The source only ever contains rows for the last two days, but the job profile shows the merge scanning the entire target.\n\nWhat is the documented first step to speed it up?",
     "opciones": [
       {
-        "texto_opcion": "Add a constraint on `event_date` for the last two days to the MERGE ON condition to reduce the search space.",
+        "texto_opcion": "Add an `event_date` filter for the last two days to the MERGE ON condition.",
         "es_correcta": true,
         "explicacion": "By default MERGE searches the whole target for matches; adding known constraints to the match condition lets it skip unrelated data."
       },
       {
-        "texto_opcion": "Add `ORDER BY event_date` to the source query.",
+        "texto_opcion": "Add `ORDER BY event_date` to the source query so rows arrive in clustering order.",
         "es_correcta": false,
         "explicacion": "Sorting the source does not limit which target files MERGE must scan."
       },
       {
-        "texto_opcion": "Run `VACUUM` before each MERGE.",
+        "texto_opcion": "Run `VACUUM` on the target table before each MERGE.",
         "es_correcta": false,
         "explicacion": "VACUUM removes old unreferenced files; it does not reduce the data that MERGE searches."
       },
       {
-        "texto_opcion": "Use `INSERT INTO` instead of MERGE.",
+        "texto_opcion": "Use `INSERT INTO` instead of MERGE for the two days of rows.",
         "es_correcta": false,
         "explicacion": "INSERT cannot update existing rows, so it changes the result instead of speeding up the upsert."
       }

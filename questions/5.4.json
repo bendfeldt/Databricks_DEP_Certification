@@ -72,12 +72,12 @@
         "explicacion": "A timestamp filter misses deletes and may miss updates that do not change that column."
       },
       {
-        "texto_opcion": "Compare today's and yesterday's versions with EXCEPT and merge the difference",
+        "texto_opcion": "Compare today's and yesterday's versions of silver with EXCEPT and merge only the difference into gold",
         "es_correcta": false,
         "explicacion": "Comparing two full snapshots still scans the whole table twice."
       },
       {
-        "texto_opcion": "Read silver's change data feed since the last processed version and update only the affected gold rows",
+        "texto_opcion": "Read silver's change data feed since the last processed version and update only affected gold rows",
         "es_correcta": true,
         "explicacion": "The change data feed exposes only inserted, updated and deleted rows, so downstream processing touches just the changed data."
       },
@@ -137,7 +137,7 @@
         "explicacion": "That is exactly the per-table configuration of legacy change data feed they want to avoid."
       },
       {
-        "texto_opcion": "Enable deletion vectors so table_changes() can derive changes from them",
+        "texto_opcion": "Enable deletion vectors on every table so table_changes() can derive row changes from them",
         "es_correcta": false,
         "explicacion": "Change data feed does not derive changes from deletion vectors."
       },
@@ -147,7 +147,7 @@
         "explicacion": "DESCRIBE HISTORY shows commit-level operations, not row-level changes."
       },
       {
-        "texto_opcion": "Automatic change data feed, which computes changes at read time for tables with row tracking",
+        "texto_opcion": "Automatic change data feed, which computes changes at read time for row-tracking tables",
         "es_correcta": true,
         "explicacion": "Automatic change data feed needs no per-table configuration; it works on Unity Catalog tables with row tracking (or Iceberg v3) and uses the same readChangeFeed and table_changes APIs."
       }
@@ -202,12 +202,12 @@
         "explicacion": "A row count does not identify a position in the table history."
       },
       {
-        "texto_opcion": "The largest _commit_version processed, to start the next run just after it",
+        "texto_opcion": "The largest _commit_version processed, to resume just after it",
         "es_correcta": true,
         "explicacion": "_commit_version identifies the table version of each change, so the next run can start just after the last processed version."
       },
       {
-        "texto_opcion": "The latest numFiles value reported by DESCRIBE DETAIL",
+        "texto_opcion": "The latest numFiles value reported by DESCRIBE DETAIL on the table",
         "es_correcta": false,
         "explicacion": "File counts do not map to table versions."
       },
@@ -305,7 +305,7 @@
         "explicacion": "Full comparisons scan all data and defeat the purpose of the change feed."
       },
       {
-        "texto_opcion": "Query DESCRIBE HISTORY to find changed files and read them directly",
+        "texto_opcion": "Query DESCRIBE HISTORY each night to find the changed files and read those files directly by path",
         "es_correcta": false,
         "explicacion": "Reading files directly bypasses the Delta APIs and does not give row-level changes."
       },
@@ -328,7 +328,7 @@
     "pregunta": "An auditor requires a seven-year record of every insert, update and delete applied to finance.silver.ledger. The team plans to query table_changes('finance.silver.ledger', 0) whenever an audit occurs.\n\nWhat should the engineer point out?",
     "opciones": [
       {
-        "texto_opcion": "The plan works because the feed keeps every change forever once enabled",
+        "texto_opcion": "The plan works because the feed keeps every change forever once it is enabled on the table",
         "es_correcta": false,
         "explicacion": "Change data feed records are transient and follow the table's retention."
       },
@@ -338,7 +338,7 @@
         "explicacion": "VACUUM deletes change data files, and they should never be queried directly."
       },
       {
-        "texto_opcion": "Change records are transient; incrementally archive the feed into a separate history table",
+        "texto_opcion": "Change records are transient; incrementally archive them into a separate history table",
         "es_correcta": true,
         "explicacion": "The feed is not a permanent record; for permanent history Databricks recommends writing the change records to another table incrementally."
       },
@@ -460,17 +460,17 @@
     "pregunta": "A streaming job reads silver.orders and maintains gold.orders_by_status. A nightly MERGE now updates statuses and deletes cancelled orders, and the stream fails after each merge. gold must reflect updates and deletes, not just new orders.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Set ignoreDeletes so updates and deletes pass through",
+        "texto_opcion": "Set ignoreDeletes on the silver.orders stream so updates and deletes pass through to gold",
         "es_correcta": false,
         "explicacion": "ignoreDeletes does not propagate deletes or updates."
       },
       {
-        "texto_opcion": "Set skipChangeCommits so merge commits are skipped",
+        "texto_opcion": "Set skipChangeCommits on the stream so the MERGE commits are skipped",
         "es_correcta": false,
         "explicacion": "Skipping the commits means updates and deletes never reach gold."
       },
       {
-        "texto_opcion": "Schedule a full refresh of gold after each MERGE",
+        "texto_opcion": "Schedule a full refresh of gold.orders_by_status after each nightly MERGE",
         "es_correcta": false,
         "explicacion": "A full refresh works but reprocesses everything, which is expensive for large tables."
       },
@@ -499,7 +499,7 @@
         "explicacion": "skipChangeCommits is suited to append-only processing where upstream changes are handled separately."
       },
       {
-        "texto_opcion": "Switch the stream to readChangeFeed and add logic for every change type",
+        "texto_opcion": "Switch the stream to readChangeFeed and add handling logic for every change type in silver",
         "es_correcta": false,
         "explicacion": "This works but adds complexity the team does not need, since silver deletes are already handled."
       },
@@ -573,7 +573,7 @@
         "explicacion": "Structured Streaming incrementally reads new records from an append-only Delta table; the change feed is needed only to process updates and deletes."
       },
       {
-        "texto_opcion": "Use DESCRIBE HISTORY to find new files and read those files by path",
+        "texto_opcion": "Use DESCRIBE HISTORY to find newly added files and read those files directly by path",
         "es_correcta": false,
         "explicacion": "Reading files directly bypasses Delta APIs and is error-prone."
       }
@@ -635,7 +635,7 @@
         "explicacion": "DESCRIBE HISTORY works on Delta tables generally."
       },
       {
-        "texto_opcion": "The change data feed is faster because it always reads the full table",
+        "texto_opcion": "The change data feed is faster because it always reads the full table in a single scan",
         "es_correcta": false,
         "explicacion": "The feed is efficient because it returns only changed rows, not the full table."
       },
@@ -695,7 +695,7 @@
         "explicacion": "Only a new streaming read starts with a snapshot; batch reads return changes in the range."
       },
       {
-        "texto_opcion": "Both bounds are inclusive, so a commit at exactly midnight is read on two nights",
+        "texto_opcion": "Both bounds are inclusive, so a commit at exactly midnight is read twice",
         "es_correcta": true,
         "explicacion": "Start and end versions or timestamps are inclusive, so adjacent ranges that share a boundary read that commit twice."
       },
@@ -705,7 +705,7 @@
         "explicacion": "No rounding to checkpoints happens."
       },
       {
-        "texto_opcion": "Updates are emitted twice because of preimages and postimages",
+        "texto_opcion": "Updates are emitted twice because the feed writes both preimages and postimages",
         "es_correcta": false,
         "explicacion": "Preimage/postimage pairs are expected, not duplicates of the same change."
       }

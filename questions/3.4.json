@@ -41,9 +41,9 @@
         "explicacion": "Warn-only expectations still write the invalid rows to Silver, and nothing keeps them separately for review."
       },
       {
-        "texto_opcion": "```python\n@dp.table\n@dp.expect_all_or_fail({\"valid_id\": \"id IS NOT NULL\", \"valid_amt\": \"amount >= 0\"})\ndef silver_orders():\n    return spark.readStream.table(\"bronze_orders\")\n```",
+        "texto_opcion": "```python\nrules = {\"valid_id\": \"id IS NOT NULL\", \"valid_amt\": \"amount >= 0\"}\nquarantine_rule = \"NOT({0})\".format(\" AND \".join(rules.values()))\n\n@dp.table\n@dp.expect_all_or_fail(rules)\ndef silver_orders():\n    return spark.readStream.table(\"bronze_orders\")\n\n@dp.table\ndef quarantine_orders():\n    return spark.readStream.table(\"bronze_orders\").filter(quarantine_rule)\n```",
         "es_correcta": false,
-        "explicacion": "Fails the whole update instead of isolating bad rows."
+        "explicacion": "`expect_all_or_fail` fails the whole update when an invalid row appears instead of isolating bad rows; adding a quarantine table does not change that."
       },
       {
         "texto_opcion": "Schedule a nightly job running `DELETE FROM bronze_orders WHERE id IS NULL OR amount < 0` before the pipeline update",
@@ -308,22 +308,22 @@
     "pregunta": "A data quality team wants a weekly report, across several Lakeflow pipelines, of how many records passed and failed each expectation per update. They want to query the numbers with SQL rather than open each pipeline in the UI.\n\nWhich source should they use?",
     "opciones": [
       {
-        "texto_opcion": "The pipeline event log, whose `flow_progress` events contain the data quality metrics for each expectation.",
+        "texto_opcion": "The pipeline event log, whose `flow_progress` events hold per-expectation metrics.",
         "es_correcta": true,
         "explicacion": "Passed and failed record counts are stored in `details:flow_progress.data_quality.expectations` in the event log, which can be queried with SQL."
       },
       {
-        "texto_opcion": "`DESCRIBE HISTORY` on each target table.",
+        "texto_opcion": "`DESCRIBE HISTORY` on each target table, filtered to the pipeline's write operations.",
         "es_correcta": false,
         "explicacion": "Table history shows Delta operations and their metrics, not per-expectation pass and fail counts."
       },
       {
-        "texto_opcion": "The Spark UI of each pipeline update.",
+        "texto_opcion": "The Spark UI of each pipeline update, which lists stage-level task metrics.",
         "es_correcta": false,
         "explicacion": "The Spark UI shows execution details for jobs and stages, not expectation results, and is not a queryable reporting source."
       },
       {
-        "texto_opcion": "The cluster driver logs.",
+        "texto_opcion": "The cluster driver logs delivered to cloud storage for each update.",
         "es_correcta": false,
         "explicacion": "Driver logs are unstructured and are not the documented store for expectation metrics."
       }
@@ -478,22 +478,22 @@
     "pregunta": "After a pipeline update, an engineer wants to quickly check how many records passed and failed the expectations on the `silver_orders` dataset, without writing any queries.\n\nWhere should they look?",
     "opciones": [
       {
-        "texto_opcion": "In the pipeline UI, select the `silver_orders` dataset and open its Data quality tab.",
+        "texto_opcion": "The pipeline UI: select the `silver_orders` dataset and open its Data quality tab.",
         "es_correcta": true,
         "explicacion": "The pipeline UI shows expectation metrics for warn and drop actions in the Data quality tab of the selected dataset."
       },
       {
-        "texto_opcion": "In Catalog Explorer, the table's Lineage tab.",
+        "texto_opcion": "Catalog Explorer: open the `silver_orders` table and its Lineage tab.",
         "es_correcta": false,
         "explicacion": "Lineage shows upstream and downstream relationships, not expectation results."
       },
       {
-        "texto_opcion": "In the SQL warehouse query history.",
+        "texto_opcion": "The SQL warehouse query history, filtered to the `silver_orders` table.",
         "es_correcta": false,
         "explicacion": "Query history lists SQL statements run on warehouses, not pipeline expectation metrics."
       },
       {
-        "texto_opcion": "In the job's Spark UI Storage tab.",
+        "texto_opcion": "The Storage tab of the Spark UI for the pipeline's cluster.",
         "es_correcta": false,
         "explicacion": "The Storage tab shows cached data, not data quality metrics."
       }
@@ -512,17 +512,17 @@
     "pregunta": "For an `events` dataset, valid `status` values depend on `type`: orders may be `PENDING`, `COMPLETED` or `CANCELLED`, and refunds may be `PENDING`, `APPROVED` or `REJECTED`. Any other combination must be dropped.\n\nHow should the engineer express this?",
     "opciones": [
       {
-        "texto_opcion": "A single drop expectation whose constraint uses `CASE WHEN type = 'ORDER' THEN status IN (...) WHEN type = 'REFUND' THEN status IN (...) ELSE false END`.",
+        "texto_opcion": "One drop expectation with `CASE WHEN type = 'ORDER' THEN status IN (...) WHEN type = 'REFUND' THEN status IN (...) ELSE false END`.",
         "es_correcta": true,
         "explicacion": "Expectation constraints are standard SQL Boolean expressions, and CASE statements are a documented way to express conditional rules."
       },
       {
-        "texto_opcion": "A Python function that checks the combination, called from the expectation constraint.",
+        "texto_opcion": "A Python function `is_valid_status(type, status)` that checks the combination, called from a drop expectation constraint.",
         "es_correcta": false,
         "explicacion": "Expectation constraints cannot contain custom Python functions."
       },
       {
-        "texto_opcion": "A subquery in the constraint that looks up allowed pairs in a `valid_status` table.",
+        "texto_opcion": "A drop expectation whose constraint uses a subquery to look up allowed (`type`, `status`) pairs in a `valid_status` table.",
         "es_correcta": false,
         "explicacion": "Constraints cannot contain subqueries referencing other tables."
       },

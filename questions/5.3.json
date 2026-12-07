@@ -46,12 +46,12 @@
         "explicacion": "This uses the Spark in-memory cache, which needs manual refresh and adds memory pressure."
       },
       {
-        "texto_opcion": "Convert the data to a Delta table so reads use Parquet files the disk cache stores",
+        "texto_opcion": "Convert the data to a Delta table so the disk cache can store its Parquet files",
         "es_correcta": true,
         "explicacion": "The disk cache works for Parquet data files, including Delta tables, so converting the CSV data lets repeated reads be served locally."
       },
       {
-        "texto_opcion": "Enable the disk cache explicitly in the cluster's Spark config",
+        "texto_opcion": "Enable the disk cache explicitly in the cluster's Spark config, then restart the cluster",
         "es_correcta": false,
         "explicacion": "The disk cache is already enabled on these workers, as the Delta dashboards show."
       }
@@ -102,7 +102,7 @@
     "pregunta": "Which statement describes what the Databricks disk cache (formerly called the Delta cache) stores?",
     "opciones": [
       {
-        "texto_opcion": "Copies of remote Parquet data files on the workers' local storage, created automatically on first read",
+        "texto_opcion": "Copies of remote Parquet data files on workers' local storage, made automatically on first read",
         "es_correcta": true,
         "explicacion": "When a node fetches a Parquet file from cloud storage, the disk cache automatically stores a copy locally in a fast format for later reads."
       },
@@ -112,7 +112,7 @@
         "explicacion": "Reusing query results is the job of the SQL warehouse result cache."
       },
       {
-        "texto_opcion": "DataFrames that the user marks with .cache(), spilled to SSD when memory is full",
+        "texto_opcion": "DataFrames that the user marks with .cache(), spilled to local SSD when executor memory is full",
         "es_correcta": false,
         "explicacion": "That describes the Apache Spark cache, which requires code changes."
       },
@@ -172,12 +172,12 @@
         "explicacion": "The result cache belongs to SQL warehouses and does not affect persisted DataFrames."
       },
       {
-        "texto_opcion": "persist() writes blocks to the disk cache, which is cleared on resize",
+        "texto_opcion": "persist() writes blocks to the disk cache on local SSDs, which is cleared when the cluster resizes",
         "es_correcta": false,
         "explicacion": "persist() uses the Spark cache, not the disk cache; the loss comes from workers that were removed."
       },
       {
-        "texto_opcion": "Decommissioned workers lose their Spark cache blocks, so Spark recomputes the missing partitions",
+        "texto_opcion": "Decommissioned workers lose their Spark cache blocks, so the missing partitions are recomputed",
         "es_correcta": true,
         "explicacion": "When a worker is decommissioned, the Spark cache stored on it is lost, so Spark must reread or recompute those partitions."
       },
@@ -200,17 +200,17 @@
     "pregunta": "A Lakeflow Jobs job has five tasks that each read the same large Delta dimension table. Each task runs on its own new job cluster with SSD-backed workers, so every task reads the table from cloud storage.\n\nHow can the later tasks benefit from the disk cache?",
     "opciones": [
       {
-        "texto_opcion": "Configure the tasks to share one job compute resource, so files cached by earlier tasks are read locally",
+        "texto_opcion": "Have the tasks share one job compute resource so files cached by earlier tasks are read locally",
         "es_correcta": true,
         "explicacion": "The disk cache is local to a compute resource's workers, and job compute can be shared across tasks in the same job."
       },
       {
-        "texto_opcion": "Call df.cache() in the first task so the other tasks reuse its cached DataFrame",
+        "texto_opcion": "Call df.cache() in the first task so the other tasks reuse its cached DataFrame from memory",
         "es_correcta": false,
         "explicacion": "The Spark cache lives in one task's Spark session and is not visible to other clusters."
       },
       {
-        "texto_opcion": "Run CACHE TABLE in the first task so the disk caches of all clusters are populated",
+        "texto_opcion": "Run CACHE TABLE in the first task so the disk caches of all the job's clusters are populated",
         "es_correcta": false,
         "explicacion": "CACHE TABLE uses the Spark cache, and disk caches are not shared between clusters."
       },
@@ -239,7 +239,7 @@
         "explicacion": "The recommended way to use disk caching is to choose cache-accelerated worker types with SSDs, which are configured automatically."
       },
       {
-        "texto_opcion": "Add df.persist(StorageLevel.DISK_ONLY) to each notebook",
+        "texto_opcion": "Add df.persist(StorageLevel.DISK_ONLY) to each notebook after reading the tables",
         "es_correcta": false,
         "explicacion": "This requires code changes and manual refreshes, and Databricks recommends the disk cache for repeated reads of Delta data."
       },
@@ -249,7 +249,7 @@
         "explicacion": "CACHE TABLE uses the Spark cache, which must be refreshed when the tables change."
       },
       {
-        "texto_opcion": "Increase the driver memory so more files are cached",
+        "texto_opcion": "Increase the driver memory so more of the table files are cached between scans",
         "es_correcta": false,
         "explicacion": "The disk cache lives on worker local storage; driver memory does not help."
       }
@@ -337,12 +337,12 @@
         "explicacion": "This adds more Spark caching and more memory pressure."
       },
       {
-        "texto_opcion": "Change every .cache() to persist(StorageLevel.MEMORY_ONLY)",
+        "texto_opcion": "Change every .cache() to persist(StorageLevel.MEMORY_ONLY) to avoid spilling to disk",
         "es_correcta": false,
         "explicacion": "Memory-only caching still consumes executor memory and may force recomputation."
       },
       {
-        "texto_opcion": "Keep the calls and add spark.catalog.clearCache() at the end",
+        "texto_opcion": "Keep the calls and add spark.catalog.clearCache() at the end of the notebook",
         "es_correcta": false,
         "explicacion": "Clearing at the end does not help the memory pressure during the run."
       },
@@ -365,12 +365,12 @@
     "pregunta": "A team's classic clusters have memory-constrained executors. Notebooks scan the same Delta tables many times, and the team wants faster repeated reads without adding executor memory pressure or changing code.\n\nWhich statement correctly compares the two caching options?",
     "opciones": [
       {
-        "texto_opcion": "The disk cache stores files locally on worker storage automatically; the Spark cache stores blocks in memory and needs code",
+        "texto_opcion": "The disk cache is automatic and uses local storage; the Spark cache is in memory and needs code",
         "es_correcta": true,
         "explicacion": "The disk cache is triggered automatically and uses local files, while the Spark cache uses in-memory blocks (depending on storage level) and requires code changes."
       },
       {
-        "texto_opcion": "Both store data in executor memory; the disk cache spills to SSD only when memory is full",
+        "texto_opcion": "Both store data in executor memory; the disk cache spills to local SSD only when memory is full",
         "es_correcta": false,
         "explicacion": "The disk cache stores files on local storage from the start."
       },
@@ -403,12 +403,12 @@
         "explicacion": "The disk cache is cleared when the warehouse stops."
       },
       {
-        "texto_opcion": "Increase the warehouse size so the local result cache survives the stop",
+        "texto_opcion": "Increase the warehouse size so the local result cache survives the nightly auto-stop",
         "es_correcta": false,
         "explicacion": "The local result cache is in memory and is cleaned whenever the warehouse stops."
       },
       {
-        "texto_opcion": "Use a serverless SQL warehouse, whose remote result cache persists through warehouse stops",
+        "texto_opcion": "Use a serverless SQL warehouse, whose remote result cache survives warehouse stops",
         "es_correcta": true,
         "explicacion": "The serverless-only remote result cache stores results as workspace system data, so it survives stops and restarts for up to 24 hours."
       },
@@ -431,12 +431,12 @@
     "pregunta": "A team moves some read-heavy reports from a Databricks cluster to an open-source Apache Spark cluster that reads the same Delta tables. They expect the same speedup on repeated reads that they called the \"Delta cache\" on Databricks.\n\nWhat should they expect?",
     "opciones": [
       {
-        "texto_opcion": "No disk cache speedup, because the disk cache is a Databricks feature, not part of the Delta Lake protocol",
+        "texto_opcion": "No disk cache speedup, because the disk cache is a Databricks feature, not part of Delta Lake",
         "es_correcta": true,
         "explicacion": "The disk cache, formerly called the Delta cache, is a proprietary Databricks feature; it was renamed to avoid the impression that it is part of Delta Lake."
       },
       {
-        "texto_opcion": "The same speedup, because any Delta Lake reader caches files from the transaction log",
+        "texto_opcion": "The same speedup, because any Delta Lake reader caches the files listed in the transaction log",
         "es_correcta": false,
         "explicacion": "Delta Lake readers do not include the Databricks disk cache."
       },
@@ -463,12 +463,12 @@
     "pregunta": "Before a morning demo, an engineer wants the files of a large fact table already in the disk cache of a pro SQL warehouse that started a few minutes ago. A colleague suggests running CACHE SELECT on the table.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Run the demo's representative queries once, because files are cached automatically on first read",
+        "texto_opcion": "Run the demo's representative queries once, since files are cached on first read",
         "es_correcta": true,
         "explicacion": "The disk cache is populated automatically when files are first read; on SQL warehouses CACHE SELECT is ignored in favor of an enhanced disk caching algorithm."
       },
       {
-        "texto_opcion": "Run CACHE SELECT as suggested, because it loads the files into the disk cache",
+        "texto_opcion": "Run CACHE SELECT as suggested, because it loads the table's files into the disk cache",
         "es_correcta": false,
         "explicacion": "CACHE SELECT is ignored on SQL warehouses."
       },
@@ -502,12 +502,12 @@
         "explicacion": "No refresh is needed; the cache keeps working."
       },
       {
-        "texto_opcion": "The disk cache stores query results, which became stale with the new version",
+        "texto_opcion": "The disk cache stores query results, which became stale once OPTIMIZE created a new table version",
         "es_correcta": false,
         "explicacion": "The disk cache stores data files, not query results."
       },
       {
-        "texto_opcion": "OPTIMIZE wrote new data files; stale entries were evicted and the new files are cached on first read",
+        "texto_opcion": "OPTIMIZE wrote new files; stale entries were evicted and the new files are cached on first read",
         "es_correcta": true,
         "explicacion": "The disk cache detects file changes, evicts stale entries, and caches the new compacted files when they are first read."
       },
@@ -530,12 +530,12 @@
     "pregunta": "An analyst's interactive cluster has the orders table well cached on its SSDs. A scheduled Lakeflow Jobs task on a separate job cluster then reads the same table and is slower than the analyst's queries.\n\nWhy?",
     "opciones": [
       {
-        "texto_opcion": "The disk cache is local to each cluster's workers, so the job cluster must read and cache the files itself",
+        "texto_opcion": "The disk cache is local to each cluster's workers, so the job cluster must cache the files itself",
         "es_correcta": true,
         "explicacion": "Disk cache copies are stored on each worker's local storage, so another compute does not share them."
       },
       {
-        "texto_opcion": "The disk cache is shared across clusters but needs CACHE TABLE on the job cluster",
+        "texto_opcion": "The disk cache is shared across clusters but must be populated with CACHE TABLE on the job cluster",
         "es_correcta": false,
         "explicacion": "The disk cache is not shared across clusters, and CACHE TABLE is the Spark cache."
       },
@@ -563,7 +563,7 @@
     "pregunta": "A dashboard on a SQL warehouse runs the same query every 10 minutes and is usually answered from the result cache. A pipeline then updates one of the underlying tables.\n\nWhat happens on the next dashboard refresh?",
     "opciones": [
       {
-        "texto_opcion": "The old cached result is returned for up to 24 hours",
+        "texto_opcion": "The old cached result is returned for up to 24 hours after it was first computed",
         "es_correcta": false,
         "explicacion": "The result caches are invalidated when the underlying tables are updated."
       },
@@ -578,7 +578,7 @@
         "explicacion": "No manual refresh is needed; cache invalidation is automatic."
       },
       {
-        "texto_opcion": "The warehouse merges the cached result with only the new rows",
+        "texto_opcion": "The warehouse merges the cached result with only the rows the pipeline changed",
         "es_correcta": false,
         "explicacion": "The result cache does not merge incremental changes; the query is re-executed."
       }
@@ -703,7 +703,7 @@
         "explicacion": "A persisted DataFrame lives only in the notebook's Spark session and is not visible to other compute."
       },
       {
-        "texto_opcion": "Rely on the disk cache of each compute to store the join result",
+        "texto_opcion": "Rely on the disk cache of each compute to store and reuse the computed join result",
         "es_correcta": false,
         "explicacion": "The disk cache stores source files, not computed join results, and is local to each compute."
       },
@@ -713,7 +713,7 @@
         "explicacion": "A cached table is held in the notebook cluster's Spark cache and is not shared with other compute."
       },
       {
-        "texto_opcion": "Write the join result to a Delta table once per day and have all consumers read it",
+        "texto_opcion": "Write the join result to a Delta table daily and have all consumers read it",
         "es_correcta": true,
         "explicacion": "Persisting the result as a table makes it available to every compute, and each compute's disk cache can speed up its repeated reads."
       }
