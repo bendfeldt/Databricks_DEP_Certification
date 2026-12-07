@@ -116,7 +116,7 @@
       {
         "texto_opcion": "The policy grants SELECT on matching tables automatically, so the explicit grant is redundant",
         "es_correcta": false,
-        "explicacion": "A column-mask policy grants no privileges: access still comes from grants (or a separate ABAC GRANT policy); the mask policy only changes what the masked column returns."
+        "explicacion": "A column-mask policy grants no privileges: access still comes from Unity Catalog grants; the policy only changes what the masked columns return."
       },
       {
         "texto_opcion": "The policy applies only on SQL warehouses; notebooks on all-purpose or job compute return the raw, unmasked values",
@@ -375,36 +375,37 @@
     ]
   },
   {
-    "pregunta": "A nightly job deep-clones `prod.crm.customers` to a backup catalog. After a catalog-level ABAC column mask policy `TO account users` was attached to `prod`, the clone fails, but analysts must stay masked.\n\nWhat should the team do?",
+    "pregunta": "The `finance` catalog has several schemas. Columns tagged `pii : account_number` must be masked for analysts, but only in tables of the `finance.restricted` schema; tagged columns in other `finance` schemas must stay unmasked.\n\nWhere should the governance team attach the ABAC column mask policy?",
     "opciones": [
       {
-        "texto_opcion": "Run the clone as a service principal listed in the `EXCEPT` clause of the policies that apply to the table",
+        "texto_opcion": "On the `finance.restricted` schema, so it applies only to matching tables in that schema",
         "es_correcta": true,
-        "explicacion": "Clones are not supported on ABAC-protected tables except by principals in the EXCEPT clause of every applicable policy."
+        "explicacion": "A policy evaluates against the tables within the scope where it is attached; a schema-level policy covers current and future matching tables in that schema only."
       },
       {
-        "texto_opcion": "Switch to a shallow clone, because shallow clones are not affected by ABAC policies",
+        "texto_opcion": "On the `finance` catalog, so it also covers tables added to the schema later",
         "es_correcta": false,
-        "explicacion": "Both deep and shallow clones are unsupported on tables with ABAC policies for non-exempt principals."
+        "explicacion": "A catalog-level policy applies to matching tables in every schema of the catalog, masking columns that must stay visible."
       },
       {
-        "texto_opcion": "Remove the tags from the table during the backup and reapply them afterwards",
+        "texto_opcion": "On each table in `finance.restricted`, recreating it for every new table",
         "es_correcta": false,
-        "explicacion": "Removing tags would unmask the data for everyone during that window."
+        "explicacion": "A schema-level policy already covers new tables in the schema; per-table policies add maintenance without benefit."
       },
       {
-        "texto_opcion": "Grant the job's principal MODIFY on the source table",
+        "texto_opcion": "On the metastore, using `EXCEPT` to exempt the other schemas",
         "es_correcta": false,
-        "explicacion": "Write privileges do not exempt a principal from ABAC; exemption is set with EXCEPT."
+        "explicacion": "`EXCEPT` exempts principals, not schemas, and a metastore-wide policy is far broader than required."
       }
     ],
     "tags": [
       "6.2",
       "ABAC",
-      "EXCEPT"
+      "Policy scope"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/requirements"
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies",
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts"
     ]
   },
   {
@@ -615,7 +616,7 @@
     ]
   },
   {
-    "pregunta": "A catalog-level ABAC policy masks columns tagged `pii : email` for `account users`. Next week a team creates a new table in the catalog, and Data Classification tags its email column `pii : email`.\n\nWhat happens when analysts query the new table?",
+    "pregunta": "A catalog-level ABAC policy masks columns tagged `pii : email` for `account users`. Next week a team creates a new table in the catalog, and a steward tags its email column `pii : email`.\n\nWhat happens when analysts query the new table?",
     "opciones": [
       {
         "texto_opcion": "The email column is masked automatically, because the policy applies to any matching object in its scope",
@@ -682,36 +683,36 @@
     ]
   },
   {
-    "pregunta": "A company has five workspaces across two metastores. The governance team wants one consistent classification taxonomy, such as `sensitivity` with fixed allowed values, used by ABAC policies everywhere.\n\nWhere should the tags be defined?",
+    "pregunta": "After a catalog-level ABAC column mask policy is added, one nightly job fails to read the protected tables, while the same queries succeed on serverless compute. The job runs on dedicated compute with an older Databricks Runtime, and its principal must keep seeing masked data.\n\nWhat should the team do?",
     "opciones": [
       {
-        "texto_opcion": "As governed tags at the account level, which apply across all workspaces and metastores in the account",
+        "texto_opcion": "Run the job on serverless or on a Databricks Runtime version that supports ABAC",
         "es_correcta": true,
-        "explicacion": "Governed tags are defined and enforced at the account level, so the same taxonomy is used across workspaces and metastores."
+        "explicacion": "ABAC requires serverless, or standard/dedicated compute on a supported runtime; older runtimes cannot access ABAC-secured tables, so moving the job fixes the failure while masks still apply."
       },
       {
-        "texto_opcion": "Separately in each workspace, using the same tag names",
+        "texto_opcion": "Add the job's principal to the policy's `EXCEPT` clause",
         "es_correcta": false,
-        "explicacion": "Tags defined per workspace can drift; governed tags are account-level objects."
+        "explicacion": "Exempted principals see unmasked data, which breaks the requirement that the job keep seeing masked values."
       },
       {
-        "texto_opcion": "As table comments that list the classification values",
+        "texto_opcion": "Grant the job's principal `MODIFY` on the protected tables",
         "es_correcta": false,
-        "explicacion": "Comments are free text and cannot be referenced by ABAC policy conditions."
+        "explicacion": "Privileges do not change the compute requirement; the older runtime still cannot read ABAC-secured tables."
       },
       {
-        "texto_opcion": "As ungoverned tags, which are faster to apply",
+        "texto_opcion": "Replace the policy with table-level masks on those tables",
         "es_correcta": false,
-        "explicacion": "Ungoverned tags have no allowed values or permissions and are not used by ABAC policies."
+        "explicacion": "This gives up centralized, tag-based governance to work around a compute issue that is fixed by using supported compute."
       }
     ],
     "tags": [
       "6.2",
-      "Governed tags"
+      "ABAC",
+      "Compute requirements"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/admin/governed-tags/",
-      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/core-concepts"
+      "https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/requirements"
     ]
   },
   {
