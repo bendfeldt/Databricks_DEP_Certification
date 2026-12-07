@@ -178,9 +178,9 @@
         "explicacion": "Serverless installs PyPI packages and wheels (from workspace files or UC volumes) from the environment configuration."
       },
       {
-        "texto_opcion": "A job that needs a cluster-scoped init script to install an OS agent, or runs longer than 7 days",
+        "texto_opcion": "A job that runs in a custom container image built with Databricks Container Services",
         "es_correcta": true,
-        "explicacion": "Serverless doesn't support init scripts or compute policies, and serverless runs have a 7-day maximum runtime."
+        "explicacion": "Databricks Container Services is not supported on serverless compute, so a job that depends on a custom container image stays on classic jobs compute."
       },
       {
         "texto_opcion": "A job that should start in seconds without anyone sizing or managing clusters",
@@ -203,27 +203,27 @@
     ]
   },
   {
-    "pregunta": "A serverless job has two kinds of tasks. A fraud-feature task must finish within 5 minutes of the job being started by a table update trigger. Three backfill tasks have no deadline and use most of the DBUs. The team wants to cut cost on the backfill work without risking the 5-minute SLA.\n\nWhat should they do?",
+    "pregunta": "A serverless job has a fraud-feature task that must finish within 5 minutes of a table update trigger, and three backfill tasks with no deadline that use most of the DBUs. The team wants to cut backfill cost without risking the SLA. What should they do?",
     "opciones": [
       {
-        "texto_opcion": "Keep the job performance-optimized and enable high memory on the backfill tasks so that they finish sooner and use fewer DBUs",
+        "texto_opcion": "Keep performance-optimized mode and enable high memory on the backfill tasks",
         "es_correcta": false,
         "explicacion": "High memory raises the DBU emission rate. It addresses out-of-memory errors, not cost."
       },
       {
-        "texto_opcion": "Switch the whole job to standard mode and set a 5-minute timeout with retries on the fraud-feature task to protect the SLA",
+        "texto_opcion": "Switch the whole job to standard mode and add retries to the fraud-feature task",
         "es_correcta": false,
         "explicacion": "Standard mode typically takes 4 to 6 minutes just to start, so the SLA would be missed. Retries add more delay."
       },
       {
-        "texto_opcion": "Turn off **Performance optimized** on the three backfill tasks only, and leave it on for the fraud-feature task",
+        "texto_opcion": "Turn off **Performance optimized** on the three backfill tasks only",
         "es_correcta": false,
-        "explicacion": "Performance mode is set at the job level and applies to every serverless task in the job. It cannot be set per task."
+        "explicacion": "The performance mode is a job-level setting, so it cannot be set for individual tasks within one job."
       },
       {
-        "texto_opcion": "Move the backfill tasks into a separate job in standard mode and call it from the original job with a Run Job task",
+        "texto_opcion": "Move the backfills into a separate standard-mode job and call it with a Run Job task",
         "es_correcta": true,
-        "explicacion": "Databricks recommends splitting time-sensitive and deferrable tasks into separate jobs. A job run by a Run Job task uses its own performance mode."
+        "explicacion": "Databricks says that when a job mixes time-sensitive tasks with tasks that can wait, split them into separate jobs and orchestrate them with a Run Job task; the called job uses its own performance mode."
       }
     ],
     "tags": [
@@ -241,7 +241,7 @@
     "pregunta": "A notebook task runs on serverless jobs compute and needs the PyPI package `holidays`, which is not in the base environment. Where should the engineer declare the dependency so it is installed for the task?",
     "opciones": [
       {
-        "texto_opcion": "In the notebook's **Environment** side pane dependencies (notebook-scoped), which serverless caches",
+        "texto_opcion": "In the notebook's **Environment** side pane dependencies",
         "es_correcta": true,
         "explicacion": "For serverless notebooks, the Environment side pane installs notebook-scoped dependencies, and these use the serverless environment cache."
       },
@@ -306,27 +306,27 @@
     ]
   },
   {
-    "pregunta": "To cut costs, a team switched every serverless job to standard mode. A job that runs every 5 minutes to process small micro-batches now frequently overlaps with its next scheduled run, and data freshness targets are missed, although each run processes the same small amount of data as before. What is the best explanation and action?",
+    "pregunta": "To cut costs, a team switched every serverless job to standard mode. A job that runs every 5 minutes on small batches now often overlaps with its next run and misses freshness targets, although each run processes the same data as before. What should they do?",
     "opciones": [
       {
-        "texto_opcion": "Standard mode runs on a different, slower serverless runtime; pin the environment version to restore the old speed",
+        "texto_opcion": "Pin the environment version, because standard mode runs on a slower serverless runtime",
         "es_correcta": false,
         "explicacion": "Both modes run on the same serverless runtime and produce the same results; the difference is startup and scale-up behavior."
       },
       {
-        "texto_opcion": "Standard mode charges a higher DBU price, so the job was throttled by a budget policy; raise the policy limit",
+        "texto_opcion": "Raise the budget policy limit, because standard mode charges a higher price per DBU",
         "es_correcta": false,
         "explicacion": "Standard mode uses the same price per DBU and the same SKU, and consumes fewer DBUs."
       },
       {
-        "texto_opcion": "Standard mode disables autoscaling; add more parallel tasks to compensate",
+        "texto_opcion": "Add more parallel tasks, because standard mode disables autoscaling",
         "es_correcta": false,
-        "explicacion": "Standard mode can add compute more slowly, but the dominant issue for a 5-minute cadence is the typical 4 to 6 minute startup."
+        "explicacion": "Standard mode can add compute more slowly, but it does not disable autoscaling; the dominant issue for a 5-minute cadence is slower startup."
       },
       {
-        "texto_opcion": "Standard mode usually needs 4 to 6 minutes to start; move this job back to performance-optimized",
+        "texto_opcion": "Move this job back to performance-optimized mode, because standard mode starts more slowly",
         "es_correcta": true,
-        "explicacion": "Databricks lists jobs that run every few minutes and short jobs where startup is a large share of run time as workloads for performance-optimized mode; standard mode typically starts in 4 to 6 minutes."
+        "explicacion": "Databricks lists jobs that run every few minutes, where slower starts could delay or queue the next run, as workloads for performance-optimized mode; standard mode trades slower startup for fewer DBUs."
       }
     ],
     "tags": [
@@ -373,40 +373,42 @@
     ]
   },
   {
-    "pregunta": "A job is configured as standard mode, but operators sometimes use **Run now with different settings** and repairs, and some tasks run on classic compute. A FinOps analyst needs to know which mode each serverless run actually used, across hundreds of jobs, to compare costs. Which source is most appropriate?",
+    "pregunta": "Several teams share a workspace and run serverless notebooks, jobs and pipelines. Finance needs serverless usage tagged by team so that DBU spend can be attributed in billing. What should the platform team configure?",
     "opciones": [
       {
-        "texto_opcion": "The `compute.mode` tag recorded for each run in the serverless compute event log",
-        "es_correcta": false,
-        "explicacion": "Compute event logs are not supported on serverless compute, and no such tag is documented."
-      },
-      {
-        "texto_opcion": "The Spark UI of each run, which shows the performance mode on the Environment tab",
-        "es_correcta": false,
-        "explicacion": "The Spark UI is not available on serverless compute."
-      },
-      {
-        "texto_opcion": "The job's `performance_target` field returned by the Jobs API `jobs/get` call",
-        "es_correcta": false,
-        "explicacion": "That is the job setting; single runs and repairs can use a different mode, so it does not show what each run used."
-      },
-      {
-        "texto_opcion": "The `product_features.performance_target` column in the billable usage table",
+        "texto_opcion": "Serverless usage policies that apply each team's custom tags",
         "es_correcta": true,
-        "explicacion": "The docs say the mode a run uses can differ from the job setting, and that the billable usage system table records it in `product_features.performance_target` for serverless jobs and pipelines; the Jobs API also exposes `effective_performance_target` per run."
+        "explicacion": "Serverless usage policies let an organization apply custom tags on serverless usage for granular billing attribution, for notebooks, jobs and pipelines."
+      },
+      {
+        "texto_opcion": "Compute policies with custom tags assigned to each team",
+        "es_correcta": false,
+        "explicacion": "Compute policies are not supported on serverless compute."
+      },
+      {
+        "texto_opcion": "Notebook tags on every notebook that each team owns",
+        "es_correcta": false,
+        "explicacion": "Notebook tags are not supported on serverless; the limitations page points to serverless usage policies instead."
+      },
+      {
+        "texto_opcion": "A separate instance pool per team with pool tags",
+        "es_correcta": false,
+        "explicacion": "Instance pools are a classic compute feature and are not supported on serverless compute."
       }
     ],
     "tags": [
       "1.12",
-      "performance mode",
-      "verification"
+      "Serverless",
+      "Usage policies",
+      "Cost attribution"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/compute/serverless/performance-modes"
+      "https://docs.databricks.com/aws/en/compute/serverless/dependencies",
+      "https://docs.databricks.com/aws/en/compute/serverless/limitations"
     ]
   },
   {
-    "pregunta": "A serverless notebook task fails with out-of-memory errors in two places: a pandas reshaping step that runs in the notebook's Python process, and, after that is fixed locally, a large Spark shuffle join on 2 TB of data. An engineer proposes setting **Memory: High** in the notebook's Environment side pane to fix both. What should they expect?",
+    "pregunta": "A serverless notebook task fails with out-of-memory errors in a pandas step that runs in the notebook's Python process and in a large Spark shuffle join. An engineer proposes setting **Memory: High** in the Environment side pane to fix both. What should they expect?",
     "opciones": [
       {
         "texto_opcion": "It increases the notebook's REPL memory, which can fix the pandas step but not the Spark session's memory",
@@ -414,17 +416,17 @@
         "explicacion": "The high memory setting increases the REPL memory used to run code in the notebook; it does not affect the memory size of the Spark session."
       },
       {
-        "texto_opcion": "High memory can be set only at the job level in the task's compute settings, not in the notebook",
+        "texto_opcion": "High memory can be set only in the job's compute settings, not in the notebook",
         "es_correcta": false,
         "explicacion": "It is configured in the notebook's Environment side pane under Memory."
       },
       {
-        "texto_opcion": "High memory applies only to interactive runs; job runs of the notebook always use standard memory",
+        "texto_opcion": "High memory applies only to interactive runs, never to job runs of the notebook",
         "es_correcta": false,
         "explicacion": "The memory setting also applies to notebook job tasks that run using the notebook's memory preferences."
       },
       {
-        "texto_opcion": "High memory doubles memory for both the REPL and the Spark executors, so both failures are addressed at the same DBU rate",
+        "texto_opcion": "It increases memory for both the REPL and the Spark executors at the same DBU rate",
         "es_correcta": false,
         "explicacion": "The setting doesn't affect the Spark session, and serverless usage with high memory has a higher DBU emission rate."
       }
@@ -506,7 +508,7 @@
     ]
   },
   {
-    "pregunta": "A team ships an internal package as a wheel in a Unity Catalog volume, `/Volumes/plat/libs/whl/etl_utils-1.4.0-py3-none-any.whl`, used by serverless job tasks. They fix a bug, rebuild and overwrite the file at the same path, but subsequent serverless job runs keep showing the old behavior. What does Databricks recommend?",
+    "pregunta": "A team fixes a bug in an internal wheel used by serverless job tasks, rebuilds it, and overwrites the file at the same Unity Catalog volume path with the same version number. Later runs keep showing the old behavior. What does Databricks recommend?",
     "opciones": [
       {
         "texto_opcion": "Switch the jobs to standard performance mode, which skips the environment cache",
@@ -514,17 +516,17 @@
         "explicacion": "Performance mode changes startup and scale-up behavior, not dependency caching."
       },
       {
-        "texto_opcion": "Add `--force-reinstall` to the dependency entry so the wheel is reinstalled on every run",
+        "texto_opcion": "Add `--force-reinstall` to the dependency entry so the wheel reinstalls on every run",
         "es_correcta": false,
         "explicacion": "The documented guidance for changed custom packages is to update the version number, not pip flags in the dependency entry."
       },
       {
-        "texto_opcion": "Bump the package version (for example to 1.4.1) and reference the new wheel file",
+        "texto_opcion": "Bump the package version and reference the new wheel file",
         "es_correcta": true,
         "explicacion": "The serverless environment page notes that Databricks caches virtual environments and that if you change the implementation of a custom Python package used in a serverless job, you must also update its version number."
       },
       {
-        "texto_opcion": "Move the wheel to DBFS, because the environment cache is only used for Unity Catalog volume paths",
+        "texto_opcion": "Move the wheel to DBFS, because the cache applies only to volume paths",
         "es_correcta": false,
         "explicacion": "DBFS access is limited on serverless; caching is not specific to volume paths."
       }
@@ -543,7 +545,7 @@
     "pregunta": "To avoid duplicate side effects, a team disabled serverless auto-optimization on every job. Now an idempotent, business-critical nightly job fails every few weeks with transient errors and needs manual reruns. What should they do for this job?",
     "opciones": [
       {
-        "texto_opcion": "Re-enable auto-optimization, which optimizes compute and retries failed tasks; keep it disabled only for non-idempotent tasks",
+        "texto_opcion": "Re-enable auto-optimization for this job and keep it off only for non-idempotent tasks",
         "es_correcta": true,
         "explicacion": "Auto-optimization automatically optimizes compute and retries failed tasks; Databricks recommends leaving it enabled so critical workloads run successfully at least once."
       },
@@ -573,12 +575,12 @@
     ]
   },
   {
-    "pregunta": "A serverless job must install `acme-quality==3.2` from the company's authenticated Artifactory PyPI mirror. A first notebook cell sets `os.environ[\"PIP_INDEX_URL\"]` and proxy variables before the code imports the package, but the task fails during dependency installation. Which approach works on serverless compute?",
+    "pregunta": "A serverless job must install a package from the company's authenticated private PyPI mirror. A first notebook cell sets `PIP_INDEX_URL` and proxy variables with `os.environ`, but the task fails during dependency installation. Which approach works on serverless compute?",
     "opciones": [
       {
-        "texto_opcion": "Set the variables with the job-level environment variables feature, which pip reads during dependency installation",
+        "texto_opcion": "Set the variables as compute-scoped environment variables on the serverless compute",
         "es_correcta": false,
-        "explicacion": "Job-level environment variables are available to application code in the task process; dependencies are resolved before the code runs, and the docs point to index-url settings or default repositories instead."
+        "explicacion": "Serverless compute does not support compute-scoped environment variables, and dependencies are resolved before task code runs."
       },
       {
         "texto_opcion": "Put `--index-url` or `--extra-index-url` in the dependency spec, or have an admin set a default repository",
@@ -591,7 +593,7 @@
         "explicacion": "Serverless compute does not support compute-scoped init scripts."
       },
       {
-        "texto_opcion": "Move the environment variables into a compute policy attached to the serverless job",
+        "texto_opcion": "Move the environment variables into a compute policy attached to the job",
         "es_correcta": false,
         "explicacion": "Serverless compute does not support compute policies."
       }
@@ -708,37 +710,37 @@
     ]
   },
   {
-    "pregunta": "A team migrates a classic Lakeflow pipeline to serverless with a bundle. The classic definition had a `clusters` block selecting memory-optimized `r5.4xlarge` workers, because a few large joins caused out-of-memory errors on smaller nodes. After they set `serverless: true` and keep the `clusters` block, deployment of the pipeline fails.\n\nWhat should the engineer do?",
+    "pregunta": "A classic job reads raw files through a DBFS mount that uses an AWS instance profile. The team moves the job to serverless compute, and the reads fail. What should the engineer change?",
     "opciones": [
       {
-        "texto_opcion": "Move the memory settings into the pipeline's `configuration` map as `spark.executor.memory`, which overrides the serverless instance sizing",
-        "es_correcta": false,
-        "explicacion": "The configuration field holds parameters and Spark settings, but serverless pipelines manage instance types themselves; executor memory sizing is not how serverless prevents OOM errors."
-      },
-      {
-        "texto_opcion": "Remove the `clusters` block; serverless rejects compute settings and its vertical autoscaling picks instance types to avoid OOM",
+        "texto_opcion": "Access the files through Unity Catalog, using an external location or a volume",
         "es_correcta": true,
-        "explicacion": "The serverless pipelines page states that you cannot add compute settings in a `clusters` object (it produces an error), and that vertical autoscaling, added to enhanced autoscaling, allocates cost-efficient instance types that avoid out-of-memory failures."
+        "explicacion": "On serverless compute you must use Unity Catalog to connect to external data sources and external locations to access cloud storage; DBFS mounts with instance profiles are not supported."
       },
       {
-        "texto_opcion": "Keep classic compute for this pipeline, because serverless pipelines cannot process joins that need memory-optimized instances",
+        "texto_opcion": "Attach the instance profile to the serverless compute in the job's compute settings",
         "es_correcta": false,
-        "explicacion": "No such restriction exists; serverless vertical autoscaling is designed to allocate instance types that avoid out-of-memory failures."
+        "explicacion": "Serverless compute does not use instance profiles or DBFS mounts; storage access goes through Unity Catalog."
       },
       {
-        "texto_opcion": "Keep the block but rename `node_type_id` to a serverless size such as `Large`, which serverless pipelines accept instead of instance types",
+        "texto_opcion": "Recreate the mount in a cluster-scoped init script that runs before the task",
         "es_correcta": false,
-        "explicacion": "Serverless pipelines take no compute settings in a `clusters` object, whatever the field names; instance selection is handled by the platform."
+        "explicacion": "Compute-scoped init scripts are not supported on serverless compute."
+      },
+      {
+        "texto_opcion": "Enable high memory on the task so the mount can be cached",
+        "es_correcta": false,
+        "explicacion": "The memory setting affects the notebook REPL; it has nothing to do with storage access."
       }
     ],
     "tags": [
       "1.12",
-      "serverless pipelines",
-      "migration",
-      "vertical autoscaling"
+      "Serverless",
+      "Data access",
+      "Unity Catalog"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/serverless"
+      "https://docs.databricks.com/aws/en/compute/serverless/limitations"
     ]
   }
 ]

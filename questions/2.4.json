@@ -481,7 +481,7 @@
       {
         "texto_opcion": "Share a view over the table instead, because shared views are served from the recipient's region",
         "es_correcta": false,
-        "explicacion": "Views do not avoid cross-region transfer; Databricks notes that even R2-based replicas do not remove egress for view sharing."
+        "explicacion": "A shared view still reads the provider's data in its original region, so cross-region egress remains; Databricks' documented options replicate the data to the recipient's region."
       },
       {
         "texto_opcion": "Share the table with CDF `WITH HISTORY`, and have the recipient merge changes into a local copy queried in its region",
@@ -605,27 +605,27 @@
     ]
   },
   {
-    "pregunta": "An analyst runs an approved clean room notebook that writes an output table. Her manager, who did not run the notebook, cannot query the result, and the BI team needs it for a report built 45 days later. What should the team do?",
+    "pregunta": "An analyst runs an approved clean room notebook that writes an output table. Her manager, who did not run the notebook, cannot query the result, and the BI team needs the table for a quarterly report built two months later. What should the team do?",
     "opciones": [
       {
-        "texto_opcion": "Have the analyst grant `MODIFY` on the output table, and rerun the notebook to append to it every month",
+        "texto_opcion": "Have the analyst grant `MODIFY` on the output table and rerun the notebook each month to append to it",
         "es_correcta": false,
-        "explicacion": "Output tables are read-only and new runs create a new schema; they cannot append to an existing output table."
+        "explicacion": "Output tables are read-only and have no write access; each run produces new output rather than appending."
       },
       {
-        "texto_opcion": "Have a metastore admin grant the manager read access, and copy the table to their own storage before 30 days pass",
+        "texto_opcion": "Have a metastore admin grant the manager read access, and copy the table to their own storage before it expires",
         "es_correcta": true,
-        "explicacion": "Only the principal who ran the notebook has default read access; a metastore admin can grant read to others. Output tables expire 30 days after the run, so they must be copied to keep them longer."
+        "explicacion": "Only the principal who ran the notebook has default read access, and a metastore admin can grant read to others; output tables are temporary (they expire 30 days after the run), so copy them to keep them longer."
       },
       {
-        "texto_opcion": "Ask the other collaborator to share the output table back through OpenSharing, which removes the expiry",
+        "texto_opcion": "Ask the other collaborator to share the output table back through OpenSharing so it no longer expires",
         "es_correcta": false,
-        "explicacion": "Output tables are stored in the central clean room's default storage and expire 30 days after the run regardless of how they are accessed."
+        "explicacion": "Output tables live in the central clean room's storage and expire on the same schedule however they are accessed."
       },
       {
-        "texto_opcion": "Switch the notebook to `cr_shared_output_schema` on the existing clean room so everyone can read it",
+        "texto_opcion": "Write to the shared output schema instead, which every collaborator can read and which never expires",
         "es_correcta": false,
-        "explicacion": "A shared output schema lets every collaborator, including the other company, read the result; it is not the way to give one colleague access, and the copy-before-expiry need remains."
+        "explicacion": "The shared output schema exposes results to all collaborators, including the other company, and it expires on the same schedule as runner-only output tables."
       }
     ],
     "tags": [
@@ -672,72 +672,72 @@
     ]
   },
   {
-    "pregunta": "A provider wants to share Gold tables together with a Unity Catalog volume of PDF reports and a registered ML model with a partner who uses a Unity Catalog-enabled Databricks workspace. Which method supports all of these assets?",
+    "pregunta": "A provider shares a Delta table that it updates every hour with a partner through Databricks-to-Databricks sharing. The partner built a nightly job that copies the shared table into its own table so analysts see fresh data. What should the partner know?",
     "opciones": [
       {
-        "texto_opcion": "Databricks-to-Databricks sharing",
+        "texto_opcion": "The copy is unnecessary: provider updates are reflected in the shared catalog in near real time",
         "es_correcta": true,
-        "explicacion": "D2D sharing supports notebook, volume, model and agent skill sharing in addition to tables, which Databricks-to-Open sharing does not."
+        "explicacion": "Shared data is read in place, and updates the provider makes to shared tables are reflected in the recipient's workspace in near real time."
       },
       {
-        "texto_opcion": "Databricks-to-Open sharing with a bearer token",
+        "texto_opcion": "The copy is required, because a share is a snapshot taken when it was granted",
         "es_correcta": false,
-        "explicacion": "Open sharing is for tabular data; volumes and models are not available."
+        "explicacion": "Shares are live, read-only references to the provider's data, not snapshots."
       },
       {
-        "texto_opcion": "Lakehouse Federation from the partner's workspace",
+        "texto_opcion": "The copy is required, because the provider must re-grant the share after each update",
         "es_correcta": false,
-        "explicacion": "Federation queries external databases; it does not share Unity Catalog volumes or models."
+        "explicacion": "Grants on a share stay in place; updates to the shared table do not require a new grant."
       },
       {
-        "texto_opcion": "A clean room with the partner",
+        "texto_opcion": "The copy is unnecessary only if the partner recreates the shared catalog before each query",
         "es_correcta": false,
-        "explicacion": "Clean rooms are for joint analysis without seeing each other's data, not for giving the partner direct access."
+        "explicacion": "The catalog created from the share does not need to be recreated to see the provider's updates."
       }
     ],
     "tags": [
       "2.4",
       "OpenSharing",
-      "D2D",
-      "volumes"
+      "Databricks-to-Databricks",
+      "recipient"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/opensharing/read-data-databricks",
       "https://docs.databricks.com/aws/en/opensharing/"
     ]
   },
   {
-    "pregunta": "A provider on AWS needs to share tables with a partner whose Unity Catalog-enabled Databricks workspace runs on Azure in a different Databricks account. Which sharing method should they use?",
+    "pregunta": "The finance and marketing teams use two different Databricks workspaces that are attached to the same Unity Catalog metastore. Marketing needs read-only access to `finance.gold.revenue`, and the catalog is accessible from both workspaces. What is the simplest governed approach?",
     "opciones": [
       {
-        "texto_opcion": "Databricks-to-Databricks sharing using the partner metastore's sharing identifier",
+        "texto_opcion": "Grant the marketing group `USE CATALOG`, `USE SCHEMA` and `SELECT` in Unity Catalog",
         "es_correcta": true,
-        "explicacion": "D2D sharing works with users in other Databricks accounts on AWS, Azure or GCP; the recipient is identified by its metastore's sharing identifier."
+        "explicacion": "Workspaces attached to the same metastore share its Unity Catalog objects, so access is managed with ordinary grants; OpenSharing is not needed within one metastore."
       },
       {
-        "texto_opcion": "Databricks-to-Open sharing, because D2D works only within one cloud",
+        "texto_opcion": "Create a Databricks-to-Databricks share and a recipient for the marketing workspace",
         "es_correcta": false,
-        "explicacion": "D2D sharing works across clouds and accounts."
+        "explicacion": "Databricks notes there is no need for OpenSharing between workspaces attached to the same Unity Catalog metastore."
       },
       {
-        "texto_opcion": "Lakehouse Federation from the partner's workspace",
+        "texto_opcion": "Create an open sharing recipient and give marketing the credential file",
         "es_correcta": false,
-        "explicacion": "Federation queries external database systems, not another Databricks provider's Unity Catalog tables."
+        "explicacion": "Open sharing is for recipients outside Databricks; it adds token management that Unity Catalog grants avoid."
       },
       {
-        "texto_opcion": "Export to Parquet in a bucket the partner can read",
+        "texto_opcion": "DEEP CLONE the table into a catalog owned by marketing every night",
         "es_correcta": false,
-        "explicacion": "This copies data and bypasses sharing governance."
+        "explicacion": "This copies the data and adds a refresh job, while a grant gives direct access to the same table."
       }
     ],
     "tags": [
       "2.4",
       "OpenSharing",
-      "D2D",
-      "cross-cloud"
+      "Unity Catalog",
+      "same metastore"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/opensharing/",
-      "https://docs.databricks.com/aws/en/opensharing/create-recipient"
+      "https://docs.databricks.com/aws/en/opensharing/"
     ]
   }
 ]

@@ -481,9 +481,9 @@
     "pregunta": "A team is migrating reports from Oracle. Dozens of existing queries rely on Oracle-specific syntax and functions that have no Databricks SQL equivalent. The team wants to run them from Databricks unchanged, on a Pro SQL warehouse, reusing the existing Unity Catalog connection to Oracle, without translating each query.\n\nWhich approach fits best?",
     "opciones": [
       {
-        "texto_opcion": "Set `pushdown.filters.enabled` to false on the foreign catalog so the queries are passed through to Oracle verbatim",
+        "texto_opcion": "Run each query through `spark.sql()` in a notebook attached to compute that can reach Oracle",
         "es_correcta": false,
-        "explicacion": "The pushdown.* options are remote_query options that disable specific pushdowns; they do not make Oracle syntax valid in Databricks SQL."
+        "explicacion": "spark.sql parses Databricks SQL, so Oracle-specific syntax and functions still fail; it does not pass the text to Oracle."
       },
       {
         "texto_opcion": "Create a Lakeflow Connect ingestion pipeline and rewrite the reports against the ingested tables",
@@ -491,7 +491,7 @@
         "explicacion": "This moves the data and still requires rewriting the queries, which the team wants to avoid."
       },
       {
-        "texto_opcion": "Use the `remote_query` table-valued function with the Oracle connection, passing `service_name` and the original query text",
+        "texto_opcion": "Use the `remote_query` function with the existing Oracle connection and the original query text",
         "es_correcta": true,
         "explicacion": "remote_query runs SQL written in the remote database's native dialect through a Unity Catalog connection and can reuse a connection created for query federation."
       },
@@ -683,36 +683,38 @@
     ]
   },
   {
-    "pregunta": "Analysts need ad hoc, governed access to a few Google BigQuery tables to join them with lakehouse data, without copying data. Which setup fits?",
+    "pregunta": "The same engineers work in a dev and a prod workspace that share one Unity Catalog metastore. The foreign catalog `erp_prod` mirrors the production ERP database, and it must be queryable only from the prod workspace, even by users who hold SELECT on it. What should the catalog owner do?",
     "opciones": [
       {
-        "texto_opcion": "Create a Unity Catalog connection of type BigQuery and a foreign catalog on it, then grant access",
+        "texto_opcion": "Bind `erp_prod` to the prod workspace with workspace-catalog binding",
         "es_correcta": true,
-        "explicacion": "Google BigQuery is a supported query federation source; a connection plus foreign catalog gives governed, read-only access in place."
+        "explicacion": "Workspace-catalog binding restricts a catalog to assigned workspaces; access from other workspaces is denied even for users with explicit grants."
       },
       {
-        "texto_opcion": "Ingest the tables nightly with Auto Loader",
+        "texto_opcion": "Revoke `USE CONNECTION` on the ERP connection from all engineers",
         "es_correcta": false,
-        "explicacion": "Auto Loader ingests files from cloud storage and copies the data."
+        "explicacion": "Querying a foreign catalog does not depend on USE CONNECTION, and privileges apply to principals in every workspace, not per workspace."
       },
       {
-        "texto_opcion": "Use OpenSharing from BigQuery",
+        "texto_opcion": "Revoke SELECT on `erp_prod` from the engineers while they work in dev",
         "es_correcta": false,
-        "explicacion": "OpenSharing shares data from a provider platform; it is not how Databricks queries BigQuery tables in place."
+        "explicacion": "Grants are not workspace-specific, so revoking them also blocks the engineers in prod."
       },
       {
-        "texto_opcion": "Create an external location pointing at the BigQuery project",
+        "texto_opcion": "Create a second connection with a read-only database user for the dev workspace",
         "es_correcta": false,
-        "explicacion": "External locations govern cloud storage paths, not database systems."
+        "explicacion": "Another connection does not stop the existing catalog from being queried from dev; catalogs are accessible from every workspace on the metastore unless bound."
       }
     ],
     "tags": [
       "2.5",
       "Lakehouse Federation",
-      "BigQuery"
+      "workspace-catalog binding",
+      "Unity Catalog"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/query-federation/database-federation"
+      "https://docs.databricks.com/aws/en/catalogs/binding",
+      "https://docs.databricks.com/aws/en/catalogs/"
     ]
   },
   {
