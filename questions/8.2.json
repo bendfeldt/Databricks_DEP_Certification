@@ -332,7 +332,7 @@
     ]
   },
   {
-    "pregunta": "In run 9120, task dim_customer succeeded but used a stale mapping file, which is now fixed. Downstream tasks fact_sales and mart_sales also succeeded using the bad data. The engineer wants to re-execute dim_customer and everything downstream within run 9120. Which repair request does this?",
+    "pregunta": "Run 9120 of a job failed at its last task, mart_sales. The root cause is a stale mapping file used by dim_customer, which succeeded, as did fact_sales; the file is now fixed. The engineer wants to re-execute dim_customer and every task downstream of it within run 9120. Which repair request does this?",
     "opciones": [
       {
         "texto_opcion": "rerun_tasks: [\"dim_customer\"] with rerun_dependent_tasks: true",
@@ -342,7 +342,7 @@
       {
         "texto_opcion": "rerun_all_failed_tasks: true",
         "es_correcta": false,
-        "explicacion": "No task failed, so this would re-run nothing."
+        "explicacion": "This re-runs only mart_sales, so dim_customer and fact_sales keep the bad data."
       },
       {
         "texto_opcion": "rerun_tasks: [\"dim_customer\"] only",
@@ -534,22 +534,22 @@
     "pregunta": "A serverless job task sends invoice emails and is not idempotent: if it runs twice, customers get duplicate emails. No retry policy was configured, yet the run history shows the task failed once and then ran again automatically. What should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "In the task's Retry Policy dialog, turn off serverless auto-optimization so the task runs at most once",
+        "texto_opcion": "Turn off serverless auto-optimization in the task's Retry Policy dialog",
         "es_correcta": true,
         "explicacion": "Serverless auto-optimization can retry failed tasks and is on by default; for workloads that must run at most once, Databricks documents turning it off in the Retry Policy dialog."
       },
       {
-        "texto_opcion": "Set maximum concurrent runs to 1",
+        "texto_opcion": "Set the job's maximum concurrent runs to 1 to block a second attempt",
         "es_correcta": false,
         "explicacion": "The second attempt was an automatic retry within the run, not a concurrent run."
       },
       {
-        "texto_opcion": "Move the task to a continuous trigger",
+        "texto_opcion": "Move the task to a continuous trigger so failures are not retried",
         "es_correcta": false,
         "explicacion": "Continuous jobs use an exponential backoff retry policy, which does not prevent retries."
       },
       {
-        "texto_opcion": "Repair the run after each failure instead",
+        "texto_opcion": "Repair the run manually after each failure instead of retrying",
         "es_correcta": false,
         "explicacion": "The duplicate execution happened before any manual action; the automatic retry must be disabled."
       }
@@ -568,22 +568,22 @@
     "pregunta": "A continuous streaming job has failed several times in a row because of a bad credential and is now in exponential backoff, with the next retry in 40 minutes. The engineer has fixed the credential and wants the job running again immediately. What should they do?",
     "opciones": [
       {
-        "texto_opcion": "Click Restart run, which cancels any active run, resets the retry period and starts a new run",
+        "texto_opcion": "Click Restart run to reset the retry period and start a new run",
         "es_correcta": true,
         "explicacion": "For continuous jobs in exponential backoff, Restart run cancels the active run, resets the retry period and starts a new job run."
       },
       {
-        "texto_opcion": "Click Run now to start a parallel run",
+        "texto_opcion": "Click Run now to start a parallel run alongside the backoff",
         "es_correcta": false,
         "explicacion": "With an active continuous trigger, Run now is replaced by Restart run, and continuous jobs should keep a single concurrent run."
       },
       {
-        "texto_opcion": "Repair the last failed run",
+        "texto_opcion": "Repair the last failed run from the job's Runs tab",
         "es_correcta": false,
         "explicacion": "Restart run is the documented action for continuous job backoff."
       },
       {
-        "texto_opcion": "Add a task retry policy with more retries",
+        "texto_opcion": "Add a task retry policy with more retries and a short interval",
         "es_correcta": false,
         "explicacion": "Continuous jobs use exponential backoff; extra retries do not reset the wait."
       }
@@ -599,34 +599,36 @@
     ]
   },
   {
-    "pregunta": "An engineer accidentally canceled a multi-task job run midway. Two of its five tasks had already succeeded after a long ingestion. What is the most efficient way to finish the run?",
+    "pregunta": "A production job created by an engineer who has since left the company now fails on every task with permission errors on its tables. The job definition has not changed, and the job still uses its default Run as setting. What is the recommended remediation?",
     "opciones": [
       {
-        "texto_opcion": "Repair the canceled run so only the unsuccessful tasks and their dependents run",
+        "texto_opcion": "Set the job's Run as to a service principal with the needed privileges, then re-run",
         "es_correcta": true,
-        "explicacion": "Repair works for failed or canceled multi-task job runs and skips tasks that already succeeded."
+        "explicacion": "The creator is the default Run as identity, and runs use its privileges; Databricks recommends a service principal so jobs do not break when the owner leaves or loses privileges."
       },
       {
-        "texto_opcion": "Click Run now, because canceled runs cannot be repaired",
+        "texto_opcion": "Grant the on-call group CAN MANAGE RUN on the job and re-run it",
         "es_correcta": false,
-        "explicacion": "Canceled runs can be repaired, and Run now would repeat the successful ingestion."
+        "explicacion": "Job permissions control who can trigger runs; the run still uses the Run as identity's data privileges."
       },
       {
-        "texto_opcion": "Wait for the next schedule, which resumes the canceled run",
+        "texto_opcion": "Add a retry policy so the tasks retry until access is restored",
         "es_correcta": false,
-        "explicacion": "Schedules start new runs; they do not resume canceled runs."
+        "explicacion": "Retries repeat the task with the same identity, which still lacks access."
       },
       {
-        "texto_opcion": "Clone the job and run only the remaining tasks",
+        "texto_opcion": "Repair the failed run with parameter overrides for each table",
         "es_correcta": false,
-        "explicacion": "This leaves the original run incomplete and creates an extra job."
+        "explicacion": "Parameters do not change which identity's privileges are evaluated during the run."
       }
     ],
     "tags": [
       "8.2",
-      "repair run"
+      "run as",
+      "permissions"
     ],
     "fuente": [
+      "https://docs.databricks.com/aws/en/jobs/privileges",
       "https://docs.databricks.com/aws/en/jobs/repair-job-failures"
     ]
   },

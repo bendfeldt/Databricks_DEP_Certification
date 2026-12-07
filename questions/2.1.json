@@ -154,7 +154,7 @@
       {
         "texto_opcion": "Replace Auto Loader with a scheduled COPY INTO, which skips files that were already loaded",
         "es_correcta": false,
-        "explicacion": "COPY INTO still lists the source directory to find new files and is not intended for millions of files a day."
+        "explicacion": "Databricks recommends Auto Loader over COPY INTO for millions of files, because Auto Loader needs fewer operations to discover files and is more efficient at scale."
       }
     ],
     "tags": [
@@ -164,47 +164,49 @@
     ],
     "fuente": [
       "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/file-notification-mode",
-      "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/"
+      "https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/"
     ]
   },
   {
-    "pregunta": "A team reads clickstream records from Amazon Kinesis with `spark.readStream.format('kinesis')`. Each record is a UTF-8 JSON document, but the `data` column in Bronze shows unreadable bytes. How should they make the payload usable?",
+    "pregunta": "A team has years of historical data stored as a large Parquet directory in a Unity Catalog external location. They want to use it as a Delta table, with time travel and MERGE, without copying or rewriting the existing data files. What should they run?",
     "opciones": [
       {
-        "texto_opcion": "Cast the `data` column to STRING and parse it, for example with `from_json` or `parse_json`",
+        "texto_opcion": "`CONVERT TO DELTA` on the Parquet directory",
         "es_correcta": true,
-        "explicacion": "The Kinesis source returns the record payload as binary; Databricks says to cast the data field to a string to deserialize it."
+        "explicacion": "CONVERT TO DELTA converts an existing Parquet table to Delta in place: it lists the files, creates a transaction log that tracks them, and infers the schema from the Parquet footers."
       },
       {
-        "texto_opcion": "Set `cloudFiles.format` to `json` on the Kinesis reader",
+        "texto_opcion": "`CREATE TABLE ... AS SELECT * FROM parquet.` on the directory",
         "es_correcta": false,
-        "explicacion": "cloudFiles options are Auto Loader options for files in cloud storage, not for the Kinesis source."
+        "explicacion": "CTAS writes a new copy of all the data into a new Delta table instead of converting the existing files."
       },
       {
-        "texto_opcion": "Switch the reader to enhanced fan-out (EFO) mode so records arrive decoded",
+        "texto_opcion": "An Auto Loader stream with `cloudFiles.format` set to `parquet`",
         "es_correcta": false,
-        "explicacion": "EFO changes how records are fetched from shards; it does not change the binary payload type."
+        "explicacion": "Auto Loader ingests the files by writing their rows into a target table, which copies the data; it is meant for new files arriving over time."
       },
       {
-        "texto_opcion": "Write the stream with `outputMode('complete')` so the sink decodes records",
+        "texto_opcion": "`CREATE TABLE ... USING PARQUET` over the directory",
         "es_correcta": false,
-        "explicacion": "Output mode controls what results are written for aggregations; it does not deserialize the payload."
+        "explicacion": "This registers a Parquet table, not a Delta table, so it does not gain Delta features such as time travel and MERGE."
       }
     ],
     "tags": [
       "2.1",
-      "Kinesis",
-      "deserialization"
+      "Parquet",
+      "Delta Lake",
+      "CONVERT TO DELTA"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/connect/streaming/kinesis"
+      "https://docs.databricks.com/aws/en/sql/language-manual/delta-convert-to-delta",
+      "https://docs.databricks.com/aws/en/ingestion/data-migration/convert-to-delta"
     ]
   },
   {
     "pregunta": "A team ingests order events from Google Pub/Sub with `spark.readStream.format('pubsub')` into a Bronze Delta table. They read that the connector provides exactly-once processing and built the Silver aggregation with no deduplication. Finance now reports that some orders are counted twice. What is the correct explanation and fix?",
     "opciones": [
       {
-        "texto_opcion": "Exactly-once covers rows read from the subscriber, but Pub/Sub can publish duplicates and out-of-order rows; deduplicate on an event key",
+        "texto_opcion": "Pub/Sub can deliver duplicate rows despite exactly-once processing; deduplicate on an event key",
         "es_correcta": true,
         "explicacion": "The connector is exactly-once for rows from the subscriber, but Databricks notes Pub/Sub may publish duplicates or deliver out of order, so code must handle them."
       },
@@ -644,7 +646,7 @@
     "pregunta": "An Auto Loader stream with schema inference and the default schema evolution mode stopped with an `UnknownFieldException` after a vendor added a new column. The team wants new columns to be picked up with as little manual work as possible. What should they do?",
     "opciones": [
       {
-        "texto_opcion": "Run the stream as a Lakeflow Jobs task that restarts on failure; the restarted stream continues with the updated schema",
+        "texto_opcion": "Run the stream in a Lakeflow Jobs task that restarts it automatically after the failure",
         "es_correcta": true,
         "explicacion": "In the default addNewColumns mode, Auto Loader adds the new column to the schema and then fails the stream; Databricks recommends running it in Lakeflow Jobs so it restarts automatically with the new schema."
       },
@@ -684,12 +686,12 @@
       {
         "texto_opcion": "`spark.read.format('image').option('pathGlobFilter', '*.jpg')`",
         "es_correcta": false,
-        "explicacion": "The image data source decodes images into an image struct instead of keeping the raw file bytes, and without recursiveFileLookup the nested non-partition folders are not searched as the docs describe."
+        "explicacion": "The image data source decodes images into an image struct instead of keeping the raw file bytes; Databricks recommends the binary file source for loading image data."
       },
       {
-        "texto_opcion": "`spark.read.format(\"binaryFile\").option(\"pathGlobFilter\", \"*.jpg\")` with the default partition discovery",
+        "texto_opcion": "`spark.read.format(\"binaryFile\").option(\"recursiveFileLookup\", \"true\")`",
         "es_correcta": false,
-        "explicacion": "`pathGlobFilter` alone keeps partition discovery behavior; the docs use `recursiveFileLookup` to search nested directories whose names do not follow a `key=value` partition scheme."
+        "explicacion": "recursiveFileLookup searches the nested folders, but with no pathGlobFilter the .png thumbnails and .txt logs are loaded too."
       },
       {
         "texto_opcion": "`spark.read.format(\"binaryFile\").option(\"pathGlobFilter\", \"*.jpg\").option(\"recursiveFileLookup\", \"true\")`",

@@ -170,36 +170,37 @@
     ]
   },
   {
-    "pregunta": "A transformation reshapes sensor readings with `df.groupBy(\"device\").pivot(\"metric\").agg(avg(\"value\"))`; the set of metrics changes weekly, so the output columns are derived from the data. The team is deciding whether to define this step as a materialized view in their Lakeflow pipeline or to run it as Spark code in a notebook task of a Lakeflow job.\n\nWhich choice is correct?",
+    "pregunta": "A team of SQL analysts must build incremental ETL from Kafka into bronze, silver and gold tables. They do not write Python or Scala and want the platform to manage checkpoints and the order in which tables are refreshed. Which approach fits best?",
     "opciones": [
       {
-        "texto_opcion": "Run it as Spark code in a job task; pipelines don't support `pivot()`, which needs eager input loading for its schema",
+        "texto_opcion": "A Lakeflow pipeline defined in SQL with streaming tables and materialized views",
         "es_correcta": true,
-        "explicacion": "The pipelines limitations list `pivot()` as unsupported because computing its output schema requires eagerly loading input data."
+        "explicacion": "Lakeflow pipelines can be written entirely in SQL; the engine manages dependencies, incremental processing and orchestration, so no checkpoint code is needed."
       },
       {
-        "texto_opcion": "Define it as a streaming table, since streaming tables infer pivot columns incrementally from each micro-batch",
+        "texto_opcion": "Structured Streaming `writeStream` code in notebooks, one per table, chained in a job",
         "es_correcta": false,
-        "explicacion": "Streaming tables are pipeline datasets too and have the same limitation."
+        "explicacion": "This requires Python/Scala streaming code and manual checkpoint and dependency management, which the team wants to avoid."
       },
       {
-        "texto_opcion": "Define it as a materialized view; each MV refresh recomputes the pivot columns whenever the weekly metric list changes",
+        "texto_opcion": "Scheduled SQL warehouse queries that `INSERT OVERWRITE` each table from Kafka",
         "es_correcta": false,
-        "explicacion": "The limitation applies to pipeline datasets in general; MVs cannot use `pivot()`."
+        "explicacion": "Full overwrites are not incremental streaming ETL and leave ordering and state to the team."
       },
       {
-        "texto_opcion": "Define it as a temporary view in the pipeline, because views are evaluated lazily and can use `pivot()`",
+        "texto_opcion": "A single `foreachBatch` function that writes all tables in each micro-batch",
         "es_correcta": false,
-        "explicacion": "Views are pipeline datasets as well, so the same `pivot()` restriction applies."
+        "explicacion": "foreachBatch is procedural Python/Scala code with a manually managed checkpoint, the opposite of the requirement."
       }
     ],
     "tags": [
       "1.8",
-      "Pipelines limitations",
-      "pivot"
+      "Spark Declarative Pipelines",
+      "SQL"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/ldp/limitations"
+      "https://docs.databricks.com/aws/en/data-engineering/choose-etl-approach",
+      "https://docs.databricks.com/aws/en/ldp/concepts/spark-declarative-pipelines"
     ]
   },
   {
@@ -475,7 +476,7 @@
     ]
   },
   {
-    "pregunta": "A team migrating to a Lakeflow pipeline assumes that because pipelines manage checkpoints and state, they no longer need to think about state. Their streaming table computes 10-minute event-time window counts from an unbounded Kafka stream without a watermark, and updates slowly run out of memory.\n\nWhich statement is correct?",
+    "pregunta": "A team assumes that because Lakeflow pipelines manage checkpoints, they no longer need to think about state. Their streaming table computes 10-minute event-time window counts from Kafka without a watermark, and updates slowly run out of memory. What should they do?",
     "opciones": [
       {
         "texto_opcion": "The memory growth is caused by the checkpoint; schedule a nightly full refresh to clear accumulated state",
@@ -488,9 +489,9 @@
         "explicacion": "Stateful streaming with watermarks is supported, and MVs should not be defined over Kafka."
       },
       {
-        "texto_opcion": "Streaming tables expect bounded streams; add a watermark to bound state and keep the aggregation incremental",
+        "texto_opcion": "Add a watermark to the windowed aggregation so old state can be dropped and the aggregation stays incremental",
         "es_correcta": true,
-        "explicacion": "Pipelines manage checkpoints, but an unbounded stream without a watermark can fail from memory pressure, and aggregations need watermarks to stay incremental."
+        "explicacion": "Pipelines manage checkpoints, but stateful operations still need watermarks: they bound the state kept for aggregations and are required for aggregations to be processed incrementally."
       },
       {
         "texto_opcion": "Pipelines add a default 10-minute watermark to windowed aggregations, so the issue is undersized compute; enable autoscaling",
@@ -579,37 +580,38 @@
     ]
   },
   {
-    "pregunta": "A team's streaming workload has complex business rules that are hard to express declaratively, and its senior engineers manually tune micro-batch execution. A manager asks whether it should be rewritten as a Lakeflow pipeline because \"pipelines are always recommended\". What is the best guidance?",
+    "pregunta": "An operations team runs dozens of Structured Streaming jobs and maintains custom listener code to record progress, data quality counts and lineage. They want this information captured automatically in a queryable form as part of a migration. Which capability of Lakeflow pipelines addresses this?",
     "opciones": [
       {
-        "texto_opcion": "Keep it as Spark code orchestrated by Lakeflow Jobs; procedural processing fits complex rules and manual tuning",
+        "texto_opcion": "The pipeline event log, which records progress, data quality checks, audit information and lineage",
         "es_correcta": true,
-        "explicacion": "Databricks lists complex business rules that are difficult to express declaratively and manual performance tuning as cases for procedural processing."
+        "explicacion": "The event log contains all information related to a pipeline, including audit logs, data quality checks, pipeline progress and data lineage, and it can be queried directly."
       },
       {
-        "texto_opcion": "Rewrite it as a pipeline, because pipelines support every streaming workload with no trade-offs",
+        "texto_opcion": "The Structured Streaming checkpoint directory, which pipelines expose as a table",
         "es_correcta": false,
-        "explicacion": "Declarative processing trades flexibility and control for simplicity; it is not the best fit for every workload."
+        "explicacion": "Checkpoints store offsets and state for recovery; they are not a queryable monitoring log."
       },
       {
-        "texto_opcion": "Rewrite it with materialized views, which replace custom logic with automatic incremental refresh",
+        "texto_opcion": "Delta table history of each target table, which stores expectation results per row",
         "es_correcta": false,
-        "explicacion": "Materialized views recompute query results; they do not provide the custom control the team needs."
+        "explicacion": "Table history records commits and operations, not pipeline progress, quality metrics and lineage."
       },
       {
-        "texto_opcion": "Rewrite it in Databricks SQL stored procedures to avoid streaming",
+        "texto_opcion": "Driver logs of the pipeline compute, which are exported to Unity Catalog automatically",
         "es_correcta": false,
-        "explicacion": "Stored procedures do not provide streaming processing and do not address the requirement."
+        "explicacion": "Driver logs are not a structured, queryable record of pipeline progress, quality and lineage."
       }
     ],
     "tags": [
       "1.8",
-      "Structured Streaming",
-      "Procedural vs declarative"
+      "Spark Declarative Pipelines",
+      "Event log",
+      "Monitoring"
     ],
     "fuente": [
-      "https://docs.databricks.com/aws/en/data-engineering/procedural-vs-declarative",
-      "https://docs.databricks.com/aws/en/data-engineering/choose-etl-approach"
+      "https://docs.databricks.com/aws/en/ldp/monitor-event-logs",
+      "https://docs.databricks.com/aws/en/ldp/concepts/spark-declarative-pipelines"
     ]
   },
   {
@@ -682,10 +684,10 @@
     ]
   },
   {
-    "pregunta": "A team is replacing a hand-written Structured Streaming job, which they never restart from a new checkpoint, with a Lakeflow pipeline. A Bronze streaming table ingests a Kafka topic with 7-day retention and holds 3 years of history. An auditor points out that anyone with pipeline permissions could start a full refresh of the Bronze table from the UI. Downstream Silver tables must still support full refreshes after logic changes.\n\nWhat is the best safeguard?",
+    "pregunta": "A Lakeflow pipeline's Bronze streaming table ingests a Kafka topic with 7-day retention and holds 3 years of history. The team must prevent anyone from accidentally running a full refresh on Bronze, while downstream Silver tables must still allow full refreshes. What should they do?",
     "opciones": [
       {
-        "texto_opcion": "Use **Reset streaming flow checkpoints** instead of full refresh, since it keeps the 3 years of data and only reads new offsets",
+        "texto_opcion": "Tell operators to use **Reset streaming flow checkpoints** instead of full refresh on Bronze",
         "es_correcta": false,
         "explicacion": "Resetting checkpoints keeps existing data but then reprocesses all available source records; it is an alternative operation, not a safeguard that prevents someone from running a full refresh."
       },
@@ -695,20 +697,19 @@
         "explicacion": "A full refresh clears a streaming table's data and checkpoints and reprocesses the source, which drops records no longer in the source, such as Kafka records past retention. Setting `pipelines.reset.allowed` to `false` blocks full refreshes on that table."
       },
       {
-        "texto_opcion": "Convert the Bronze table to a materialized view, because materialized views keep their history when a full refresh recomputes them",
+        "texto_opcion": "Convert the Bronze table to a materialized view, which keeps its history on full refresh",
         "es_correcta": false,
         "explicacion": "A full refresh recomputes a materialized view from the current source, so records already expired from Kafka would still be lost; Kafka ingestion is a streaming-table use case."
       },
       {
-        "texto_opcion": "Run the pipeline only from a job, because job-triggered updates use incremental refresh and cannot perform a full refresh",
+        "texto_opcion": "Run the pipeline only from a job, because job-triggered updates cannot perform a full refresh",
         "es_correcta": false,
         "explicacion": "Jobs can start pipeline updates with full refresh; job-triggered updates differ in retry and cluster behavior, not in refresh semantics."
       }
     ],
     "tags": [
       "1.8",
-      "full refresh",
-      "Kafka retention",
+      "Full refresh",
       "pipelines.reset.allowed"
     ],
     "fuente": [
