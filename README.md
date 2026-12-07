@@ -50,9 +50,10 @@ Source: the [official exam guide (9 Oct 2026)](https://www.databricks.com/sites/
   - Options are shuffled on every attempt. Progress is saved in your browser (localStorage). Keyboard: `A`–`D` / `1`–`4`, `Enter`/`→`, `←`, `F` to flag.
   - **Load JSON files…** also accepts any bank in this format, including the Associate repo's `questions/*.json`.
 - **Question bank (`questions/`)**: 1,000 exam-style questions in 46 subtopic files: 22 for each of the 45 official objectives, plus 10 for the supporting MERGE topic (3.5). Every question has an explanation for every option and a `fuente` link to the official documentation.
-  - Only generally available behaviour is tested. Questions that depended on Beta or Private Preview features were removed during review.
+  - **Difficulty matches the real exam.** Questions are calibrated to the 10 official sample questions in the exam guide: a short scenario, then "which approach fits?", testing the recommended, mainstream use of each feature rather than trivia such as exact config keys, limits or version numbers. Each objective mixes about 25% straightforward, 55% sample-level and 20% harder-but-fair questions (multi-constraint scenarios, troubleshooting, short code snippets).
+  - Only generally available and Public Preview behaviour is tested; nothing depends on Beta or Private Preview features.
   - Each question was fact-checked against docs.databricks.com by independent reviewers.
-  - Distractors are plausible, real Databricks features applied wrongly. Answer length and position do not give away the correct option: it is the longest in about 12% of questions and the shortest in about 21%, against 25% by chance.
+  - Distractors are plausible, real Databricks features applied wrongly. Answer length does not give away the correct option: it is noticeably longer than every other option in under 1% of questions, and the shortest in about 8%.
 - **Study notes (`documentation/`)**: one condensed guide per domain, with tables, syntax and decision rules.
 - **Validator (`tools/build_bank.py`)**: checks every question and rebuilds the bundle. It also runs in GitHub Actions.
 
