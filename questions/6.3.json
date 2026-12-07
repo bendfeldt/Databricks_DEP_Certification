@@ -175,17 +175,17 @@
     "pregunta": "A Silver table will be copied to an external analytics sandbox where Unity Catalog policies from the source workspace do not apply. Customer emails must not be readable in the sandbox, but analysts must still count distinct customers.\n\nWhat should the pipeline do?",
     "opciones": [
       {
-        "texto_opcion": "Write a hashed value such as `sha2(lower(email), 256)` into the published table instead of the email",
+        "texto_opcion": "Publish a hash such as `sha2(lower(email), 256)` instead of the email",
         "es_correcta": true,
         "explicacion": "Persisting a deterministic hash in the data that leaves the governed environment pseudonymizes it while keeping a stable key for distinct counts and joins."
       },
       {
-        "texto_opcion": "Attach a column mask to the email column in the source table",
+        "texto_opcion": "Attach a column mask to the email column in the source table before copying",
         "es_correcta": false,
         "explicacion": "A column mask is applied at query time in Unity Catalog; the underlying data copied elsewhere still contains real emails."
       },
       {
-        "texto_opcion": "Write `uuid()` in place of each email",
+        "texto_opcion": "Write `uuid()` in place of each email value in the published table",
         "es_correcta": false,
         "explicacion": "A random UUID per row breaks distinct counts because the same customer gets different values."
       },
@@ -209,22 +209,22 @@
     "pregunta": "Card numbers must be stored encrypted in a Silver table and decrypted later only by an authorized reconciliation job. A developer's draft calls `aes_encrypt(card_number, 'my-hardcoded-key-123456')` in a notebook.\n\nWhat should change?",
     "opciones": [
       {
-        "texto_opcion": "Store the key in a Databricks secret scope and read it with `secret('<scope>', '<key>')` in the job, granting READ on the scope only to the job's identity",
+        "texto_opcion": "Read the key from a secret scope with `secret(...)` and grant READ on the scope only to the job",
         "es_correcta": true,
         "explicacion": "aes_encrypt is reversible with the key; keeping the key in a secret scope with restricted access keeps it out of code and limits who can decrypt."
       },
       {
-        "texto_opcion": "Replace `aes_encrypt` with `sha2`, because SHA-2 is reversible with the same key",
+        "texto_opcion": "Replace `aes_encrypt` with `sha2`, because SHA-2 is reversible with the same key later",
         "es_correcta": false,
         "explicacion": "sha2 is a one-way hash with no key; the reconciliation job could never recover the card numbers."
       },
       {
-        "texto_opcion": "Keep the key in the notebook but restrict the notebook to CAN VIEW for analysts",
+        "texto_opcion": "Keep the key in the notebook but restrict the notebook to CAN VIEW for analysts only",
         "es_correcta": false,
         "explicacion": "Anyone who can view the notebook can read the key and decrypt the data."
       },
       {
-        "texto_opcion": "Use `mask(card_number)` because it can be reversed by the reconciliation job",
+        "texto_opcion": "Use `mask(card_number)` instead, because the reconciliation job can reverse the mask",
         "es_correcta": false,
         "explicacion": "mask replaces characters and cannot be reversed."
       }
@@ -244,17 +244,17 @@
     "pregunta": "Researchers need customers' ages for cohort analysis, but exact birth dates are considered identifying. Members of `privacy_officers` must still see the exact date.\n\nWhich column mask on `birth_date` applies generalization?",
     "opciones": [
       {
-        "texto_opcion": "Return the exact date for `privacy_officers` and only the first day of the birth year, such as `trunc(birth_date, 'YEAR')`, for everyone else",
+        "texto_opcion": "`trunc(birth_date, 'YEAR')` for everyone except `privacy_officers`, who see the exact date",
         "es_correcta": true,
         "explicacion": "Generalization reduces precision to what the analysis needs (year instead of exact date) and still returns a DATE, so the mask type matches the column."
       },
       {
-        "texto_opcion": "Return NULL for everyone except `privacy_officers`",
+        "texto_opcion": "Return NULL for everyone except `privacy_officers`, who see the exact date",
         "es_correcta": false,
         "explicacion": "That is suppression; researchers would lose the age information they need."
       },
       {
-        "texto_opcion": "Return a random date in the same year for everyone except `privacy_officers`",
+        "texto_opcion": "Return a random date in the same birth year for everyone except `privacy_officers`",
         "es_correcta": false,
         "explicacion": "Random values are perturbation, not generalization, and non-deterministic masks hurt optimization."
       },
@@ -278,7 +278,7 @@
     "pregunta": "Support agents must see the format of customer phone numbers (letters, digits, separators) to recognise data entry errors, but not the actual digits.\n\nWhich built-in function should the column mask use?",
     "opciones": [
       {
-        "texto_opcion": "`mask(phone)`, which replaces upper-case letters with X, lower-case with x and digits with n by default",
+        "texto_opcion": "`mask(phone)`, which by default replaces letters with X or x and digits with n",
         "es_correcta": true,
         "explicacion": "mask substitutes character classes while leaving other characters such as separators unmasked, preserving the format."
       },
@@ -288,7 +288,7 @@
         "explicacion": "sha2 returns a fixed-length hex digest; the original format is lost."
       },
       {
-        "texto_opcion": "`aes_encrypt(phone, key)`, which returns readable masked text",
+        "texto_opcion": "`aes_encrypt(phone, key)`, which returns readable masked text in the same format",
         "es_correcta": false,
         "explicacion": "aes_encrypt returns encrypted BINARY, not a readable format-preserving value."
       },
@@ -618,7 +618,7 @@
     "pregunta": "An engineer tries to protect a reporting view with `ALTER VIEW ... ALTER COLUMN ssn SET MASK ...` and the statement fails.\n\nWhat should the engineer do instead?",
     "opciones": [
       {
-        "texto_opcion": "Apply the column mask to the SSN column of the underlying table, or build the masking logic into a dynamic view",
+        "texto_opcion": "Put the column mask on the underlying table's SSN column, or use a dynamic view",
         "es_correcta": true,
         "explicacion": "Table-level row filters and column masks cannot be applied to views; masks go on base tables, or the view itself can implement the logic."
       },
@@ -633,7 +633,7 @@
         "explicacion": "MODIFY applies to table data and does not allow masks on views."
       },
       {
-        "texto_opcion": "Create the mask function as a temporary function first",
+        "texto_opcion": "Create the mask function as a temporary function first, then retry the statement",
         "es_correcta": false,
         "explicacion": "Masks require Unity Catalog functions; a temporary function does not change the view limitation."
       }
@@ -685,22 +685,22 @@
     "pregunta": "A deterministic hash is used to pseudonymize customer IDs across many tables. Security wants to be able to rotate the hashing later without breaking hashes already stored for historical data.\n\nWhich function design follows the documented pattern?",
     "opciones": [
       {
-        "texto_opcion": "`SHA2(CONCAT(val, CAST(version AS STRING)), 256)` with a version parameter that is incremented on rotation",
+        "texto_opcion": "`SHA2(CONCAT(val, CAST(version AS STRING)), 256)`, incrementing `version` on rotation",
         "es_correcta": true,
         "explicacion": "Concatenating a version before hashing keeps results stable for each version, so new hashes can be produced without changing historical ones."
       },
       {
-        "texto_opcion": "`uuid()`, regenerated whenever a rotation is needed",
+        "texto_opcion": "`uuid()`, regenerated for every customer ID whenever a rotation is needed",
         "es_correcta": false,
         "explicacion": "uuid() is random per call, so the same ID would not get the same pseudonym across tables."
       },
       {
-        "texto_opcion": "`SHA2(val, 256)`, rehashing every historical table on each rotation",
+        "texto_opcion": "`SHA2(val, 256)`, rehashing every historical table with the new logic on each rotation",
         "es_correcta": false,
         "explicacion": "Rewriting all history on each rotation is costly and breaks the requirement not to change historical hashes."
       },
       {
-        "texto_opcion": "`mask(val)`, which changes its output pattern on each rotation",
+        "texto_opcion": "`mask(val)`, which changes its output pattern on each rotation of the key",
         "es_correcta": false,
         "explicacion": "mask is a fixed character substitution and loses uniqueness, so it is not a pseudonym."
       }
@@ -718,12 +718,12 @@
     "pregunta": "A tokenization function used in a column mask always returns the same token for the same input. The engineer wants the query optimizer to make the best use of this.\n\nWhat should be declared on the function?",
     "opciones": [
       {
-        "texto_opcion": "`DETERMINISTIC`, which tells the engine the function always returns the same result for the same input",
+        "texto_opcion": "`DETERMINISTIC`, so the engine knows the same input always gives the same result",
         "es_correcta": true,
         "explicacion": "Marking masking functions DETERMINISTIC helps the engine optimize queries and, for Python UDFs, lets filters run before the mask."
       },
       {
-        "texto_opcion": "`NOT DETERMINISTIC`, so results are cached between queries",
+        "texto_opcion": "`NOT DETERMINISTIC`, so that results are cached between queries for reuse",
         "es_correcta": false,
         "explicacion": "NOT DETERMINISTIC tells the engine results may change, which limits optimization rather than enabling caching."
       },

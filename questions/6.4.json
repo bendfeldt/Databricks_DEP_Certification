@@ -141,7 +141,7 @@
     "pregunta": "A Lakeflow pipeline publishes a Silver streaming table and a Gold materialized view in the `crm` catalog, and new pipelines will add more tables there. Columns holding email addresses are tagged `pii : email`. Security wants them masked for all analysts in every current and future table without per-table configuration.\n\nWhat should the governance team do?",
     "opciones": [
       {
-        "texto_opcion": "Create one catalog-level ABAC column mask policy on the `pii : email` tag, which also covers streaming tables and materialized views",
+        "texto_opcion": "One catalog-level ABAC column mask policy on the `pii : email` tag, covering all table types",
         "es_correcta": true,
         "explicacion": "ABAC row filter and column mask policies support tables including streaming tables and materialized views, and apply automatically to matching objects in scope."
       },
@@ -208,7 +208,7 @@
     "pregunta": "A streaming pipeline reads customer events from Kafka. The Kafka password is currently written in plain text in the pipeline's source code, which a compliance audit flagged.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Store the password in a Databricks secret and read it in the pipeline at runtime, granting access only to the pipeline's identity",
+        "texto_opcion": "Read the password from a Databricks secret at runtime, with access only for the pipeline's identity",
         "es_correcta": true,
         "explicacion": "Secrets keep credentials out of code and configuration, and access to them can be restricted to the identity that needs them."
       },
@@ -218,12 +218,12 @@
         "explicacion": "Comments are readable metadata, not secure storage."
       },
       {
-        "texto_opcion": "Keep the password in code but restrict the pipeline to CAN VIEW for other users",
+        "texto_opcion": "Keep the password in code but restrict the pipeline to CAN VIEW for all other users",
         "es_correcta": false,
         "explicacion": "Anyone who can view the source code still sees the password."
       },
       {
-        "texto_opcion": "Encrypt the password with `sha2` and put the hash in the code",
+        "texto_opcion": "Encrypt the password with `sha2` and put the resulting hash in the source code",
         "es_correcta": false,
         "explicacion": "sha2 is a one-way hash; the pipeline could not recover the password to authenticate."
       }
@@ -242,12 +242,12 @@
     "pregunta": "A pipeline validates that a `national_id` field is properly tokenized. Records that fail the check must not reach the Silver table, but the data stewards must be able to review them later instead of losing them.\n\nWhich pattern should the engineer implement?",
     "opciones": [
       {
-        "texto_opcion": "Quarantine: flag records that fail the rule and route them to a separate, restricted table while valid records go to Silver",
+        "texto_opcion": "Quarantine: route records that fail the rule to a separate, restricted table; valid ones go to Silver",
         "es_correcta": true,
         "explicacion": "The documented quarantine pattern uses expectations to separate valid and invalid records into different processing paths for later review."
       },
       {
-        "texto_opcion": "An expectation with `ON VIOLATION DROP ROW` on the Silver table",
+        "texto_opcion": "An expectation with `ON VIOLATION DROP ROW` on the Silver table to exclude bad records",
         "es_correcta": false,
         "explicacion": "Dropped records are removed and not kept anywhere for review."
       },
@@ -257,7 +257,7 @@
         "explicacion": "Invalid records would be written to Silver along with the untokenized data."
       },
       {
-        "texto_opcion": "An expectation with `ON VIOLATION FAIL UPDATE`, so stewards can rerun the update",
+        "texto_opcion": "An expectation with `ON VIOLATION FAIL UPDATE`, so stewards can review and rerun the update",
         "es_correcta": false,
         "explicacion": "Failing stops the whole flow for valid records too and does not keep the invalid ones for review."
       }
@@ -487,22 +487,22 @@
     "pregunta": "A team's Lakeflow pipelines publish many new streaming tables and materialized views each month. Security asks whether Data Classification will detect sensitive columns in these pipeline outputs.\n\nWhat is correct?",
     "opciones": [
       {
-        "texto_opcion": "Yes: Data Classification scans tables, streaming tables and materialized views by default in enabled catalogs",
+        "texto_opcion": "Yes: by default it scans tables, streaming tables and materialized views in enabled catalogs",
         "es_correcta": true,
         "explicacion": "By default, Data Classification scans tables, streaming tables and materialized views, and scans incrementally so new data is classified."
       },
       {
-        "texto_opcion": "No: only managed Delta tables written by jobs are scanned",
+        "texto_opcion": "No: only managed Delta tables written by jobs are scanned, not pipeline outputs",
         "es_correcta": false,
         "explicacion": "Streaming tables and materialized views are scanned by default."
       },
       {
-        "texto_opcion": "Only if each pipeline runs a classification step with `ai_mask()`",
+        "texto_opcion": "Only if each pipeline runs a classification step that calls `ai_mask()` on its outputs",
         "es_correcta": false,
         "explicacion": "Data Classification runs as a background service; ai_mask is a function for redacting free text, not for classifying tables."
       },
       {
-        "texto_opcion": "Only after the tables are converted to external tables",
+        "texto_opcion": "Only after the pipeline tables are converted to external tables",
         "es_correcta": false,
         "explicacion": "Classification does not require external tables."
       }
@@ -520,7 +520,7 @@
     "pregunta": "Customer emails must be pseudonymized the same way by a nightly batch job and by a streaming pipeline that loads Silver tables. The team wants one governed definition of the logic.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "Create a SQL function in Unity Catalog, such as `gov.sec.pseudo_email`, and call it from both the batch job and the pipeline",
+        "texto_opcion": "Create a Unity Catalog SQL function, such as `gov.sec.pseudo_email`, and call it from both",
         "es_correcta": true,
         "explicacion": "Unity Catalog functions are governed, reusable objects that both batch and streaming code can call, so the logic is defined once."
       },
@@ -535,7 +535,7 @@
         "explicacion": "Session-scoped UDFs are not governed or shared, so each workload keeps its own copy."
       },
       {
-        "texto_opcion": "Create the function inside the pipeline source file so the batch job can import it",
+        "texto_opcion": "Create the function inside the pipeline source file so the batch job can import it from there",
         "es_correcta": false,
         "explicacion": "Creating Unity Catalog functions inside a pipeline is not supported, and the batch job could not reuse it."
       }
@@ -554,22 +554,22 @@
     "pregunta": "A catalog-level ABAC policy masks PII for `account users`. The team is deciding which principals to put in its `EXCEPT` clause.\n\nWhich choice follows Databricks guidance?",
     "opciones": [
       {
-        "texto_opcion": "Exempt only trusted identities, such as the service principals that run ETL pipelines, because exempted principals see unmasked data",
+        "texto_opcion": "Exempt only trusted identities, such as the service principals that run ETL pipelines",
         "es_correcta": true,
         "explicacion": "Exempted principals see unfiltered, unmasked data, so only trusted identities like ETL service principals should be exempt."
       },
       {
-        "texto_opcion": "Exempt all data engineers so they can debug pipelines more easily",
+        "texto_opcion": "Exempt all data engineers so they can debug pipelines and fix data more easily",
         "es_correcta": false,
         "explicacion": "Exempting a broad human group exposes raw PII far beyond need."
       },
       {
-        "texto_opcion": "Exempt `account users` and list the analysts in `TO`",
+        "texto_opcion": "Exempt `account users` and list only the analysts in the `TO` clause",
         "es_correcta": false,
         "explicacion": "Exempting all users would remove the masking for everyone."
       },
       {
-        "texto_opcion": "Exempt no one, including the pipeline's service principal",
+        "texto_opcion": "Exempt no one, not even the service principal that runs the pipeline",
         "es_correcta": false,
         "explicacion": "Pipelines whose identity is masked store masked data in their outputs; the run-as identity usually needs to be exempt."
       }
@@ -592,17 +592,17 @@
         "explicacion": "Individual incorrect detections can be excluded from the review panel, leaving the other detections and their policies in place."
       },
       {
-        "texto_opcion": "Disable Data Classification for the whole catalog",
+        "texto_opcion": "Disable Data Classification for the whole catalog until the scan is fixed",
         "es_correcta": false,
         "explicacion": "This stops classification of all new data in the catalog, weakening detection everywhere."
       },
       {
-        "texto_opcion": "Delete the `class.email_address` governed tag",
+        "texto_opcion": "Delete the `class.email_address` governed tag from the account",
         "es_correcta": false,
         "explicacion": "Deleting the tag would break the policies that mask the correct detections."
       },
       {
-        "texto_opcion": "Add all analysts to the policy's `EXCEPT` clause",
+        "texto_opcion": "Add all analysts to the masking policy's `EXCEPT` clause",
         "es_correcta": false,
         "explicacion": "This unmasks every email column for analysts, not just the shared mailbox."
       }
@@ -722,22 +722,22 @@
     "pregunta": "A pipeline uses expectations to check that phone numbers in a Silver streaming table are redacted. The compliance team wants to know how many records violated the check in each update.\n\nWhere should the engineer look?",
     "opciones": [
       {
-        "texto_opcion": "The pipeline's data quality metrics, recorded for each expectation in the pipeline event log and UI",
+        "texto_opcion": "The pipeline's data quality metrics for each expectation, in the event log and UI",
         "es_correcta": true,
         "explicacion": "Expectations track metrics such as the number of records that pass or fail, which are available in the pipeline UI and event log."
       },
       {
-        "texto_opcion": "The Spark UI stages for the pipeline cluster",
+        "texto_opcion": "The Spark UI stages and task metrics for the pipeline's cluster",
         "es_correcta": false,
         "explicacion": "The Spark UI shows execution details, not per-expectation pass/fail counts."
       },
       {
-        "texto_opcion": "`DESCRIBE HISTORY` on the Silver table",
+        "texto_opcion": "`DESCRIBE HISTORY` on the Silver streaming table and its operation metrics",
         "es_correcta": false,
         "explicacion": "Table history lists commits and operation metrics, not expectation violation counts."
       },
       {
-        "texto_opcion": "The `system.billing.usage` table",
+        "texto_opcion": "The `system.billing.usage` table filtered to the pipeline",
         "es_correcta": false,
         "explicacion": "Billing usage records cost, not data quality results."
       }

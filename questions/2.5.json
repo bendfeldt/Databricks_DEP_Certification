@@ -18,7 +18,7 @@
         "explicacion": "That copies data, which the requirement excludes."
       },
       {
-        "texto_opcion": "Create a connection (`CREATE CONNECTION ... TYPE postgresql`), then a foreign catalog over it, and grant `USE CATALOG`, `USE SCHEMA` and `SELECT`",
+        "texto_opcion": "Create a connection (`CREATE CONNECTION ... TYPE postgresql`) and a foreign catalog on it, then grant usage and `SELECT`",
         "es_correcta": true,
         "explicacion": "Federation mirrors the external database as a foreign catalog in UC; queries run against the source with pushdown."
       }
@@ -208,22 +208,22 @@
     "pregunta": "An analyst can query the foreign catalog `crm_pg` from a serverless SQL warehouse, but the same query fails when she runs it on an older classic SQL warehouse. Her grants are correct. What is the most likely cause?",
     "opciones": [
       {
-        "texto_opcion": "Lakehouse Federation requires a Pro or serverless SQL warehouse; classic warehouses are not supported",
+        "texto_opcion": "Federation requires a Pro or serverless SQL warehouse; classic warehouses are not supported",
         "es_correcta": true,
         "explicacion": "Databricks requires SQL warehouses used for query federation to be Pro or serverless (version 2023.40 or above)."
       },
       {
-        "texto_opcion": "Foreign catalogs can be queried only from notebooks",
+        "texto_opcion": "Foreign catalogs can be queried only from notebooks attached to clusters",
         "es_correcta": false,
         "explicacion": "Federated queries also run on Pro and serverless SQL warehouses, as the serverless query shows."
       },
       {
-        "texto_opcion": "Her SELECT grant applies only to serverless compute",
+        "texto_opcion": "Her SELECT grant on the foreign tables applies only to serverless compute",
         "es_correcta": false,
         "explicacion": "Unity Catalog privileges do not depend on the compute type used."
       },
       {
-        "texto_opcion": "The classic warehouse must be granted CREATE FOREIGN CATALOG",
+        "texto_opcion": "The classic warehouse itself must be granted CREATE FOREIGN CATALOG on the connection",
         "es_correcta": false,
         "explicacion": "Privileges are granted to principals, not warehouses, and CREATE FOREIGN CATALOG is for creating catalogs, not querying them."
       }
@@ -241,12 +241,12 @@
     "pregunta": "A pipeline must insert correction rows into a PostgreSQL table that analysts already query through the foreign catalog `pg_cat`. The engineer tries `INSERT INTO pg_cat.public.corrections ...` and it fails. Why?",
     "opciones": [
       {
-        "texto_opcion": "The engineer lacks `MODIFY` on the foreign table; granting it allows the insert",
+        "texto_opcion": "The engineer lacks `MODIFY` on the foreign table; granting it to the engineer allows the insert",
         "es_correcta": false,
         "explicacion": "Query federation is read-only; no privilege makes a PostgreSQL foreign table writable."
       },
       {
-        "texto_opcion": "Query federation is read-only; writes must go to PostgreSQL through another path, such as the application or a JDBC write",
+        "texto_opcion": "Query federation is read-only; writes must go to PostgreSQL another way, such as a JDBC write",
         "es_correcta": true,
         "explicacion": "Lakehouse Federation provides read-only access to external databases; queries against foreign catalogs are read-only."
       },
@@ -256,7 +256,7 @@
         "explicacion": "Writes are not supported from any compute type for query federation."
       },
       {
-        "texto_opcion": "The foreign catalog must be refreshed before it accepts writes",
+        "texto_opcion": "The foreign catalog must be refreshed with the latest metadata before it accepts writes",
         "es_correcta": false,
         "explicacion": "Refreshing updates metadata; it does not enable writes."
       }
@@ -413,22 +413,22 @@
     "pregunta": "A PostgreSQL server hosts two databases, `sales` and `hr`. A Unity Catalog connection to the server already exists. Each database must be exposed to a different team with separate permissions. What should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Create two foreign catalogs on the same connection, one per database, and grant each team access to its catalog",
+        "texto_opcion": "Create two foreign catalogs on the same connection, one per database, with separate grants",
         "es_correcta": true,
         "explicacion": "A foreign catalog mirrors one database, selected with the database option of CREATE FOREIGN CATALOG ... USING CONNECTION, and permissions are granted per catalog."
       },
       {
-        "texto_opcion": "Create one foreign catalog; both databases appear as schemas",
+        "texto_opcion": "Create one foreign catalog on the connection; both databases appear as schemas in it",
         "es_correcta": false,
         "explicacion": "For PostgreSQL the foreign catalog is created for a specific database with the database option."
       },
       {
-        "texto_opcion": "Create two connections with identical credentials",
+        "texto_opcion": "Create two connections with identical credentials, one per database",
         "es_correcta": false,
         "explicacion": "Several foreign catalogs can use the same connection; duplicating connections duplicates credentials."
       },
       {
-        "texto_opcion": "Grant both teams USE CONNECTION and let them query with JDBC",
+        "texto_opcion": "Grant both teams USE CONNECTION and let them query their database with JDBC",
         "es_correcta": false,
         "explicacion": "This bypasses foreign catalog governance and table-level privileges."
       }
@@ -447,22 +447,22 @@
     "pregunta": "The password of the service account used by a PostgreSQL connection is rotated every 90 days. Three foreign catalogs use this connection. How should the team apply the new password?",
     "opciones": [
       {
-        "texto_opcion": "Update the connection's options with `ALTER CONNECTION`, referencing the new secret; all foreign catalogs on it use the updated credential",
+        "texto_opcion": "Run `ALTER CONNECTION` to reference the new secret; the three foreign catalogs then use it",
         "es_correcta": true,
         "explicacion": "ALTER CONNECTION changes connection options, and credentials should be given with the secret function; foreign catalogs take their credentials from the connection."
       },
       {
-        "texto_opcion": "Recreate the three foreign catalogs with the new password",
+        "texto_opcion": "Recreate the three foreign catalogs on the connection with the new password",
         "es_correcta": false,
         "explicacion": "Foreign catalogs do not store credentials, and recreating them would drop their grants."
       },
       {
-        "texto_opcion": "Update the password in each analyst's notebook",
+        "texto_opcion": "Update the password in each analyst's notebook that queries the catalogs",
         "es_correcta": false,
         "explicacion": "Analysts never handle the password; it is stored in the connection."
       },
       {
-        "texto_opcion": "Grant the new password as a privilege on the catalogs",
+        "texto_opcion": "Grant the new password as a privilege on each of the three catalogs",
         "es_correcta": false,
         "explicacion": "Passwords are not privileges; they are connection options."
       }
@@ -514,22 +514,22 @@
     "pregunta": "An engineer exposes a Snowflake aggregate to business users by creating a view that calls `remote_query('snow_conn', ...)` and grants `SELECT` on the view to the `bi_users` group. The group has no privileges on `snow_conn`. Can `bi_users` read data through the view?",
     "opciones": [
       {
-        "texto_opcion": "Yes; SELECT on a view that wraps remote_query is enough, because connection access can be delegated through views",
+        "texto_opcion": "Yes; SELECT on a view that wraps `remote_query` is enough to delegate connection access",
         "es_correcta": true,
         "explicacion": "To use remote_query you need USE CONNECTION on the connection or SELECT on a view that wraps the function."
       },
       {
-        "texto_opcion": "No; views cannot wrap remote_query, so a foreign catalog is required",
+        "texto_opcion": "No; views cannot wrap `remote_query`, so a foreign catalog is required instead",
         "es_correcta": false,
         "explicacion": "Wrapping remote_query in a view is the documented way to delegate access."
       },
       {
-        "texto_opcion": "No; each member must also be granted USE CONNECTION on `snow_conn`",
+        "texto_opcion": "No; each member of the group must also be granted USE CONNECTION on `snow_conn`",
         "es_correcta": false,
         "explicacion": "Users with SELECT on a view that wraps remote_query do not need USE CONNECTION themselves."
       },
       {
-        "texto_opcion": "No; the group needs CREATE FOREIGN CATALOG on `snow_conn`",
+        "texto_opcion": "No; the group also needs CREATE FOREIGN CATALOG on `snow_conn`",
         "es_correcta": false,
         "explicacion": "remote_query does not create foreign catalogs; it requires USE CONNECTION or SELECT on a wrapping view."
       }
@@ -652,22 +652,22 @@
     "pregunta": "An executive dashboard on a serverless SQL warehouse queries a federated PostgreSQL sales table directly. Each refresh reruns the same heavy aggregation on the production database, and the warehouse result cache never serves these queries. Hourly freshness is enough. What should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Set `use_cached_result = true` on the dashboard queries",
+        "texto_opcion": "Set `use_cached_result = true` on the dashboard queries to reuse earlier results",
         "es_correcta": false,
         "explicacion": "Result cache and disk cache are not supported for federated queries, so use_cached_result does not apply."
       },
       {
-        "texto_opcion": "Create a materialized view over the federated table, refresh it hourly, and point the dashboard at it",
+        "texto_opcion": "A materialized view over the federated table, refreshed hourly, used by the dashboard",
         "es_correcta": true,
         "explicacion": "Databricks recommends loading external data with query federation into materialized views; the dashboard then reads precomputed results instead of hitting the source on every refresh."
       },
       {
-        "texto_opcion": "Add `fetchSize` to the dashboard queries",
+        "texto_opcion": "Add a larger `fetchSize` to the federated dashboard queries",
         "es_correcta": false,
         "explicacion": "fetchSize controls batch size for reading rows; it does not cache results or reduce source load."
       },
       {
-        "texto_opcion": "Grant the dashboard users direct access to PostgreSQL",
+        "texto_opcion": "Grant the dashboard users direct access to the PostgreSQL database",
         "es_correcta": false,
         "explicacion": "This bypasses governance and still runs every query against production."
       }
@@ -721,7 +721,7 @@
     "pregunta": "A platform engineer must create the Unity Catalog connection object for a new SQL Server source. Which privilege does she need?",
     "opciones": [
       {
-        "texto_opcion": "`CREATE CONNECTION` on the metastore (or be a metastore admin)",
+        "texto_opcion": "`CREATE CONNECTION` on the metastore",
         "es_correcta": true,
         "explicacion": "To create a connection you must be a metastore admin or have CREATE CONNECTION on the Unity Catalog metastore."
       },

@@ -141,22 +141,22 @@
     "pregunta": "A privacy officer wants erased records gone from storage immediately. An engineer proposes disabling `spark.databricks.delta.retentionDurationCheck.enabled` and running `VACUUM ... RETAIN 0 HOURS` after every erasure job on busy production tables.\n\nWhat is the main concern with this proposal?",
     "opciones": [
       {
-        "texto_opcion": "Databricks strongly recommends a retention interval of at least 7 days, because a shorter one can delete files that concurrent or long-running jobs still need",
+        "texto_opcion": "Retention under the recommended 7 days can delete files that concurrent or long-running jobs still need",
         "es_correcta": true,
         "explicacion": "VACUUM with a very short retention can remove files that are not yet committed or still read by running jobs; Databricks recommends at least 7 days."
       },
       {
-        "texto_opcion": "VACUUM ignores the RETAIN clause, so the command has no effect",
+        "texto_opcion": "VACUUM ignores the RETAIN clause when the check is disabled, so the command has no effect",
         "es_correcta": false,
         "explicacion": "RETAIN does change the threshold; the issue is the risk to concurrent and long-running workloads."
       },
       {
-        "texto_opcion": "VACUUM with zero retention also deletes the current version of the table",
+        "texto_opcion": "VACUUM with zero retention also deletes the files of the current table version",
         "es_correcta": false,
         "explicacion": "VACUUM removes only files no longer referenced by the current table version."
       },
       {
-        "texto_opcion": "VACUUM cannot run on Unity Catalog managed tables",
+        "texto_opcion": "VACUUM cannot run on Unity Catalog managed tables with this setting disabled",
         "es_correcta": false,
         "explicacion": "VACUUM runs on managed tables; predictive optimization can also run it automatically."
       }
@@ -211,12 +211,12 @@
     "pregunta": "A Structured Streaming job reads `app.bronze.users` and writes to a Silver table. Erasure requests now delete rows from Bronze, and the team wants these deletes applied automatically in Silver instead of being skipped.\n\nWhat should the stream read?",
     "opciones": [
       {
-        "texto_opcion": "The Bronze table's change data feed, processing the `delete` change types in the job's merge logic",
+        "texto_opcion": "The Bronze table's change data feed, applying `delete` change types in the merge logic",
         "es_correcta": true,
         "explicacion": "Streaming from a Delta table's change data feed exposes inserts, updates and deletes, so the processing code can apply deletes downstream."
       },
       {
-        "texto_opcion": "The Bronze table with `skipChangeCommits`, which propagates deletes to Silver",
+        "texto_opcion": "The Bronze table with `skipChangeCommits`, which propagates the deletes to Silver",
         "es_correcta": false,
         "explicacion": "skipChangeCommits ignores delete and update commits, so deleted rows remain in Silver."
       },
@@ -226,7 +226,7 @@
         "explicacion": "ignoreDeletes is a legacy option that only handles full partition drops."
       },
       {
-        "texto_opcion": "The Bronze table from a new checkpoint after each erasure run",
+        "texto_opcion": "The Bronze table from a new checkpoint after each erasure run so deletes are picked up",
         "es_correcta": false,
         "explicacion": "Restarting from a new checkpoint reprocesses data and does not apply deletes to the existing Silver rows."
       }
@@ -583,22 +583,22 @@
     "pregunta": "An auditor asks for evidence that an erasure job deleted a customer's rows from `crm.silver.contacts` and that maintenance later ran on the table.\n\nWhat should the engineer provide?",
     "opciones": [
       {
-        "texto_opcion": "The output of `DESCRIBE HISTORY` on the table, showing the DELETE and VACUUM operations with their user and timestamp",
+        "texto_opcion": "`DESCRIBE HISTORY` on the table, showing the DELETE and VACUUM operations",
         "es_correcta": true,
         "explicacion": "Table history records the operation, user and timestamp for each write and is intended for auditing operations."
       },
       {
-        "texto_opcion": "A `SELECT` on the table showing the customer is missing",
+        "texto_opcion": "A `SELECT` on the table showing that the customer's rows are missing",
         "es_correcta": false,
         "explicacion": "This shows the current version only; it does not prove when or how the delete and maintenance happened."
       },
       {
-        "texto_opcion": "The cluster's Spark UI from the erasure run",
+        "texto_opcion": "The cluster's Spark UI from the erasure run and the maintenance run",
         "es_correcta": false,
         "explicacion": "The Spark UI is for performance debugging and is not retained as an audit record of table operations."
       },
       {
-        "texto_opcion": "The table's `COMMENT`, updated by the job",
+        "texto_opcion": "The table's `COMMENT`, updated by the job after each erasure",
         "es_correcta": false,
         "explicacion": "Comments are free text that anyone with permissions can edit; they are not an audit trail."
       }
@@ -685,22 +685,22 @@
     "pregunta": "Before processing right-to-be-forgotten requests, the team must find every table and column derived from `crm.bronze.customers` across all workspaces attached to the metastore.\n\nWhat should they use?",
     "opciones": [
       {
-        "texto_opcion": "Unity Catalog lineage, which is captured automatically down to the column level",
+        "texto_opcion": "Unity Catalog lineage, captured automatically down to the column level",
         "es_correcta": true,
         "explicacion": "Unity Catalog captures lineage automatically at column level across workspaces, supporting impact analysis and tracking of sensitive data flow."
       },
       {
-        "texto_opcion": "A search of all notebooks for the string `crm.bronze.customers`",
+        "texto_opcion": "A search of all notebooks and files for the string `crm.bronze.customers`",
         "es_correcta": false,
         "explicacion": "Text search misses jobs, pipelines and queries that are not in notebooks and does not show derived columns."
       },
       {
-        "texto_opcion": "`DESCRIBE HISTORY` on `crm.bronze.customers`",
+        "texto_opcion": "`DESCRIBE HISTORY` on the `crm.bronze.customers` table",
         "es_correcta": false,
         "explicacion": "Table history shows writes to that table, not which tables consume it."
       },
       {
-        "texto_opcion": "The table's `SHOW GRANTS` output",
+        "texto_opcion": "The `SHOW GRANTS` output for the table and its schema",
         "es_correcta": false,
         "explicacion": "Grants show who has access, not where the data flows."
       }
@@ -718,7 +718,7 @@
     "pregunta": "A company must locate personal data such as names and email addresses in hundreds of tables to plan GDPR discovery and deletion. Nobody has an up-to-date inventory.\n\nWhich Unity Catalog feature helps most?",
     "opciones": [
       {
-        "texto_opcion": "Data Classification, which automatically detects and tags sensitive columns across the catalog",
+        "texto_opcion": "Data Classification, which detects and tags sensitive columns automatically",
         "es_correcta": true,
         "explicacion": "Data Classification scans tables and tags sensitive data, and Databricks documents its use for GDPR discovery and deletion."
       },
@@ -728,12 +728,12 @@
         "explicacion": "Predictive optimization runs maintenance such as OPTIMIZE and VACUUM; it does not detect personal data."
       },
       {
-        "texto_opcion": "Liquid clustering on an `email` column in every table",
+        "texto_opcion": "Liquid clustering on an `email` column in every table to group personal data",
         "es_correcta": false,
         "explicacion": "Clustering improves query performance and does not find personal data."
       },
       {
-        "texto_opcion": "Change data feed on every table",
+        "texto_opcion": "Change data feed enabled on every table in the catalog",
         "es_correcta": false,
         "explicacion": "CDF records row changes; it does not identify which columns hold personal data."
       }
