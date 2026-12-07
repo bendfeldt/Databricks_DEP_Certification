@@ -3,16 +3,6 @@
     "pregunta": "Analysts need to query a PostgreSQL operational database from Databricks without copying data, governed by Unity Catalog. What are the steps?",
     "opciones": [
       {
-        "texto_opcion": "Mount the database with `dbutils.fs.mount('jdbc:postgresql://host:5432/app', '/mnt/pg')` and register its tables",
-        "es_correcta": false,
-        "explicacion": "Mounts are for object storage, not databases, and are not governed by Unity Catalog."
-      },
-      {
-        "texto_opcion": "Create a storage credential and an external location pointing to the database host, then external tables on it",
-        "es_correcta": false,
-        "explicacion": "External locations govern cloud storage paths, not database connections."
-      },
-      {
         "texto_opcion": "Use a Lakeflow Connect PostgreSQL ingestion pipeline to replicate all tables into a UC schema, then grant `SELECT`",
         "es_correcta": false,
         "explicacion": "That copies data, which the requirement excludes."
@@ -21,6 +11,16 @@
         "texto_opcion": "Create a connection (`CREATE CONNECTION ... TYPE postgresql`) and a foreign catalog on it, then grant usage and `SELECT`",
         "es_correcta": true,
         "explicacion": "Federation mirrors the external database as a foreign catalog in UC; queries run against the source with pushdown."
+      },
+      {
+        "texto_opcion": "Create a storage credential and an external location pointing to the database host, then external tables on it",
+        "es_correcta": false,
+        "explicacion": "External locations govern cloud storage paths, not database connections."
+      },
+      {
+        "texto_opcion": "Mount the database with `dbutils.fs.mount('jdbc:postgresql://host:5432/app', '/mnt/pg')` and register its tables",
+        "es_correcta": false,
+        "explicacion": "Mounts are for object storage, not databases, and are not governed by Unity Catalog."
       }
     ],
     "tags": [
@@ -46,14 +46,14 @@
         "explicacion": "Users with READ on a secret can use it in their own code; there is no table-level governance, and SQL warehouse users cannot use it."
       },
       {
-        "texto_opcion": "Put the JDBC URL and password in the Spark config of a shared cluster, and restrict which teams can attach to it",
-        "es_correcta": false,
-        "explicacion": "Spark config values can be read by people who can view the cluster, and cluster ACLs give no table-level privileges."
-      },
-      {
         "texto_opcion": "Create a storage credential holding the database password and an external location pointing at the PostgreSQL host and port",
         "es_correcta": false,
         "explicacion": "Storage credentials and external locations govern cloud object storage paths, not database connections."
+      },
+      {
+        "texto_opcion": "Put the JDBC URL and password in the Spark config of a shared cluster, and restrict which teams can attach to it",
+        "es_correcta": false,
+        "explicacion": "Spark config values can be read by people who can view the cluster, and cluster ACLs give no table-level privileges."
       }
     ],
     "tags": [
@@ -69,24 +69,24 @@
     "pregunta": "Which privilege allows a user to create a foreign catalog using an existing connection?",
     "opciones": [
       {
-        "texto_opcion": "`CREATE CONNECTION` on the metastore plus `USE CONNECTION` on the connection",
-        "es_correcta": false,
-        "explicacion": "`CREATE CONNECTION` only lets you create connections; creating a foreign catalog needs `CREATE FOREIGN CATALOG` on the connection (or ownership) and `CREATE CATALOG`."
-      },
-      {
         "texto_opcion": "`SELECT` on the connection plus `USE CATALOG` on the target catalog",
         "es_correcta": false,
         "explicacion": "`SELECT` applies to data objects, not connections."
       },
       {
-        "texto_opcion": "`CREATE FOREIGN CATALOG` on the connection plus `CREATE CATALOG` on the metastore",
-        "es_correcta": true,
-        "explicacion": "Creating a foreign catalog requires both privileges; creating the connection itself needs `CREATE CONNECTION` on the metastore."
+        "texto_opcion": "`CREATE CONNECTION` on the metastore plus `USE CONNECTION` on the connection",
+        "es_correcta": false,
+        "explicacion": "`CREATE CONNECTION` only lets you create connections; creating a foreign catalog needs `CREATE FOREIGN CATALOG` on the connection (or ownership) and `CREATE CATALOG`."
       },
       {
         "texto_opcion": "`READ FILES` on the connection and `CREATE CATALOG` on the metastore",
         "es_correcta": false,
         "explicacion": "`READ FILES` applies to external locations and volumes, not connections."
+      },
+      {
+        "texto_opcion": "`CREATE FOREIGN CATALOG` on the connection plus `CREATE CATALOG` on the metastore",
+        "es_correcta": true,
+        "explicacion": "Creating a foreign catalog requires both privileges; creating the connection itself needs `CREATE CONNECTION` on the metastore."
       }
     ],
     "tags": [
@@ -108,6 +108,11 @@
         "explicacion": "A good fit for federation."
       },
       {
+        "texto_opcion": "Heavy, repeated analytics over a large operational table where load on the source must be minimized",
+        "es_correcta": true,
+        "explicacion": "Each federated query hits the source system; for heavy recurring analytics it is better to ingest incrementally into the lakehouse."
+      },
+      {
         "texto_opcion": "Governed, read-only access to a handful of source tables for a small analyst team using Unity Catalog permissions",
         "es_correcta": false,
         "explicacion": "Federation provides governed access without copying data."
@@ -116,11 +121,6 @@
         "texto_opcion": "A short proof of concept exploring a new source before deciding whether to build an ingestion pipeline",
         "es_correcta": false,
         "explicacion": "Federation is ideal for exploration without building pipelines."
-      },
-      {
-        "texto_opcion": "Heavy, repeated analytics over a large operational table where load on the source must be minimized",
-        "es_correcta": true,
-        "explicacion": "Each federated query hits the source system; for heavy recurring analytics it is better to ingest incrementally into the lakehouse."
       }
     ],
     "tags": [
@@ -136,16 +136,6 @@
     "pregunta": "A platform team is scripting the setup of a federated PostgreSQL source in SQL so that it can be code-reviewed. The security review rejected the first draft because the database password appeared in plain text in the repository. The team already stores the credentials in the secret scope `pg_scope`.\n\nWhich statement should they run?",
     "opciones": [
       {
-        "texto_opcion": "`CREATE CONNECTION pg_conn TYPE postgresql OPTIONS (host 'db.internal', port '5432') WITH CREDENTIAL pg_storage_cred`",
-        "es_correcta": false,
-        "explicacion": "Storage credentials govern cloud object storage; a PostgreSQL connection requires host, port, user and password options."
-      },
-      {
-        "texto_opcion": "`CREATE CONNECTION pg_conn TYPE postgresql OPTIONS (host 'db.internal', port '5432', user '{{secrets/pg_scope/user}}', password '{{secrets/pg_scope/pwd}}')`",
-        "es_correcta": false,
-        "explicacion": "The `{{secrets/...}}` reference is the syntax for Spark configuration properties and environment variables on compute, not for CREATE CONNECTION options, which use the secret() function."
-      },
-      {
         "texto_opcion": "`CREATE CONNECTION pg_conn TYPE postgresql OPTIONS (host 'db.internal', port '5432', user secret('pg_scope','user'), password secret('pg_scope','pwd'))`",
         "es_correcta": true,
         "explicacion": "CREATE CONNECTION accepts the secret function for any option that carries a credential, so the statement references the secret service instead of embedding the literal value. Databricks recommends this pattern."
@@ -154,6 +144,16 @@
         "texto_opcion": "`CREATE FOREIGN CATALOG pg_cat USING CONNECTION pg_conn OPTIONS (database 'sales', password secret('pg_scope','pwd'))`",
         "es_correcta": false,
         "explicacion": "Credentials are not specified on the foreign catalog; it takes its access credentials from the named connection."
+      },
+      {
+        "texto_opcion": "`CREATE CONNECTION pg_conn TYPE postgresql OPTIONS (host 'db.internal', port '5432') WITH CREDENTIAL pg_storage_cred`",
+        "es_correcta": false,
+        "explicacion": "Storage credentials govern cloud object storage; a PostgreSQL connection requires host, port, user and password options."
+      },
+      {
+        "texto_opcion": "`CREATE CONNECTION pg_conn TYPE postgresql OPTIONS (host 'db.internal', port '5432', user '{{secrets/pg_scope/user}}', password '{{secrets/pg_scope/pwd}}')`",
+        "es_correcta": false,
+        "explicacion": "The `{{secrets/...}}` reference is the syntax for Spark configuration properties and environment variables on compute, not for CREATE CONNECTION options, which use the secret() function."
       }
     ],
     "tags": [
@@ -208,6 +208,16 @@
     "pregunta": "An analyst can query the foreign catalog `crm_pg` from a serverless SQL warehouse, but the same query fails when she runs it on an older classic SQL warehouse. Her grants are correct. What is the most likely cause?",
     "opciones": [
       {
+        "texto_opcion": "The classic warehouse itself must be granted CREATE FOREIGN CATALOG on the connection",
+        "es_correcta": false,
+        "explicacion": "Privileges are granted to principals, not warehouses, and CREATE FOREIGN CATALOG is for creating catalogs, not querying them."
+      },
+      {
+        "texto_opcion": "Her SELECT grant on the foreign tables applies only to serverless compute",
+        "es_correcta": false,
+        "explicacion": "Unity Catalog privileges do not depend on the compute type used."
+      },
+      {
         "texto_opcion": "Federation requires a Pro or serverless SQL warehouse; classic warehouses are not supported",
         "es_correcta": true,
         "explicacion": "Databricks requires SQL warehouses used for query federation to be Pro or serverless (version 2023.40 or above)."
@@ -216,16 +226,6 @@
         "texto_opcion": "Foreign catalogs can be queried only from notebooks attached to clusters",
         "es_correcta": false,
         "explicacion": "Federated queries also run on Pro and serverless SQL warehouses, as the serverless query shows."
-      },
-      {
-        "texto_opcion": "Her SELECT grant on the foreign tables applies only to serverless compute",
-        "es_correcta": false,
-        "explicacion": "Unity Catalog privileges do not depend on the compute type used."
-      },
-      {
-        "texto_opcion": "The classic warehouse itself must be granted CREATE FOREIGN CATALOG on the connection",
-        "es_correcta": false,
-        "explicacion": "Privileges are granted to principals, not warehouses, and CREATE FOREIGN CATALOG is for creating catalogs, not querying them."
       }
     ],
     "tags": [
@@ -241,9 +241,9 @@
     "pregunta": "A pipeline must insert correction rows into a PostgreSQL table that analysts already query through the foreign catalog `pg_cat`. The engineer tries `INSERT INTO pg_cat.public.corrections ...` and it fails. Why?",
     "opciones": [
       {
-        "texto_opcion": "The engineer lacks `MODIFY` on the foreign table; granting it to the engineer allows the insert",
+        "texto_opcion": "The foreign catalog must be refreshed with the latest metadata before it accepts writes",
         "es_correcta": false,
-        "explicacion": "Query federation is read-only; no privilege makes a PostgreSQL foreign table writable."
+        "explicacion": "Refreshing updates metadata; it does not enable writes."
       },
       {
         "texto_opcion": "Query federation is read-only; writes must go to PostgreSQL another way, such as a JDBC write",
@@ -251,14 +251,14 @@
         "explicacion": "Lakehouse Federation provides read-only access to external databases; queries against foreign catalogs are read-only."
       },
       {
+        "texto_opcion": "The engineer lacks `MODIFY` on the foreign table; granting it to the engineer allows the insert",
+        "es_correcta": false,
+        "explicacion": "Query federation is read-only; no privilege makes a PostgreSQL foreign table writable."
+      },
+      {
         "texto_opcion": "Inserts work only from a serverless SQL warehouse",
         "es_correcta": false,
         "explicacion": "Writes are not supported from any compute type for query federation."
-      },
-      {
-        "texto_opcion": "The foreign catalog must be refreshed with the latest metadata before it accepts writes",
-        "es_correcta": false,
-        "explicacion": "Refreshing updates metadata; it does not enable writes."
       }
     ],
     "tags": [
@@ -275,16 +275,6 @@
     "pregunta": "A query against a MySQL foreign table is slow, and network monitoring shows that the full 80-million-row table is transferred to Databricks on every run:\n\n```sql\nSELECT * FROM erp_mysql.sales.customers\nWHERE name ILIKE '%smith%' OR signup_date > '2026-01-01'\n```\n\nThe business logic can be changed so that only customers who signed up after 2026-01-01 and whose name matches are required. What change reduces the rows fetched from MySQL?",
     "opciones": [
       {
-        "texto_opcion": "Replace `ILIKE` with a Python UDF that lowercases the name, so the whole predicate can be translated for MySQL",
-        "es_correcta": false,
-        "explicacion": "A Databricks UDF has no translation for the remote engine, so it cannot be pushed down either."
-      },
-      {
-        "texto_opcion": "Run `REFRESH FOREIGN TABLE` before the query, so Unity Catalog learns MySQL's collation and pushes `ILIKE`",
-        "es_correcta": false,
-        "explicacion": "Metadata refresh updates schema metadata; it does not change which expressions can be pushed down."
-      },
-      {
         "texto_opcion": "Keep the `OR` and add `WITH ('fetchSize' 100000)`, so MySQL evaluates both predicates in batches",
         "es_correcta": false,
         "explicacion": "fetchSize only controls how many rows are fetched per round trip; it does not make ILIKE pushable or reduce the rows read."
@@ -293,6 +283,16 @@
         "texto_opcion": "Combine the predicates with `AND`, so the date filter is pushed to MySQL and `ILIKE` runs in Databricks",
         "es_correcta": true,
         "explicacion": "ILIKE cannot be pushed to MySQL, but when predicates are joined by AND, the pushable part (the date comparison) is still pushed down, reducing the records fetched."
+      },
+      {
+        "texto_opcion": "Run `REFRESH FOREIGN TABLE` before the query, so Unity Catalog learns MySQL's collation and pushes `ILIKE`",
+        "es_correcta": false,
+        "explicacion": "Metadata refresh updates schema metadata; it does not change which expressions can be pushed down."
+      },
+      {
+        "texto_opcion": "Replace `ILIKE` with a Python UDF that lowercases the name, so the whole predicate can be translated for MySQL",
+        "es_correcta": false,
+        "explicacion": "A Databricks UDF has no translation for the remote engine, so it cannot be pushed down either."
       }
     ],
     "tags": [
@@ -309,6 +309,11 @@
     "pregunta": "A data engineer wants to confirm which parts of a federated query against a SQL Server foreign catalog are executed remotely, and see the exact statement Databricks generates for SQL Server, before tuning the query.\n\nWhich approach provides this information?",
     "opciones": [
       {
+        "texto_opcion": "Query `system.query.history` and read the `statement_text` of the run, which holds the statement sent to SQL Server",
+        "es_correcta": false,
+        "explicacion": "Query history records the statement submitted to Databricks, not the translated statement sent to the source; EXPLAIN FORMATTED shows that."
+      },
+      {
         "texto_opcion": "Wrap the query in `remote_query(...)`, which echoes the translated SQL Server statement as its first output row",
         "es_correcta": false,
         "explicacion": "remote_query runs SQL written in the remote dialect and returns its results; it does not show the translation of Databricks SQL."
@@ -322,11 +327,6 @@
         "texto_opcion": "Run `DESCRIBE CONNECTION` on the SQL Server connection, which lists the statements recently pushed down",
         "es_correcta": false,
         "explicacion": "DESCRIBE CONNECTION shows connection details, not the generated SQL of a query."
-      },
-      {
-        "texto_opcion": "Query `system.query.history` and read the `statement_text` of the run, which holds the statement sent to SQL Server",
-        "es_correcta": false,
-        "explicacion": "Query history records the statement submitted to Databricks, not the translated statement sent to the source; EXPLAIN FORMATTED shows that."
       }
     ],
     "tags": [
@@ -349,14 +349,14 @@
         "explicacion": "By default most JDBC connectors fetch atomically, which can exceed memory; a non-zero fetchSize makes the connector read in batches. Databricks recommends a large value such as 100,000."
       },
       {
-        "texto_opcion": "Set `WITH ('partition_size_in_mb' 1000)` on the query so PostgreSQL returns smaller partitions",
-        "es_correcta": false,
-        "explicacion": "partition_size_in_mb is the Snowflake-specific option; PostgreSQL uses fetchSize or the JDBC parallel-read options."
-      },
-      {
         "texto_opcion": "Increase `spark.sql.shuffle.partitions` so the federated result is spread across more tasks before it reaches the executor",
         "es_correcta": false,
         "explicacion": "Shuffle partitions apply only to stages after the scan; they do not change how the JDBC connector fetches rows. By default most connectors fetch atomically, which is the documented cause of out-of-memory errors."
+      },
+      {
+        "texto_opcion": "Set `WITH ('partition_size_in_mb' 1000)` on the query so PostgreSQL returns smaller partitions",
+        "es_correcta": false,
+        "explicacion": "partition_size_in_mb is the Snowflake-specific option; PostgreSQL uses fetchSize or the JDBC parallel-read options."
       },
       {
         "texto_opcion": "Enable `use_cached_result` on the SQL warehouse so repeated reads come from the result cache",
@@ -379,9 +379,9 @@
     "pregunta": "A team is retiring a small reference database in MySQL. They have a foreign catalog over it and want a one-time copy of the `countries` table as a managed Delta table in Unity Catalog. What is the simplest approach?",
     "opciones": [
       {
-        "texto_opcion": "`CREATE TABLE main.ref.countries AS SELECT * FROM mysql_cat.ref.countries`",
-        "es_correcta": true,
-        "explicacion": "Foreign tables can be queried with standard SQL, so a CTAS from the foreign catalog writes a one-time copy to a managed table."
+        "texto_opcion": "`ALTER TABLE mysql_cat.ref.countries SET MANAGED`",
+        "es_correcta": false,
+        "explicacion": "Foreign tables from query federation are read-only mirrors; they cannot be converted in place into managed Delta tables this way."
       },
       {
         "texto_opcion": "Set up a Lakeflow Connect gateway with continuous change capture",
@@ -389,14 +389,14 @@
         "explicacion": "A continuous CDC pipeline is unnecessary for a one-time copy of a small table being retired."
       },
       {
-        "texto_opcion": "`ALTER TABLE mysql_cat.ref.countries SET MANAGED`",
-        "es_correcta": false,
-        "explicacion": "Foreign tables from query federation are read-only mirrors; they cannot be converted in place into managed Delta tables this way."
-      },
-      {
         "texto_opcion": "Export the table to CSV manually and upload it to a volume",
         "es_correcta": false,
         "explicacion": "This adds manual steps when the data is already queryable through the foreign catalog."
+      },
+      {
+        "texto_opcion": "`CREATE TABLE main.ref.countries AS SELECT * FROM mysql_cat.ref.countries`",
+        "es_correcta": true,
+        "explicacion": "Foreign tables can be queried with standard SQL, so a CTAS from the foreign catalog writes a one-time copy to a managed table."
       }
     ],
     "tags": [
@@ -413,14 +413,9 @@
     "pregunta": "A PostgreSQL server hosts two databases, `sales` and `hr`. A Unity Catalog connection to the server already exists. Each database must be exposed to a different team with separate permissions. What should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Create two foreign catalogs on the same connection, one per database, with separate grants",
-        "es_correcta": true,
-        "explicacion": "A foreign catalog mirrors one database, selected with the database option of CREATE FOREIGN CATALOG ... USING CONNECTION, and permissions are granted per catalog."
-      },
-      {
-        "texto_opcion": "Create one foreign catalog on the connection; both databases appear as schemas in it",
+        "texto_opcion": "Grant both teams USE CONNECTION and let them query their database with JDBC",
         "es_correcta": false,
-        "explicacion": "For PostgreSQL the foreign catalog is created for a specific database with the database option."
+        "explicacion": "This bypasses foreign catalog governance and table-level privileges."
       },
       {
         "texto_opcion": "Create two connections with identical credentials, one per database",
@@ -428,9 +423,14 @@
         "explicacion": "Several foreign catalogs can use the same connection; duplicating connections duplicates credentials."
       },
       {
-        "texto_opcion": "Grant both teams USE CONNECTION and let them query their database with JDBC",
+        "texto_opcion": "Create one foreign catalog on the connection; both databases appear as schemas in it",
         "es_correcta": false,
-        "explicacion": "This bypasses foreign catalog governance and table-level privileges."
+        "explicacion": "For PostgreSQL the foreign catalog is created for a specific database with the database option."
+      },
+      {
+        "texto_opcion": "Create two foreign catalogs on the same connection, one per database, with separate grants",
+        "es_correcta": true,
+        "explicacion": "A foreign catalog mirrors one database, selected with the database option of CREATE FOREIGN CATALOG ... USING CONNECTION, and permissions are granted per catalog."
       }
     ],
     "tags": [
@@ -452,9 +452,9 @@
         "explicacion": "ALTER CONNECTION changes connection options, and credentials should be given with the secret function; foreign catalogs take their credentials from the connection."
       },
       {
-        "texto_opcion": "Recreate the three foreign catalogs on the connection with the new password",
+        "texto_opcion": "Grant the new password as a privilege on each of the three catalogs",
         "es_correcta": false,
-        "explicacion": "Foreign catalogs do not store credentials, and recreating them would drop their grants."
+        "explicacion": "Passwords are not privileges; they are connection options."
       },
       {
         "texto_opcion": "Update the password in each analyst's notebook that queries the catalogs",
@@ -462,9 +462,9 @@
         "explicacion": "Analysts never handle the password; it is stored in the connection."
       },
       {
-        "texto_opcion": "Grant the new password as a privilege on each of the three catalogs",
+        "texto_opcion": "Recreate the three foreign catalogs on the connection with the new password",
         "es_correcta": false,
-        "explicacion": "Passwords are not privileges; they are connection options."
+        "explicacion": "Foreign catalogs do not store credentials, and recreating them would drop their grants."
       }
     ],
     "tags": [
@@ -481,6 +481,16 @@
     "pregunta": "A team is migrating reports from Oracle. Dozens of existing queries rely on Oracle-specific syntax and functions that have no Databricks SQL equivalent. The team wants to run them from Databricks unchanged, on a Pro SQL warehouse, reusing the existing Unity Catalog connection to Oracle, without translating each query.\n\nWhich approach fits best?",
     "opciones": [
       {
+        "texto_opcion": "Query the Oracle foreign catalog with Databricks SQL and rely on pushdown to translate the Oracle functions automatically",
+        "es_correcta": false,
+        "explicacion": "Query federation requires Databricks SQL syntax; Oracle-only functions would not parse or push down."
+      },
+      {
+        "texto_opcion": "Use the `remote_query` function with the existing Oracle connection and the original query text",
+        "es_correcta": true,
+        "explicacion": "remote_query runs SQL written in the remote database's native dialect through a Unity Catalog connection and can reuse a connection created for query federation."
+      },
+      {
         "texto_opcion": "Run each query through `spark.sql()` in a notebook attached to compute that can reach Oracle",
         "es_correcta": false,
         "explicacion": "spark.sql parses Databricks SQL, so Oracle-specific syntax and functions still fail; it does not pass the text to Oracle."
@@ -489,16 +499,6 @@
         "texto_opcion": "Create a Lakeflow Connect ingestion pipeline and rewrite the reports against the ingested tables",
         "es_correcta": false,
         "explicacion": "This moves the data and still requires rewriting the queries, which the team wants to avoid."
-      },
-      {
-        "texto_opcion": "Use the `remote_query` function with the existing Oracle connection and the original query text",
-        "es_correcta": true,
-        "explicacion": "remote_query runs SQL written in the remote database's native dialect through a Unity Catalog connection and can reuse a connection created for query federation."
-      },
-      {
-        "texto_opcion": "Query the Oracle foreign catalog with Databricks SQL and rely on pushdown to translate the Oracle functions automatically",
-        "es_correcta": false,
-        "explicacion": "Query federation requires Databricks SQL syntax; Oracle-only functions would not parse or push down."
       }
     ],
     "tags": [
@@ -519,11 +519,6 @@
         "explicacion": "To use remote_query you need USE CONNECTION on the connection or SELECT on a view that wraps the function."
       },
       {
-        "texto_opcion": "No; views cannot wrap `remote_query`, so a foreign catalog is required instead",
-        "es_correcta": false,
-        "explicacion": "Wrapping remote_query in a view is the documented way to delegate access."
-      },
-      {
         "texto_opcion": "No; each member of the group must also be granted USE CONNECTION on `snow_conn`",
         "es_correcta": false,
         "explicacion": "Users with SELECT on a view that wraps remote_query do not need USE CONNECTION themselves."
@@ -532,6 +527,11 @@
         "texto_opcion": "No; the group also needs CREATE FOREIGN CATALOG on `snow_conn`",
         "es_correcta": false,
         "explicacion": "remote_query does not create foreign catalogs; it requires USE CONNECTION or SELECT on a wrapping view."
+      },
+      {
+        "texto_opcion": "No; views cannot wrap `remote_query`, so a foreign catalog is required instead",
+        "es_correcta": false,
+        "explicacion": "Wrapping remote_query in a view is the documented way to delegate access."
       }
     ],
     "tags": [
@@ -548,9 +548,9 @@
     "pregunta": "A Redshift database mirrored as a foreign catalog gets new columns several times a week. Databricks users see them, but an external engine that reads the same foreign tables through Unity Catalog keeps seeing an outdated schema. What does Databricks recommend?",
     "opciones": [
       {
-        "texto_opcion": "Drop and recreate the foreign catalog after every schema change, because foreign catalogs snapshot metadata only at creation",
+        "texto_opcion": "Run `MSCK REPAIR TABLE` on each foreign table from a scheduled notebook so that new columns are registered",
         "es_correcta": false,
-        "explicacion": "Metadata is synced on interaction and can be refreshed with REFRESH FOREIGN; recreating the catalog would also discard its grants."
+        "explicacion": "MSCK REPAIR TABLE repairs partition metadata for Hive-style tables; foreign table metadata is refreshed with REFRESH FOREIGN."
       },
       {
         "texto_opcion": "Schedule a Lakeflow Job that runs `REFRESH FOREIGN CATALOG` periodically, so metadata is refreshed proactively",
@@ -563,9 +563,9 @@
         "explicacion": "Altering the connection does not refresh foreign table metadata; REFRESH FOREIGN is the documented command."
       },
       {
-        "texto_opcion": "Run `MSCK REPAIR TABLE` on each foreign table from a scheduled notebook so that new columns are registered",
+        "texto_opcion": "Drop and recreate the foreign catalog after every schema change, because foreign catalogs snapshot metadata only at creation",
         "es_correcta": false,
-        "explicacion": "MSCK REPAIR TABLE repairs partition metadata for Hive-style tables; foreign table metadata is refreshed with REFRESH FOREIGN."
+        "explicacion": "Metadata is synced on interaction and can be refreshed with REFRESH FOREIGN; recreating the catalog would also discard its grants."
       }
     ],
     "tags": [
@@ -582,11 +582,6 @@
     "pregunta": "A company keeps Iceberg tables registered in AWS Glue and plans an incremental migration to Unity Catalog over two years. Workloads that are not yet migrated must keep reading through Glue, the team wants queries to run only on Databricks compute for cost, and access must be governed in Unity Catalog.\n\nWhich setup meets these requirements?",
     "opciones": [
       {
-        "texto_opcion": "Query federation: a JDBC connection to the Glue endpoint, a foreign catalog, and pushdown of filters to Glue compute",
-        "es_correcta": false,
-        "explicacion": "Query federation targets relational databases via JDBC and runs partly on remote compute, which does not match the requirements."
-      },
-      {
         "texto_opcion": "Lakeflow Connect: a managed ingestion pipeline that copies each Glue table into managed Delta tables on a schedule",
         "es_correcta": false,
         "explicacion": "Ingestion copies data and breaks workloads that must keep reading through Glue during the migration."
@@ -595,6 +590,11 @@
         "texto_opcion": "Catalog federation: a Glue connection, a storage credential and external location, and a foreign catalog",
         "es_correcta": true,
         "explicacion": "Catalog federation reads foreign tables directly in object storage on Databricks compute only and is intended for incremental migration to Unity Catalog; it requires the connection, storage credential and external location."
+      },
+      {
+        "texto_opcion": "Query federation: a JDBC connection to the Glue endpoint, a foreign catalog, and pushdown of filters to Glue compute",
+        "es_correcta": false,
+        "explicacion": "Query federation targets relational databases via JDBC and runs partly on remote compute, which does not match the requirements."
       },
       {
         "texto_opcion": "OpenSharing: share the Glue tables to the Databricks workspace as an open recipient and mount the share as a catalog",
@@ -622,9 +622,9 @@
         "explicacion": "The risk comes from changes made directly in the unsecured Hive metastore, not through the connection privilege."
       },
       {
-        "texto_opcion": "Schedule `REFRESH FOREIGN CATALOG` less often so that location changes in Hive take longer to sync",
+        "texto_opcion": "Grant `SELECT` only at the schema level instead of the table level, so a single repointed table cannot be read",
         "es_correcta": false,
-        "explicacion": "Delaying refresh does not prevent the attack; the change is still synchronized eventually."
+        "explicacion": "The grant level does not restrict the storage path a table can point to."
       },
       {
         "texto_opcion": "Define authorized paths on the foreign catalog so that only tables under approved storage paths can be accessed",
@@ -632,9 +632,9 @@
         "explicacion": "Authorized paths are a guardrail for Hive metastore federation: tables must fall under them, which prevents redefined locations from reaching data outside the approved paths."
       },
       {
-        "texto_opcion": "Grant `SELECT` only at the schema level instead of the table level, so a single repointed table cannot be read",
+        "texto_opcion": "Schedule `REFRESH FOREIGN CATALOG` less often so that location changes in Hive take longer to sync",
         "es_correcta": false,
-        "explicacion": "The grant level does not restrict the storage path a table can point to."
+        "explicacion": "Delaying refresh does not prevent the attack; the change is still synchronized eventually."
       }
     ],
     "tags": [
@@ -652,14 +652,14 @@
     "pregunta": "An executive dashboard on a serverless SQL warehouse queries a federated PostgreSQL sales table directly. Each refresh reruns the same heavy aggregation on the production database, and the warehouse result cache never serves these queries. Hourly freshness is enough. What should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Set `use_cached_result = true` on the dashboard queries to reuse earlier results",
-        "es_correcta": false,
-        "explicacion": "Result cache and disk cache are not supported for federated queries, so use_cached_result does not apply."
-      },
-      {
         "texto_opcion": "A materialized view over the federated table, refreshed hourly, used by the dashboard",
         "es_correcta": true,
         "explicacion": "Databricks recommends loading external data with query federation into materialized views; the dashboard then reads precomputed results instead of hitting the source on every refresh."
+      },
+      {
+        "texto_opcion": "Grant the dashboard users direct access to the PostgreSQL database",
+        "es_correcta": false,
+        "explicacion": "This bypasses governance and still runs every query against production."
       },
       {
         "texto_opcion": "Add a larger `fetchSize` to the federated dashboard queries",
@@ -667,9 +667,9 @@
         "explicacion": "fetchSize controls batch size for reading rows; it does not cache results or reduce source load."
       },
       {
-        "texto_opcion": "Grant the dashboard users direct access to the PostgreSQL database",
+        "texto_opcion": "Set `use_cached_result = true` on the dashboard queries to reuse earlier results",
         "es_correcta": false,
-        "explicacion": "This bypasses governance and still runs every query against production."
+        "explicacion": "Result cache and disk cache are not supported for federated queries, so use_cached_result does not apply."
       }
     ],
     "tags": [
@@ -691,9 +691,9 @@
         "explicacion": "Workspace-catalog binding restricts a catalog to assigned workspaces; access from other workspaces is denied even for users with explicit grants."
       },
       {
-        "texto_opcion": "Revoke `USE CONNECTION` on the ERP connection from all engineers",
+        "texto_opcion": "Create a second connection with a read-only database user for the dev workspace",
         "es_correcta": false,
-        "explicacion": "Querying a foreign catalog does not depend on USE CONNECTION, and privileges apply to principals in every workspace, not per workspace."
+        "explicacion": "Another connection does not stop the existing catalog from being queried from dev; catalogs are accessible from every workspace on the metastore unless bound."
       },
       {
         "texto_opcion": "Revoke SELECT on `erp_prod` from the engineers while they work in dev",
@@ -701,9 +701,9 @@
         "explicacion": "Grants are not workspace-specific, so revoking them also blocks the engineers in prod."
       },
       {
-        "texto_opcion": "Create a second connection with a read-only database user for the dev workspace",
+        "texto_opcion": "Revoke `USE CONNECTION` on the ERP connection from all engineers",
         "es_correcta": false,
-        "explicacion": "Another connection does not stop the existing catalog from being queried from dev; catalogs are accessible from every workspace on the metastore unless bound."
+        "explicacion": "Querying a foreign catalog does not depend on USE CONNECTION, and privileges apply to principals in every workspace, not per workspace."
       }
     ],
     "tags": [
@@ -726,14 +726,14 @@
         "explicacion": "To create a connection you must be a metastore admin or have CREATE CONNECTION on the Unity Catalog metastore."
       },
       {
-        "texto_opcion": "`CREATE FOREIGN CATALOG` on the metastore",
-        "es_correcta": false,
-        "explicacion": "CREATE FOREIGN CATALOG is granted on an existing connection and is used to create foreign catalogs."
-      },
-      {
         "texto_opcion": "`CREATE CATALOG` on the metastore",
         "es_correcta": false,
         "explicacion": "CREATE CATALOG is needed to create the foreign catalog, not the connection."
+      },
+      {
+        "texto_opcion": "`CREATE FOREIGN CATALOG` on the metastore",
+        "es_correcta": false,
+        "explicacion": "CREATE FOREIGN CATALOG is granted on an existing connection and is used to create foreign catalogs."
       },
       {
         "texto_opcion": "`USE CONNECTION` on the metastore",

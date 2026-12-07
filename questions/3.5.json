@@ -3,9 +3,9 @@
     "pregunta": "A daily MERGE upserts `staging.orders` into `silver.orders` on `order_id`. Staging can contain several versions of the same order with different `updated_at` values, and the MERGE fails because multiple source rows matched the same target row. Which fix is correct?",
     "opciones": [
       {
-        "texto_opcion": "Add `AND s.updated_at > t.updated_at` to the `WHEN MATCHED` clause so only newer versions update the row",
-        "es_correcta": false,
-        "explicacion": "If two staged versions are both newer than the target, both still match one target row and the MERGE fails."
+        "texto_opcion": "Before merging, keep only the latest row per `order_id` using `row_number()` over `updated_at` descending",
+        "es_correcta": true,
+        "explicacion": "MERGE needs at most one source row per target row; keeping the newest version also applies the right values."
       },
       {
         "texto_opcion": "Use `SELECT DISTINCT *` on staging as the MERGE source so duplicate rows are removed before matching",
@@ -13,9 +13,9 @@
         "explicacion": "Versions with different `updated_at` or other values are not exact duplicates, so several rows per key remain."
       },
       {
-        "texto_opcion": "Before merging, keep only the latest row per `order_id` using `row_number()` over `updated_at` descending",
-        "es_correcta": true,
-        "explicacion": "MERGE needs at most one source row per target row; keeping the newest version also applies the right values."
+        "texto_opcion": "Add `AND s.updated_at > t.updated_at` to the `WHEN MATCHED` clause so only newer versions update the row",
+        "es_correcta": false,
+        "explicacion": "If two staged versions are both newer than the target, both still match one target row and the MERGE fails."
       },
       {
         "texto_opcion": "Enable deletion vectors on `silver.orders` so conflicting source rows are resolved by the most recent write",
@@ -36,14 +36,14 @@
     "pregunta": "Events may be re-delivered. The target should only receive events whose `event_id` doesn't already exist, without updating existing rows. Which MERGE is the most efficient?",
     "opciones": [
       {
-        "texto_opcion": "```sql\nINSERT INTO events\nSELECT DISTINCT * FROM new_events\nWHERE event_date >= current_date() - INTERVAL 7 DAYS\n```",
-        "es_correcta": false,
-        "explicacion": "`DISTINCT` only deduplicates within the new batch; re-delivered events already in the target are inserted again."
-      },
-      {
         "texto_opcion": "```sql\nMERGE INTO events t USING new_events s\nON t.event_id = s.event_id AND t.event_date >= current_date() - INTERVAL 7 DAYS\nWHEN NOT MATCHED THEN INSERT *\n```",
         "es_correcta": true,
         "explicacion": "An insert-only MERGE deduplicates against the target; adding a predicate limiting the target search window enables file pruning."
+      },
+      {
+        "texto_opcion": "```sql\nINSERT INTO events\nSELECT DISTINCT * FROM new_events\nWHERE event_date >= current_date() - INTERVAL 7 DAYS\n```",
+        "es_correcta": false,
+        "explicacion": "`DISTINCT` only deduplicates within the new batch; re-delivered events already in the target are inserted again."
       },
       {
         "texto_opcion": "```sql\nMERGE INTO events t USING new_events s\nON t.event_id = s.event_id AND t.event_date >= current_date() - INTERVAL 7 DAYS\nWHEN MATCHED THEN UPDATE SET *\nWHEN NOT MATCHED THEN INSERT *\n```",
@@ -69,14 +69,14 @@
     "pregunta": "A scheduled SQL MERGE on a SQL warehouse upserts `updates` into `silver.orders` with `WHEN MATCHED THEN UPDATE SET *` and `WHEN NOT MATCHED THEN INSERT *`. The `updates` source now includes a new column `channel`, which must be added to the target automatically in future runs. What enables this?",
     "opciones": [
       {
+        "texto_opcion": "Enable column mapping with `delta.columnMapping.mode = 'name'` so new source columns are mapped onto the target",
+        "es_correcta": false,
+        "explicacion": "Column mapping supports renaming and dropping columns; it does not add new source columns to the target."
+      },
+      {
         "texto_opcion": "Replace `UPDATE SET *` with an explicit list that includes `t.channel = s.channel` for the new column",
         "es_correcta": false,
         "explicacion": "The target has no `channel` column, so referencing it fails unless schema evolution adds it."
-      },
-      {
-        "texto_opcion": "Use `MERGE WITH SCHEMA EVOLUTION INTO silver.orders ...` and keep the `UPDATE SET *` and `INSERT *` clauses",
-        "es_correcta": true,
-        "explicacion": "`MERGE WITH SCHEMA EVOLUTION` enables automatic schema evolution for that MERGE, so the target schema is updated to match the source and `channel` is added."
       },
       {
         "texto_opcion": "Pass `option('mergeSchema', 'true')` on the write that runs the MERGE so the target schema can evolve",
@@ -84,9 +84,9 @@
         "explicacion": "`mergeSchema` is a DataFrame append or overwrite option and does not apply to MERGE statements."
       },
       {
-        "texto_opcion": "Enable column mapping with `delta.columnMapping.mode = 'name'` so new source columns are mapped onto the target",
-        "es_correcta": false,
-        "explicacion": "Column mapping supports renaming and dropping columns; it does not add new source columns to the target."
+        "texto_opcion": "Use `MERGE WITH SCHEMA EVOLUTION INTO silver.orders ...` and keep the `UPDATE SET *` and `INSERT *` clauses",
+        "es_correcta": true,
+        "explicacion": "`MERGE WITH SCHEMA EVOLUTION` enables automatic schema evolution for that MERGE, so the target schema is updated to match the source and `channel` is added."
       }
     ],
     "tags": [
@@ -102,9 +102,9 @@
     "pregunta": "A streaming job uses `foreachBatch` to MERGE each micro-batch into one Delta table and also append the same batch to an audit table. After a failure, a micro-batch can be re-run. How should the engineer make the audit append idempotent?",
     "opciones": [
       {
-        "texto_opcion": "Delta's `txnAppId` (stable query ID) and `txnVersion` (`batch_id`) options on the append",
-        "es_correcta": true,
-        "explicacion": "Delta skips a write whose app ID/version pair was already committed, so replays don't duplicate data. MERGE on a key is naturally idempotent."
+        "texto_opcion": "Add a `uuid()` column to each appended row so replays can be told apart",
+        "es_correcta": false,
+        "explicacion": "Makes duplicates unique, not prevents them."
       },
       {
         "texto_opcion": "Set `spark.sql.shuffle.partitions = 1` so each micro-batch commits a single file",
@@ -112,14 +112,14 @@
         "explicacion": "No effect on idempotency; a replayed batch is still appended again."
       },
       {
-        "texto_opcion": "Add a `uuid()` column to each appended row so replays can be told apart",
-        "es_correcta": false,
-        "explicacion": "Makes duplicates unique, not prevents them."
-      },
-      {
         "texto_opcion": "Use `mode('overwrite')` for the second table so that a replay replaces the previous output",
         "es_correcta": false,
         "explicacion": "Overwrite replaces the whole table on every batch, destroying earlier batches' data."
+      },
+      {
+        "texto_opcion": "Delta's `txnAppId` (stable query ID) and `txnVersion` (`batch_id`) options on the append",
+        "es_correcta": true,
+        "explicacion": "Delta skips a write whose app ID/version pair was already committed, so replays don't duplicate data. MERGE on a key is naturally idempotent."
       }
     ],
     "tags": [
@@ -135,14 +135,14 @@
     "pregunta": "A source system can update or delete `orders` for up to 5 days after creation and then never touches them again. The 4 TB Delta target must mirror the source, including deletes, without rewriting the whole table every night. Which MERGE meets the requirement most efficiently?",
     "opciones": [
       {
-        "texto_opcion": "`MERGE INTO target t USING source s ON t.key = s.key WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT * WHEN NOT MATCHED BY SOURCE THEN DELETE`",
-        "es_correcta": false,
-        "explicacion": "This is functionally correct but, without a conditional clause, it compares and rewrites the entire target, which the docs warn can be expensive."
-      },
-      {
         "texto_opcion": "`MERGE INTO target t USING (SELECT * FROM source WHERE created_at >= current_date() - INTERVAL '5' DAY) s ON t.key = s.key WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT * WHEN NOT MATCHED BY SOURCE AND created_at >= current_date() - INTERVAL '5' DAY THEN DELETE`",
         "es_correcta": true,
         "explicacion": "Applying the same time filter to the source and to the NOT MATCHED BY SOURCE clause propagates updates, inserts and deletes only within the mutable window, which the docs describe as the scalable incremental-sync pattern."
+      },
+      {
+        "texto_opcion": "`MERGE INTO target t USING source s ON t.key = s.key WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT * WHEN NOT MATCHED BY SOURCE THEN DELETE`",
+        "es_correcta": false,
+        "explicacion": "This is functionally correct but, without a conditional clause, it compares and rewrites the entire target, which the docs warn can be expensive."
       },
       {
         "texto_opcion": "`MERGE INTO target t USING (SELECT * FROM source WHERE created_at >= current_date() - INTERVAL '5' DAY) s ON t.key = s.key WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT * WHEN NOT MATCHED BY SOURCE THEN DELETE`",
@@ -169,16 +169,6 @@
     "pregunta": "A daily CDC feed `changes` contains one row per key with an `op` column (`'UPSERT'` or `'DELETE'`). The engineer must apply it to `silver.customers` with a single MERGE.\n\nWhich clauses are correct?",
     "opciones": [
       {
-        "texto_opcion": "`WHEN MATCHED AND s.op = 'DELETE' THEN DELETE WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED AND s.op != 'DELETE' THEN INSERT *`",
-        "es_correcta": true,
-        "explicacion": "Conditional WHEN MATCHED clauses let deletes and updates be applied in one MERGE, and the NOT MATCHED condition avoids inserting rows that are deletes."
-      },
-      {
-        "texto_opcion": "`WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED AND s.op != 'DELETE' THEN INSERT *`",
-        "es_correcta": false,
-        "explicacion": "The condition only keeps deletes from being inserted; matched rows with `op = 'DELETE'` are updated instead of removed."
-      },
-      {
         "texto_opcion": "`WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED BY SOURCE THEN DELETE WHEN NOT MATCHED THEN INSERT *`",
         "es_correcta": false,
         "explicacion": "NOT MATCHED BY SOURCE deletes target rows missing from the feed, which wipes every customer not changed today."
@@ -187,6 +177,16 @@
         "texto_opcion": "Run `DELETE FROM silver.customers` for keys with `op = 'DELETE'`, then `INSERT INTO` the remaining rows from `changes`",
         "es_correcta": false,
         "explicacion": "Plain INSERT duplicates customers that already exist; updates need a MERGE or equivalent upsert."
+      },
+      {
+        "texto_opcion": "`WHEN MATCHED AND s.op = 'DELETE' THEN DELETE WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED AND s.op != 'DELETE' THEN INSERT *`",
+        "es_correcta": true,
+        "explicacion": "Conditional WHEN MATCHED clauses let deletes and updates be applied in one MERGE, and the NOT MATCHED condition avoids inserting rows that are deletes."
+      },
+      {
+        "texto_opcion": "`WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED AND s.op != 'DELETE' THEN INSERT *`",
+        "es_correcta": false,
+        "explicacion": "The condition only keeps deletes from being inserted; matched rows with `op = 'DELETE'` are updated instead of removed."
       }
     ],
     "tags": [
@@ -204,6 +204,16 @@
     "pregunta": "A Structured Streaming job reads events from Kafka. Producers sometimes resend the same event (same `event_id`) a few minutes later. The bronze-to-silver stream must drop these duplicates without keeping unbounded state.\n\nWhich approach fits?",
     "opciones": [
       {
+        "texto_opcion": "Run `OPTIMIZE` on the silver table from `foreachBatch` after every micro-batch is written",
+        "es_correcta": false,
+        "explicacion": "OPTIMIZE compacts files; it never removes duplicate rows."
+      },
+      {
+        "texto_opcion": "`df.distinct()`",
+        "es_correcta": false,
+        "explicacion": "distinct compares all columns, so resent events with different arrival times are not removed, and state is still unbounded."
+      },
+      {
         "texto_opcion": "`df.withWatermark(\"event_ts\", \"30 minutes\").dropDuplicatesWithinWatermark([\"event_id\"])`",
         "es_correcta": true,
         "explicacion": "dropDuplicatesWithinWatermark deduplicates on the chosen key for records arriving within the watermark, and the watermark lets old state be removed."
@@ -212,16 +222,6 @@
         "texto_opcion": "`df.dropDuplicates([\"event_id\"])` with no watermark defined on the stream",
         "es_correcta": false,
         "explicacion": "Without a watermark, the stream must remember every event_id forever, so state grows without bound."
-      },
-      {
-        "texto_opcion": "`df.distinct()`",
-        "es_correcta": false,
-        "explicacion": "distinct compares all columns, so resent events with different arrival times are not removed, and state is still unbounded."
-      },
-      {
-        "texto_opcion": "Run `OPTIMIZE` on the silver table from `foreachBatch` after every micro-batch is written",
-        "es_correcta": false,
-        "explicacion": "OPTIMIZE compacts files; it never removes duplicate rows."
       }
     ],
     "tags": [
@@ -238,14 +238,14 @@
     "pregunta": "A team hand-writes MERGE logic to apply a CDC feed in which updates for the same key can arrive out of order. They frequently overwrite newer values with older ones. They are moving the job into a Lakeflow pipeline.\n\nWhat does Databricks recommend?",
     "opciones": [
       {
+        "texto_opcion": "Use a materialized view with `SELECT DISTINCT` over the feed.",
+        "es_correcta": false,
+        "explicacion": "DISTINCT removes identical rows but does not pick the latest version of a key or apply deletes."
+      },
+      {
         "texto_opcion": "Use AUTO CDC with the key and a sequencing column to apply changes in order.",
         "es_correcta": true,
         "explicacion": "Lakeflow pipelines support AUTO CDC to process CDC feeds, using the sequencing column so out-of-order records are handled correctly."
-      },
-      {
-        "texto_opcion": "Keep the MERGE and add `ORDER BY updated_at` to the source query.",
-        "es_correcta": false,
-        "explicacion": "MERGE does not apply source rows in ORDER BY order, so sorting the source does not resolve out-of-order updates."
       },
       {
         "texto_opcion": "Replace the MERGE with `INSERT OVERWRITE` of the latest full snapshot on each run.",
@@ -253,9 +253,9 @@
         "explicacion": "Full overwrites lose incremental processing and still depend on the snapshot being complete and correct."
       },
       {
-        "texto_opcion": "Use a materialized view with `SELECT DISTINCT` over the feed.",
+        "texto_opcion": "Keep the MERGE and add `ORDER BY updated_at` to the source query.",
         "es_correcta": false,
-        "explicacion": "DISTINCT removes identical rows but does not pick the latest version of a key or apply deletes."
+        "explicacion": "MERGE does not apply source rows in ORDER BY order, so sorting the source does not resolve out-of-order updates."
       }
     ],
     "tags": [
@@ -273,16 +273,6 @@
     "pregunta": "A nightly job must upsert `updates` into `silver.products` on `product_id`: existing products get the new values and new products are added. Both tables have the same columns.\n\nWhich statement fits?",
     "opciones": [
       {
-        "texto_opcion": "`MERGE INTO silver.products t USING updates s ON t.product_id = s.product_id WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *`",
-        "es_correcta": true,
-        "explicacion": "MERGE updates matched rows and inserts unmatched ones in one atomic operation, which is the standard upsert."
-      },
-      {
-        "texto_opcion": "`INSERT INTO silver.products SELECT * FROM updates WHERE product_id IS NOT NULL`",
-        "es_correcta": false,
-        "explicacion": "INSERT appends, so existing products end up duplicated instead of updated."
-      },
-      {
         "texto_opcion": "`INSERT OVERWRITE silver.products SELECT * FROM updates`",
         "es_correcta": false,
         "explicacion": "Overwrite replaces the whole table with the updates, deleting products that did not change."
@@ -291,6 +281,16 @@
         "texto_opcion": "`MERGE INTO silver.products AS t USING updates AS s ON t.product_id = s.product_id WHEN MATCHED THEN UPDATE SET *`",
         "es_correcta": false,
         "explicacion": "Without a WHEN NOT MATCHED clause, the MERGE only updates existing products and never inserts new ones."
+      },
+      {
+        "texto_opcion": "`MERGE INTO silver.products t USING updates s ON t.product_id = s.product_id WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *`",
+        "es_correcta": true,
+        "explicacion": "MERGE updates matched rows and inserts unmatched ones in one atomic operation, which is the standard upsert."
+      },
+      {
+        "texto_opcion": "`INSERT INTO silver.products SELECT * FROM updates WHERE product_id IS NOT NULL`",
+        "es_correcta": false,
+        "explicacion": "INSERT appends, so existing products end up duplicated instead of updated."
       }
     ],
     "tags": [
@@ -307,9 +307,9 @@
     "pregunta": "A MERGE into a large Delta table clustered by `event_date` is slow. The source only ever contains rows for the last two days, but the job profile shows the merge scanning the entire target.\n\nWhat is the documented first step to speed it up?",
     "opciones": [
       {
-        "texto_opcion": "Add an `event_date` filter for the last two days to the MERGE ON condition.",
-        "es_correcta": true,
-        "explicacion": "By default MERGE searches the whole target for matches; adding known constraints to the match condition lets it skip unrelated data."
+        "texto_opcion": "Run `VACUUM` on the target table before each MERGE.",
+        "es_correcta": false,
+        "explicacion": "VACUUM removes old unreferenced files; it does not reduce the data that MERGE searches."
       },
       {
         "texto_opcion": "Add `ORDER BY event_date` to the source query so rows arrive in clustering order.",
@@ -317,14 +317,14 @@
         "explicacion": "Sorting the source does not limit which target files MERGE must scan."
       },
       {
-        "texto_opcion": "Run `VACUUM` on the target table before each MERGE.",
-        "es_correcta": false,
-        "explicacion": "VACUUM removes old unreferenced files; it does not reduce the data that MERGE searches."
-      },
-      {
         "texto_opcion": "Use `INSERT INTO` instead of MERGE for the two days of rows.",
         "es_correcta": false,
         "explicacion": "INSERT cannot update existing rows, so it changes the result instead of speeding up the upsert."
+      },
+      {
+        "texto_opcion": "Add an `event_date` filter for the last two days to the MERGE ON condition.",
+        "es_correcta": true,
+        "explicacion": "By default MERGE searches the whole target for matches; adding known constraints to the match condition lets it skip unrelated data."
       }
     ],
     "tags": [

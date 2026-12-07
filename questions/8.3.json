@@ -3,14 +3,9 @@
     "pregunta": "A data engineer has a bundle with a job named etl and a target named staging. Before running the job in staging, the engineer wants to check the configuration for errors and then deploy it. Which sequence of commands fits?",
     "opciones": [
       {
-        "texto_opcion": "databricks bundle validate -t staging, then databricks bundle deploy -t staging, then databricks bundle run -t staging etl",
-        "es_correcta": true,
-        "explicacion": "validate checks the bundle configuration, deploy pushes the resources to the target workspace, and run starts a deployed job."
-      },
-      {
-        "texto_opcion": "databricks bundle init, then databricks bundle run -t staging etl",
+        "texto_opcion": "databricks bundle run -t staging etl, then databricks bundle validate -t staging, then databricks bundle deploy -t staging",
         "es_correcta": false,
-        "explicacion": "init creates a new bundle from a template; running without deploying uses whatever was deployed before, if anything."
+        "explicacion": "Validating after running does not prevent deploying a broken configuration, and nothing was deployed."
       },
       {
         "texto_opcion": "databricks jobs create --json @etl.json, then databricks jobs run-now with the returned job ID",
@@ -18,9 +13,14 @@
         "explicacion": "This bypasses the bundle and creates an unmanaged job."
       },
       {
-        "texto_opcion": "databricks bundle run -t staging etl, then databricks bundle validate -t staging, then databricks bundle deploy -t staging",
+        "texto_opcion": "databricks bundle init, then databricks bundle run -t staging etl",
         "es_correcta": false,
-        "explicacion": "Validating after running does not prevent deploying a broken configuration, and nothing was deployed."
+        "explicacion": "init creates a new bundle from a template; running without deploying uses whatever was deployed before, if anything."
+      },
+      {
+        "texto_opcion": "databricks bundle validate -t staging, then databricks bundle deploy -t staging, then databricks bundle run -t staging etl",
+        "es_correcta": true,
+        "explicacion": "validate checks the bundle configuration, deploy pushes the resources to the target workspace, and run starts a deployed job."
       }
     ],
     "tags": [
@@ -36,24 +36,24 @@
     "pregunta": "Several developers deploy the same bundle to a shared development workspace using a target with mode: development. What does development mode do to the deployed jobs?",
     "opciones": [
       {
-        "texto_opcion": "Prefixes resource names with [dev <user>] and pauses all schedules and triggers",
-        "es_correcta": true,
-        "explicacion": "Development mode prepends [dev ${workspace.current_user.short_name}] to resource names and pauses schedules and triggers, so developers do not collide or run production schedules."
-      },
-      {
-        "texto_opcion": "Deploys the jobs as a service principal and enforces the Git branch",
-        "es_correcta": false,
-        "explicacion": "Git branch validation and service principal recommendations belong to production mode."
-      },
-      {
         "texto_opcion": "Copies production data into a dev schema for each developer",
         "es_correcta": false,
         "explicacion": "Deployment modes change resource settings; they do not copy data."
       },
       {
+        "texto_opcion": "Prefixes resource names with [dev <user>] and pauses all schedules and triggers",
+        "es_correcta": true,
+        "explicacion": "Development mode prepends [dev ${workspace.current_user.short_name}] to resource names and pauses schedules and triggers, so developers do not collide or run production schedules."
+      },
+      {
         "texto_opcion": "Disables all jobs so they cannot be run manually",
         "es_correcta": false,
         "explicacion": "Jobs can still be run; only schedules and triggers are paused."
+      },
+      {
+        "texto_opcion": "Deploys the jobs as a service principal and enforces the Git branch",
+        "es_correcta": false,
+        "explicacion": "Git branch validation and service principal recommendations belong to production mode."
       }
     ],
     "tags": [
@@ -68,9 +68,9 @@
     "pregunta": "A bundle job uses catalog: ${var.catalog}. The dev target must use dev_cat and the prod target must use prod_cat, with the values kept in source control. Which configuration fits?",
     "opciones": [
       {
-        "texto_opcion": "Declare variables.catalog with default dev_cat; set variables.catalog: prod_cat in the prod target",
-        "es_correcta": true,
-        "explicacion": "Custom variables are declared at the top level with an optional default, and a target's variables mapping overrides the value for that target."
+        "texto_opcion": "Pass the catalog as a Spark configuration on each target's job clusters",
+        "es_correcta": false,
+        "explicacion": "This is not how bundle settings vary by target; variables or target overrides are the documented approach."
       },
       {
         "texto_opcion": "Hard-code prod_cat in the job and edit it to dev_cat before each dev deployment",
@@ -78,14 +78,14 @@
         "explicacion": "Manual edits defeat the purpose of per-target configuration and are error-prone."
       },
       {
+        "texto_opcion": "Declare variables.catalog with default dev_cat; set variables.catalog: prod_cat in the prod target",
+        "es_correcta": true,
+        "explicacion": "Custom variables are declared at the top level with an optional default, and a target's variables mapping overrides the value for that target."
+      },
+      {
         "texto_opcion": "Create two bundles, one per catalog, each with a copy of the job definitions",
         "es_correcta": false,
         "explicacion": "Targets exist to deploy the same definitions with environment-specific values."
-      },
-      {
-        "texto_opcion": "Pass the catalog as a Spark configuration on each target's job clusters",
-        "es_correcta": false,
-        "explicacion": "This is not how bundle settings vary by target; variables or target overrides are the documented approach."
       }
     ],
     "tags": [
@@ -101,6 +101,16 @@
     "pregunta": "A job created manually in the UI is already running in production. The team wants to manage it with a bundle from now on, without creating a second copy of the job. Which approach fits?",
     "opciones": [
       {
+        "texto_opcion": "Export the job as JSON and import it with the Jobs API as part of each deploy",
+        "es_correcta": false,
+        "explicacion": "This is a manual process outside bundle management."
+      },
+      {
+        "texto_opcion": "Delete the job and recreate it with bundle deploy",
+        "es_correcta": false,
+        "explicacion": "This loses the job's run history and identity, which the team wants to avoid."
+      },
+      {
         "texto_opcion": "Generate its configuration with bundle generate job, then bind it with bundle deployment bind",
         "es_correcta": true,
         "explicacion": "bundle generate creates configuration for an existing job, and deployment bind links the bundle resource to the existing workspace job so later deploys update it."
@@ -109,16 +119,6 @@
         "texto_opcion": "Copy the YAML into the bundle and deploy, because bundle deploy matches existing jobs by name",
         "es_correcta": false,
         "explicacion": "Without binding, deploy creates a new job instead of adopting the existing one."
-      },
-      {
-        "texto_opcion": "Delete the job and recreate it with bundle deploy",
-        "es_correcta": false,
-        "explicacion": "This loses the job's run history and identity, which the team wants to avoid."
-      },
-      {
-        "texto_opcion": "Export the job as JSON and import it with the Jobs API as part of each deploy",
-        "es_correcta": false,
-        "explicacion": "This is a manual process outside bundle management."
       }
     ],
     "tags": [
@@ -135,16 +135,6 @@
     "pregunta": "A GitHub Actions workflow runs databricks bundle deploy -t prod. Security policy forbids storing long-lived Databricks secrets in the CI system, and deployments must not use a human identity. How should the workflow authenticate?",
     "opciones": [
       {
-        "texto_opcion": "As a service principal using workload identity federation with GitHub's OIDC token",
-        "es_correcta": true,
-        "explicacion": "Databricks recommends service principals for CI/CD, and workload identity federation removes the need for Databricks secrets in CI."
-      },
-      {
-        "texto_opcion": "With a personal access token of the team lead stored as a repository secret",
-        "es_correcta": false,
-        "explicacion": "This uses a human identity and a long-lived secret."
-      },
-      {
         "texto_opcion": "With an OAuth client secret for a service principal, stored as an encrypted repository secret",
         "es_correcta": false,
         "explicacion": "A client secret is a long-lived credential that the policy forbids."
@@ -153,6 +143,16 @@
         "texto_opcion": "By running databricks auth login interactively in the workflow",
         "es_correcta": false,
         "explicacion": "Interactive user login is not suitable for unattended CI and uses a human identity."
+      },
+      {
+        "texto_opcion": "With a personal access token of the team lead stored as a repository secret",
+        "es_correcta": false,
+        "explicacion": "This uses a human identity and a long-lived secret."
+      },
+      {
+        "texto_opcion": "As a service principal using workload identity federation with GitHub's OIDC token",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends service principals for CI/CD, and workload identity federation removes the need for Databricks secrets in CI."
       }
     ],
     "tags": [
@@ -169,11 +169,6 @@
     "pregunta": "An engineer deploys a bundle with databricks bundle deploy -t dev, where the dev target sets mode: development. The job hourly_ingest has a cron schedule, but the next day it has never run. The engineer needs this one job to run on its schedule in dev. What should they change?",
     "opciones": [
       {
-        "texto_opcion": "Set schedule.pause_status: UNPAUSED on the job",
-        "es_correcta": true,
-        "explicacion": "Development mode pauses all schedules and triggers; setting pause_status to UNPAUSED on an individual job unpauses it."
-      },
-      {
         "texto_opcion": "Switch the dev target to mode: production",
         "es_correcta": false,
         "explicacion": "This changes many behaviors, such as name prefixes and validations, just to unpause one schedule."
@@ -187,6 +182,11 @@
         "texto_opcion": "Add the job's YAML file to the include list",
         "es_correcta": false,
         "explicacion": "include lists configuration files; it does not affect schedule state."
+      },
+      {
+        "texto_opcion": "Set schedule.pause_status: UNPAUSED on the job",
+        "es_correcta": true,
+        "explicacion": "Development mode pauses all schedules and triggers; setting pause_status to UNPAUSED on an individual job unpauses it."
       }
     ],
     "tags": [
@@ -202,14 +202,9 @@
     "pregunta": "The prod target of a bundle sets mode: production and git.branch: main. A release engineer runs databricks bundle deploy -t prod from a local checkout of a feature branch, and the deploy fails. Why?",
     "opciones": [
       {
-        "texto_opcion": "Production mode checks that the current Git branch matches the target's branch",
-        "es_correcta": true,
-        "explicacion": "In production mode, deploy validates that the current Git branch equals the branch specified in the target; --force overrides the check."
-      },
-      {
-        "texto_opcion": "Production deploys are only allowed from CI systems",
+        "texto_opcion": "The bundle must first be destroyed with bundle destroy before redeploying to prod",
         "es_correcta": false,
-        "explicacion": "The documented check is the Git branch match, not the tool that runs the deploy."
+        "explicacion": "Deploy updates existing resources; destroying is not required."
       },
       {
         "texto_opcion": "Feature branches cannot contain a databricks.yml file",
@@ -217,9 +212,14 @@
         "explicacion": "Any branch can contain bundle configuration."
       },
       {
-        "texto_opcion": "The bundle must first be destroyed with bundle destroy before redeploying to prod",
+        "texto_opcion": "Production deploys are only allowed from CI systems",
         "es_correcta": false,
-        "explicacion": "Deploy updates existing resources; destroying is not required."
+        "explicacion": "The documented check is the Git branch match, not the tool that runs the deploy."
+      },
+      {
+        "texto_opcion": "Production mode checks that the current Git branch matches the target's branch",
+        "es_correcta": true,
+        "explicacion": "In production mode, deploy validates that the current Git branch equals the branch specified in the target; --force overrides the check."
       }
     ],
     "tags": [
@@ -236,14 +236,14 @@
     "pregunta": "A team wants to start a new Python project that follows Databricks' recommended bundle structure, with a sample job, pipeline and target configuration, instead of writing databricks.yml from scratch. What should they run?",
     "opciones": [
       {
+        "texto_opcion": "databricks workspace import-dir from a sample notebook folder",
+        "es_correcta": false,
+        "explicacion": "Importing notebooks does not create bundle configuration or targets."
+      },
+      {
         "texto_opcion": "databricks bundle init and choose the default-python template",
         "es_correcta": true,
         "explicacion": "bundle init creates a new bundle from a template; default-python creates a bundle with a job and an ETL pipeline."
-      },
-      {
-        "texto_opcion": "databricks bundle generate job",
-        "es_correcta": false,
-        "explicacion": "generate creates configuration for an existing job; it does not scaffold a new project."
       },
       {
         "texto_opcion": "databricks bundle deploy on an empty folder",
@@ -251,9 +251,9 @@
         "explicacion": "Deploy needs an existing bundle configuration."
       },
       {
-        "texto_opcion": "databricks workspace import-dir from a sample notebook folder",
+        "texto_opcion": "databricks bundle generate job",
         "es_correcta": false,
-        "explicacion": "Importing notebooks does not create bundle configuration or targets."
+        "explicacion": "generate creates configuration for an existing job; it does not scaffold a new project."
       }
     ],
     "tags": [
@@ -269,6 +269,11 @@
     "pregunta": "A CI service principal deploys a bundle to production. The team wants the deployed jobs to execute as a separate, lower-privileged service principal, regardless of which identity deployed them. Which bundle setting achieves this?",
     "opciones": [
       {
+        "texto_opcion": "Use mode: development so jobs run as the current user",
+        "es_correcta": false,
+        "explicacion": "Development mode is for pre-production work and does not make jobs run as a service principal."
+      },
+      {
         "texto_opcion": "Set run_as to the lower-privileged service principal in the prod target",
         "es_correcta": true,
         "explicacion": "run_as separates the identity that deploys a bundle from the identity the job or pipeline runs as, and setting it to a service principal is recommended for production."
@@ -277,11 +282,6 @@
         "texto_opcion": "Grant the lower-privileged principal CAN_VIEW in the top-level permissions",
         "es_correcta": false,
         "explicacion": "Permissions control who can view or manage resources, not the identity a job runs as."
-      },
-      {
-        "texto_opcion": "Use mode: development so jobs run as the current user",
-        "es_correcta": false,
-        "explicacion": "Development mode is for pre-production work and does not make jobs run as a service principal."
       },
       {
         "texto_opcion": "Store the principal's ID in a variable named run_identity",
@@ -302,14 +302,14 @@
     "pregunta": "A bundle variable warehouse_id has a top-level default, and the staging target sets it to abc123. A CI pipeline runs databricks bundle deploy -t staging --var=\"warehouse_id=ghi789\". Which value is used for the deployment?",
     "opciones": [
       {
+        "texto_opcion": "The deploy fails because the variable has two values",
+        "es_correcta": false,
+        "explicacion": "Providing a value at several levels is expected; the CLI uses the first one it finds in the precedence order."
+      },
+      {
         "texto_opcion": "ghi789, because --var options take precedence over target values",
         "es_correcta": true,
         "explicacion": "The CLI checks --var options first, then BUNDLE_VAR_ environment variables, then variable-overrides.json, then target variables, then the default."
-      },
-      {
-        "texto_opcion": "abc123, because the target value always wins",
-        "es_correcta": false,
-        "explicacion": "Target values are used only when no --var option or BUNDLE_VAR_ environment variable supplies a value."
       },
       {
         "texto_opcion": "The top-level default, because --var applies only to bundle run",
@@ -317,9 +317,9 @@
         "explicacion": "--var works with validate, deploy and run; the default is used only when no other value is found."
       },
       {
-        "texto_opcion": "The deploy fails because the variable has two values",
+        "texto_opcion": "abc123, because the target value always wins",
         "es_correcta": false,
-        "explicacion": "Providing a value at several levels is expected; the CLI uses the first one it finds in the precedence order."
+        "explicacion": "Target values are used only when no --var option or BUNDLE_VAR_ environment variable supplies a value."
       }
     ],
     "tags": [
@@ -335,11 +335,6 @@
     "pregunta": "A bundle job passes ${var.source_table} to a notebook task. An on-call engineer tries to process a different table for a single run with databricks bundle run nightly_etl --var=\"source_table=sales.fix\", but the run still uses the original table. What is the recommended fix?",
     "opciones": [
       {
-        "texto_opcion": "Make source_table a job parameter and override it for the run",
-        "es_correcta": true,
-        "explicacion": "Bundle variables are interpreted at deploy time, so passing a different value when running does not change the deployed job; job parameters pass values to a run."
-      },
-      {
         "texto_opcion": "Redeploy with the new variable value before every ad hoc run",
         "es_correcta": false,
         "explicacion": "This works but changes the deployed job for everyone, which is not the documented way to pass run-time values."
@@ -348,6 +343,11 @@
         "texto_opcion": "Use BUNDLE_VAR_source_table instead of --var",
         "es_correcta": false,
         "explicacion": "Environment variables are also deployment-time inputs and do not change an already deployed job."
+      },
+      {
+        "texto_opcion": "Make source_table a job parameter and override it for the run",
+        "es_correcta": true,
+        "explicacion": "Bundle variables are interpreted at deploy time, so passing a different value when running does not change the deployed job; job parameters pass values to a run."
       },
       {
         "texto_opcion": "Add the variable to a complex variable type",
@@ -368,11 +368,6 @@
     "pregunta": "A bundle contains a Python package with a setup.py. The team wants each deployment to build the wheel, upload it, and install it on a job task, without manual uploads. Which configuration fits?",
     "opciones": [
       {
-        "texto_opcion": "Define the package in the artifacts mapping (type whl) and reference it in task libraries",
-        "es_correcta": true,
-        "explicacion": "The artifacts mapping builds Python wheels during bundle deploy, and a task installs a wheel through a whl entry in libraries."
-      },
-      {
         "texto_opcion": "Upload the wheel to the DBFS root by hand and reference that path in the task's libraries",
         "es_correcta": false,
         "explicacion": "Manual uploads defeat automation, and storing libraries in the DBFS root is deprecated."
@@ -381,6 +376,11 @@
         "texto_opcion": "Add the setup.py file to the include list",
         "es_correcta": false,
         "explicacion": "include lists bundle configuration files; it does not build artifacts."
+      },
+      {
+        "texto_opcion": "Define the package in the artifacts mapping (type whl) and reference it in task libraries",
+        "es_correcta": true,
+        "explicacion": "The artifacts mapping builds Python wheels during bundle deploy, and a task installs a wheel through a whl entry in libraries."
       },
       {
         "texto_opcion": "Install the package with %pip install from a local path in the notebook at run time",
@@ -402,6 +402,11 @@
     "pregunta": "A bundle's SQL task needs the ID of the warehouse named Reporting WH, which has a different ID in each workspace the bundle deploys to. The team does not want to maintain the IDs by hand. What should they use?",
     "opciones": [
       {
+        "texto_opcion": "The ${workspace.host} substitution",
+        "es_correcta": false,
+        "explicacion": "That substitution returns the workspace URL, not a warehouse ID."
+      },
+      {
         "texto_opcion": "A variable with lookup: warehouse: \"Reporting WH\"",
         "es_correcta": true,
         "explicacion": "A lookup variable resolves a named object's ID, such as a warehouse, in the target workspace at deployment."
@@ -415,11 +420,6 @@
         "texto_opcion": "A BUNDLE_VAR_ environment variable read by the warehouse at query time",
         "es_correcta": false,
         "explicacion": "BUNDLE_VAR_ provides values to the CLI at deploy time; it does not look up IDs by name."
-      },
-      {
-        "texto_opcion": "The ${workspace.host} substitution",
-        "es_correcta": false,
-        "explicacion": "That substitution returns the workspace URL, not a warehouse ID."
       }
     ],
     "tags": [
@@ -445,14 +445,14 @@
         "explicacion": "Target settings are joined with the top-level settings, not used alone."
       },
       {
-        "texto_opcion": "num_workers: 2, because top-level cluster settings take precedence over target settings",
-        "es_correcta": false,
-        "explicacion": "When a setting is defined in both places, the target value wins."
-      },
-      {
         "texto_opcion": "Validation fails because a job cannot be defined twice",
         "es_correcta": false,
         "explicacion": "Redefining a resource in a target to override settings is supported."
+      },
+      {
+        "texto_opcion": "num_workers: 2, because top-level cluster settings take precedence over target settings",
+        "es_correcta": false,
+        "explicacion": "When a setting is defined in both places, the target value wins."
       }
     ],
     "tags": [
@@ -468,11 +468,6 @@
     "pregunta": "A team renames their bundle in databricks.yml from sales_etl to sales_pipelines and deploys to prod. Production now has two copies of every job: the old ones still scheduled and new ones with identical definitions. Why?",
     "opciones": [
       {
-        "texto_opcion": "The bundle name is part of its identity, so the deploy created a new bundle's resources",
-        "es_correcta": true,
-        "explicacion": "By default a bundle's identity is made up of the deployer, the bundle name and the target name (the root_path); changing the name means the existing deployment is no longer recognized."
-      },
-      {
         "texto_opcion": "Renaming a bundle always keeps the old jobs as a backup and creates new copies",
         "es_correcta": false,
         "explicacion": "No backup copy is created; the old jobs belong to the previous bundle identity."
@@ -481,6 +476,11 @@
         "texto_opcion": "The jobs were created in development mode",
         "es_correcta": false,
         "explicacion": "The behavior is caused by the identity change, not the mode."
+      },
+      {
+        "texto_opcion": "The bundle name is part of its identity, so the deploy created a new bundle's resources",
+        "es_correcta": true,
+        "explicacion": "By default a bundle's identity is made up of the deployer, the bundle name and the target name (the root_path); changing the name means the existing deployment is no longer recognized."
       },
       {
         "texto_opcion": "Bundles match deployed jobs by job name, and renaming the bundle changed the job names",
@@ -500,14 +500,14 @@
     "pregunta": "A developer finished testing a feature with a personal dev deployment of a bundle and wants to delete all jobs, pipelines and artifacts that this deployment created. What should they run?",
     "opciones": [
       {
-        "texto_opcion": "databricks bundle destroy -t dev",
-        "es_correcta": true,
-        "explicacion": "bundle destroy permanently deletes the jobs, pipelines and artifacts previously deployed by the bundle for that target."
-      },
-      {
         "texto_opcion": "databricks bundle deploy -t dev with an empty resources mapping and --force",
         "es_correcta": false,
         "explicacion": "destroy is the dedicated command for removing a deployment."
+      },
+      {
+        "texto_opcion": "databricks bundle destroy -t dev",
+        "es_correcta": true,
+        "explicacion": "bundle destroy permanently deletes the jobs, pipelines and artifacts previously deployed by the bundle for that target."
       },
       {
         "texto_opcion": "Delete the local bundle folder",
@@ -533,9 +533,9 @@
     "pregunta": "A team uses separate Databricks workspaces for development and production. They want one bundle in Git to deploy the same jobs to either workspace. How should they configure this?",
     "opciones": [
       {
-        "texto_opcion": "Define dev and prod targets, each with its own workspace.host, and deploy with -t",
-        "es_correcta": true,
-        "explicacion": "Targets can specify different workspace URLs, so the same bundle definitions deploy to the selected workspace with -t <target>."
+        "texto_opcion": "Deploy to development and then copy the jobs to production with the workspace export command",
+        "es_correcta": false,
+        "explicacion": "Copying deployed resources bypasses bundle deployment for production."
       },
       {
         "texto_opcion": "Maintain two copies of the bundle repository, one per workspace",
@@ -548,9 +548,9 @@
         "explicacion": "The bundle target determines the workspace; UI settings do not change where the CLI deploys."
       },
       {
-        "texto_opcion": "Deploy to development and then copy the jobs to production with the workspace export command",
-        "es_correcta": false,
-        "explicacion": "Copying deployed resources bypasses bundle deployment for production."
+        "texto_opcion": "Define dev and prod targets, each with its own workspace.host, and deploy with -t",
+        "es_correcta": true,
+        "explicacion": "Targets can specify different workspace URLs, so the same bundle definitions deploy to the selected workspace with -t <target>."
       }
     ],
     "tags": [
@@ -567,24 +567,24 @@
     "pregunta": "A team stores a bundle in GitHub with databricks.yml at the repository root. Some analysts do not use a local CLI and want to edit and deploy the bundle from the Databricks workspace UI. What should they do?",
     "opciones": [
       {
-        "texto_opcion": "Create a Git folder for the repository and deploy the bundle from the workspace UI",
-        "es_correcta": true,
-        "explicacion": "A folder with databricks.yml at its root is identified as a bundle, and bundles in the workspace let users edit, commit and deploy from a Git folder."
-      },
-      {
         "texto_opcion": "Import the YAML files into a regular workspace folder and deploy the bundle from there",
         "es_correcta": false,
         "explicacion": "Bundles in the workspace are launched from a Git folder."
       },
       {
-        "texto_opcion": "Convert the bundle's jobs into notebooks that create the jobs at run time",
-        "es_correcta": false,
-        "explicacion": "Bundles in the workspace support existing bundle configuration; no conversion is needed."
+        "texto_opcion": "Create a Git folder for the repository and deploy the bundle from the workspace UI",
+        "es_correcta": true,
+        "explicacion": "A folder with databricks.yml at its root is identified as a bundle, and bundles in the workspace let users edit, commit and deploy from a Git folder."
       },
       {
         "texto_opcion": "Install the Databricks CLI on an all-purpose cluster with an init script",
         "es_correcta": false,
         "explicacion": "Bundles in the workspace do not require installing anything locally or on a cluster."
+      },
+      {
+        "texto_opcion": "Convert the bundle's jobs into notebooks that create the jobs at run time",
+        "es_correcta": false,
+        "explicacion": "Bundles in the workspace support existing bundle configuration; no conversion is needed."
       }
     ],
     "tags": [
@@ -600,11 +600,6 @@
     "pregunta": "During development, an engineer wants to iterate on a bundle's jobs using an existing all-purpose cluster instead of the job clusters defined in the bundle, without editing those definitions. The target uses mode: development. What can they do?",
     "opciones": [
       {
-        "texto_opcion": "Deploy with --cluster-id <id>, which development mode allows",
-        "es_correcta": true,
-        "explicacion": "Development mode enables --cluster-id (or the cluster_id mapping) to override existing cluster definitions; production mode does not allow this."
-      },
-      {
         "texto_opcion": "Use the same option in the prod target",
         "es_correcta": false,
         "explicacion": "Production mode does not allow overriding cluster definitions."
@@ -613,6 +608,11 @@
         "texto_opcion": "Change the job clusters in the workspace UI after each deploy",
         "es_correcta": false,
         "explicacion": "Manual UI edits drift from the bundle and are overwritten by later deploys."
+      },
+      {
+        "texto_opcion": "Deploy with --cluster-id <id>, which development mode allows",
+        "es_correcta": true,
+        "explicacion": "Development mode enables --cluster-id (or the cluster_id mapping) to override existing cluster definitions; production mode does not allow this."
       },
       {
         "texto_opcion": "Set the cluster ID as a job parameter",
@@ -639,14 +639,14 @@
         "explicacion": "Top-level permissions apply to all resources, and a resource's own permissions mapping adds permissions for that resource; jobs support CAN_MANAGE_RUN and CAN_MANAGE."
       },
       {
-        "texto_opcion": "Add ops at CAN_MANAGE_RUN to the top-level permissions mapping, which applies to all resources",
-        "es_correcta": false,
-        "explicacion": "Top-level levels are limited to CAN_VIEW, CAN_MANAGE and CAN_RUN, and this would apply to every resource."
-      },
-      {
         "texto_opcion": "Grant the job permissions manually in the UI after each bundle deploy",
         "es_correcta": false,
         "explicacion": "Manual grants drift from source control; bundles manage permissions declaratively."
+      },
+      {
+        "texto_opcion": "Add ops at CAN_MANAGE_RUN to the top-level permissions mapping, which applies to all resources",
+        "es_correcta": false,
+        "explicacion": "Top-level levels are limited to CAN_VIEW, CAN_MANAGE and CAN_RUN, and this would apply to every resource."
       },
       {
         "texto_opcion": "Set the job's run_as to the ops group so its members can trigger and cancel runs",
@@ -666,11 +666,6 @@
     "pregunta": "A bundle pipeline should write to a schema named after the target it is deployed to, such as etl_dev in dev and etl_prod in prod, without defining a variable for each target. Which configuration fits?",
     "opciones": [
       {
-        "texto_opcion": "schema: etl_${bundle.target}",
-        "es_correcta": true,
-        "explicacion": "The ${bundle.target} substitution resolves to the name of the target being deployed."
-      },
-      {
         "texto_opcion": "schema: etl_${workspace.host}",
         "es_correcta": false,
         "explicacion": "This substitution returns the workspace URL, not the target name."
@@ -679,6 +674,11 @@
         "texto_opcion": "schema: etl_{{job.parameters.env}}",
         "es_correcta": false,
         "explicacion": "That is a job dynamic value reference resolved at run time, not a bundle substitution for a pipeline schema."
+      },
+      {
+        "texto_opcion": "schema: etl_${bundle.target}",
+        "es_correcta": true,
+        "explicacion": "The ${bundle.target} substitution resolves to the name of the target being deployed."
       },
       {
         "texto_opcion": "schema: etl_$TARGET",

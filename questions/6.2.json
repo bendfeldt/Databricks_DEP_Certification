@@ -3,14 +3,14 @@
     "pregunta": "Hundreds of tables across a catalog contain columns tagged `pii = email`. New tables are created weekly. How do you mask all such columns for everyone except `privacy_admins` with minimal ongoing effort?",
     "opciones": [
       {
-        "texto_opcion": "A dynamic view per table that hides the email unless `is_account_group_member('privacy_admins')`",
-        "es_correcta": false,
-        "explicacion": "Views must be maintained per table and users can still query base tables if granted."
-      },
-      {
         "texto_opcion": "`ALTER TABLE ... ALTER COLUMN email SET MASK` on each tagged column, repeated for every new table",
         "es_correcta": false,
         "explicacion": "Per-table masks don't scale and miss new tables."
+      },
+      {
+        "texto_opcion": "A dynamic view per table that hides the email unless `is_account_group_member('privacy_admins')`",
+        "es_correcta": false,
+        "explicacion": "Views must be maintained per table and users can still query base tables if granted."
       },
       {
         "texto_opcion": "A catalog-level ABAC column-mask policy on governed tag `pii = email`, masking for all except `privacy_admins`",
@@ -37,6 +37,16 @@
     "pregunta": "An ABAC column-mask policy matches columns tagged `sensitivity = 'high'`. An audit finds columns tagged `sensitivity = 'Hihg'` and `sensitivity = 'hi'` by various engineers, so they are not masked.\n\nWhat prevents this going forward?",
     "opciones": [
       {
+        "texto_opcion": "Revoke APPLY TAG from engineers and grant it on each catalog only to the data stewards' group",
+        "es_correcta": false,
+        "explicacion": "This limits who can tag objects but does not constrain the values, so stewards could still mistype `sensitivity`."
+      },
+      {
+        "texto_opcion": "Define `sensitivity` as a governed tag at account level with allowed values and restricted ASSIGN permission",
+        "es_correcta": true,
+        "explicacion": "Correct. Its tag policy allows only the predefined values, and only users granted ASSIGN can apply them, making tags reliable ABAC inputs."
+      },
+      {
         "texto_opcion": "Rewrite the policy condition to match any `sensitivity` value starting with `h`, ignoring case",
         "es_correcta": false,
         "explicacion": "This papers over bad data and can mask unintended columns; it doesn't stop inconsistent values being assigned."
@@ -45,16 +55,6 @@
         "texto_opcion": "Schedule a nightly job that queries `information_schema.column_tags` and rewrites misspelled values to `high`",
         "es_correcta": false,
         "explicacion": "This is reactive; columns stay unmasked until the job runs, and new variants keep appearing."
-      },
-      {
-        "texto_opcion": "Define `sensitivity` as a governed tag at account level with allowed values and restricted ASSIGN permission",
-        "es_correcta": true,
-        "explicacion": "Correct. Its tag policy allows only the predefined values, and only users granted ASSIGN can apply them, making tags reliable ABAC inputs."
-      },
-      {
-        "texto_opcion": "Revoke APPLY TAG from engineers and grant it on each catalog only to the data stewards' group",
-        "es_correcta": false,
-        "explicacion": "This limits who can tag objects but does not constrain the values, so stewards could still mistype `sensitivity`."
       }
     ],
     "tags": [
@@ -70,14 +70,14 @@
     "pregunta": "Regional managers should see only rows where `region` equals their own region, on every table tagged `geo_restricted`. Which mechanism fits?",
     "opciones": [
       {
-        "texto_opcion": "Separate per-region copies of every tagged table, granting SELECT on each copy only to that region's account group",
-        "es_correcta": false,
-        "explicacion": "Duplicates data and multiplies maintenance."
-      },
-      {
         "texto_opcion": "A dynamic view per table using `is_account_group_member()` in its WHERE clause",
         "es_correcta": false,
         "explicacion": "Doesn't scale and requires per-table maintenance."
+      },
+      {
+        "texto_opcion": "Separate per-region copies of every tagged table, granting SELECT on each copy only to that region's account group",
+        "es_correcta": false,
+        "explicacion": "Duplicates data and multiplies maintenance."
       },
       {
         "texto_opcion": "A column mask on `region` that returns NULL when the user isn't in that region's group",
@@ -104,9 +104,9 @@
     "pregunta": "A user has `SELECT` on a table to which an ABAC column-mask policy applies. Which statement is true?",
     "opciones": [
       {
-        "texto_opcion": "The user can't query the table at all until an admin adds them to the policy's EXCEPT list",
+        "texto_opcion": "The policy grants SELECT on matching tables automatically, so the explicit grant is redundant",
         "es_correcta": false,
-        "explicacion": "Masks don't block access; they change what the masked column returns."
+        "explicacion": "A column-mask policy grants no privileges: access still comes from Unity Catalog grants; the policy only changes what the masked columns return."
       },
       {
         "texto_opcion": "They can query it, but the masked column returns the mask function's output unless they're excluded",
@@ -114,9 +114,9 @@
         "explicacion": "Grants decide whether you can access the table; a column-mask policy decides what you see in the tagged columns. Principals in the policy's EXCEPT clause see the real value."
       },
       {
-        "texto_opcion": "The policy grants SELECT on matching tables automatically, so the explicit grant is redundant",
+        "texto_opcion": "The user can't query the table at all until an admin adds them to the policy's EXCEPT list",
         "es_correcta": false,
-        "explicacion": "A column-mask policy grants no privileges: access still comes from Unity Catalog grants; the policy only changes what the masked columns return."
+        "explicacion": "Masks don't block access; they change what the masked column returns."
       },
       {
         "texto_opcion": "The policy applies only on SQL warehouses; notebooks on all-purpose or job compute return the raw, unmasked values",
@@ -148,14 +148,14 @@
         "explicacion": "`WHEN` checks table-level tags (inherited from the catalog or schema), and the tables are not tagged `pii : ssn`; `has_tag('pii')` would also match every `pii` column, not only SSN columns."
       },
       {
-        "texto_opcion": "`MATCH COLUMNS has_tag('ssn') AS ssn ON COLUMN ssn USING COLUMNS ('4')`",
-        "es_correcta": false,
-        "explicacion": "This matches columns with a tag whose key is `ssn`, not columns tagged `pii` with value `ssn`, so the tagged columns would not be masked."
-      },
-      {
         "texto_opcion": "`MATCH COLUMNS has_tag_value('pii', 'ssn') AS ssn USING COLUMNS (ssn, 4)`",
         "es_correcta": false,
         "explicacion": "A column mask policy needs `ON COLUMN` to say which matched column is masked; passing the column again in `USING COLUMNS` would also shift the function arguments."
+      },
+      {
+        "texto_opcion": "`MATCH COLUMNS has_tag('ssn') AS ssn ON COLUMN ssn USING COLUMNS ('4')`",
+        "es_correcta": false,
+        "explicacion": "This matches columns with a tag whose key is `ssn`, not columns tagged `pii` with value `ssn`, so the tagged columns would not be masked."
       }
     ],
     "tags": [
@@ -174,11 +174,6 @@
     "pregunta": "A steward tagged the table `crm.core.contacts` with `pii : email` and expected this existing catalog-level policy to mask its `email` column for analysts:\n\n```sql\nCREATE POLICY mask_email ON CATALOG crm\nCOLUMN MASK crm.sec.mask_email TO analysts FOR TABLES\nMATCH COLUMNS has_tag_value('pii', 'email') AS e ON COLUMN e;\n```\n\nAnalysts still see clear-text emails in `contacts`. What is the cause?",
     "opciones": [
       {
-        "texto_opcion": "Catalog-level policies apply only to tables created after the policy, so `contacts` must be re-created or the policy moved to the table",
-        "es_correcta": false,
-        "explicacion": "Policies attached at a catalog evaluate against all current and future tables in scope; the problem is where the tag was placed."
-      },
-      {
         "texto_opcion": "A column mask policy needs a `WHEN has_tag_value('pii', 'email')` table condition before `MATCH COLUMNS`, otherwise it matches no tables",
         "es_correcta": false,
         "explicacion": "Omitting `WHEN` defaults to `TRUE`, applying the policy to all tables in scope; adding it would not make column matching see table tags."
@@ -187,6 +182,11 @@
         "texto_opcion": "In `MATCH COLUMNS`, `has_tag_value` checks only tags set directly on the column; tags on the table do not propagate to its columns",
         "es_correcta": true,
         "explicacion": "Table conditions in `WHEN` see tags inherited from the catalog or schema, but column conditions match column-level tags only. The `email` column itself must carry `pii : email`."
+      },
+      {
+        "texto_opcion": "Catalog-level policies apply only to tables created after the policy, so `contacts` must be re-created or the policy moved to the table",
+        "es_correcta": false,
+        "explicacion": "Policies attached at a catalog evaluate against all current and future tables in scope; the problem is where the tag was placed."
       },
       {
         "texto_opcion": "Tag changes take effect only after the next `OPTIMIZE` on the table, which rewrites files with the new governance metadata",
@@ -210,9 +210,9 @@
     "pregunta": "A Lakeflow pipeline refreshes the materialized view `gold.customer_summary` from tables covered by a catalog-level ABAC column mask policy `TO account users`. The pipeline's run-as identity is a service principal. Analysts report that even privacy admins see masked emails in the materialized view.\n\nWhat should the governance team change?",
     "opciones": [
       {
-        "texto_opcion": "Add the pipeline's run-as service principal to the policy's `EXCEPT` clause so the refresh reads unmasked data",
-        "es_correcta": true,
-        "explicacion": "A pipeline evaluates policies as its owner or run-as identity; if that identity is masked, the materialized view permanently stores masked data. Exempting it fixes this."
+        "texto_opcion": "Replace the ABAC policy with a dynamic view, because materialized views cannot be governed by ABAC",
+        "es_correcta": false,
+        "explicacion": "Materialized views and streaming tables are supported by ABAC policies; the issue is the identity used during refresh."
       },
       {
         "texto_opcion": "Run a full refresh of the materialized view, because incremental refreshes always store masked values",
@@ -225,9 +225,9 @@
         "explicacion": "The stored data is already masked; no privilege on the materialized view can restore values that were never written."
       },
       {
-        "texto_opcion": "Replace the ABAC policy with a dynamic view, because materialized views cannot be governed by ABAC",
-        "es_correcta": false,
-        "explicacion": "Materialized views and streaming tables are supported by ABAC policies; the issue is the identity used during refresh."
+        "texto_opcion": "Add the pipeline's run-as service principal to the policy's `EXCEPT` clause so the refresh reads unmasked data",
+        "es_correcta": true,
+        "explicacion": "A pipeline evaluates policies as its owner or run-as identity; if that identity is masked, the materialized view permanently stores masked data. Exempting it fixes this."
       }
     ],
     "tags": [
@@ -244,14 +244,14 @@
     "pregunta": "A governance engineer is writing the masking function for a catalog-level ABAC column mask policy that will apply to thousands of columns queried by BI dashboards.\n\nWhich implementation does Databricks recommend?",
     "opciones": [
       {
-        "texto_opcion": "A SQL UDF, because the query optimizer can inline and optimize it",
-        "es_correcta": true,
-        "explicacion": "SQL UDFs are recommended for ABAC for better performance; Python UDFs are supported but cannot be inlined or optimized the same way."
-      },
-      {
         "texto_opcion": "A Python UDF registered in Unity Catalog, because Python UDFs are vectorized and always faster",
         "es_correcta": false,
         "explicacion": "Python UDFs are supported but the optimizer cannot inline them, so they are generally slower than SQL UDFs for masking."
+      },
+      {
+        "texto_opcion": "No function, because ABAC column mask policies mask values with a built-in redaction",
+        "es_correcta": false,
+        "explicacion": "Row filter and column mask policies require a UDF that implements the logic."
       },
       {
         "texto_opcion": "A temporary function created in each session, so it does not need Unity Catalog privileges",
@@ -259,9 +259,9 @@
         "explicacion": "ABAC policies reference Unity Catalog functions; a session-scoped temporary function cannot be used in a policy."
       },
       {
-        "texto_opcion": "No function, because ABAC column mask policies mask values with a built-in redaction",
-        "es_correcta": false,
-        "explicacion": "Row filter and column mask policies require a UDF that implements the logic."
+        "texto_opcion": "A SQL UDF, because the query optimizer can inline and optimize it",
+        "es_correcta": true,
+        "explicacion": "SQL UDFs are recommended for ABAC for better performance; Python UDFs are supported but cannot be inlined or optimized the same way."
       }
     ],
     "tags": [
@@ -311,9 +311,9 @@
     "pregunta": "A company wants its ABAC column mask policies on `class.email_address` and other sensitive-data tags to cover new tables automatically, without relying on table creators to tag every PII column by hand.\n\nWhat should the governance team use?",
     "opciones": [
       {
-        "texto_opcion": "Data Classification with automatic tagging enabled, so detected sensitive columns are tagged and matched by the policies",
-        "es_correcta": true,
-        "explicacion": "Data Classification scans tables incrementally and, with automatic tagging, tags existing and future detections so ABAC policies apply to them."
+        "texto_opcion": "Column mask policies with no `MATCH COLUMNS` clause, so every column in the catalog is masked",
+        "es_correcta": false,
+        "explicacion": "Masking every column breaks legitimate use and still is not detection of PII."
       },
       {
         "texto_opcion": "A nightly job that runs `DESCRIBE TABLE` on every table and masks columns whose names contain `email`",
@@ -321,14 +321,14 @@
         "explicacion": "Name-based scripts miss PII in unexpected columns and add custom code; Data Classification detects and tags sensitive data automatically."
       },
       {
+        "texto_opcion": "Data Classification with automatic tagging enabled, so detected sensitive columns are tagged and matched by the policies",
+        "es_correcta": true,
+        "explicacion": "Data Classification scans tables incrementally and, with automatic tagging, tags existing and future detections so ABAC policies apply to them."
+      },
+      {
         "texto_opcion": "Ungoverned tags applied by any user, because policies match all tag types",
         "es_correcta": false,
         "explicacion": "ABAC policies use governed tags, and letting anyone tag weakens the security boundary."
-      },
-      {
-        "texto_opcion": "Column mask policies with no `MATCH COLUMNS` clause, so every column in the catalog is masked",
-        "es_correcta": false,
-        "explicacion": "Masking every column breaks legitimate use and still is not detection of PII."
       }
     ],
     "tags": [
@@ -345,9 +345,9 @@
     "pregunta": "One table, `hr.payroll.adjustments`, needs masking logic unique to it, and its owning team wants to maintain the logic itself. No other table needs this rule.\n\nWhich mechanism fits best?",
     "opciones": [
       {
-        "texto_opcion": "A table-level column mask set with `ALTER TABLE ... ALTER COLUMN ... SET MASK`",
-        "es_correcta": true,
-        "explicacion": "Table-level masks suit strict, table-specific logic managed by table owners on a small, stable set of tables."
+        "texto_opcion": "Revoking SELECT from all users and granting it only to payroll staff",
+        "es_correcta": false,
+        "explicacion": "This removes access to the whole table instead of masking one column for some users."
       },
       {
         "texto_opcion": "A catalog-level ABAC policy with a governed tag created only for this column",
@@ -360,9 +360,9 @@
         "explicacion": "Copying data adds duplicates and refresh lag; a column mask protects the original table directly."
       },
       {
-        "texto_opcion": "Revoking SELECT from all users and granting it only to payroll staff",
-        "es_correcta": false,
-        "explicacion": "This removes access to the whole table instead of masking one column for some users."
+        "texto_opcion": "A table-level column mask set with `ALTER TABLE ... ALTER COLUMN ... SET MASK`",
+        "es_correcta": true,
+        "explicacion": "Table-level masks suit strict, table-specific logic managed by table owners on a small, stable set of tables."
       }
     ],
     "tags": [
@@ -378,9 +378,9 @@
     "pregunta": "The `finance` catalog has several schemas. Columns tagged `pii : account_number` must be masked for analysts, but only in tables of the `finance.restricted` schema; tagged columns in other `finance` schemas must stay unmasked.\n\nWhere should the governance team attach the ABAC column mask policy?",
     "opciones": [
       {
-        "texto_opcion": "On the `finance.restricted` schema, so it applies only to matching tables in that schema",
-        "es_correcta": true,
-        "explicacion": "A policy evaluates against the tables within the scope where it is attached; a schema-level policy covers current and future matching tables in that schema only."
+        "texto_opcion": "On the metastore, using `EXCEPT` to exempt the other schemas",
+        "es_correcta": false,
+        "explicacion": "`EXCEPT` exempts principals, not schemas, and a metastore-wide policy is far broader than required."
       },
       {
         "texto_opcion": "On the `finance` catalog, so it also covers tables added to the schema later",
@@ -393,9 +393,9 @@
         "explicacion": "A schema-level policy already covers new tables in the schema; per-table policies add maintenance without benefit."
       },
       {
-        "texto_opcion": "On the metastore, using `EXCEPT` to exempt the other schemas",
-        "es_correcta": false,
-        "explicacion": "`EXCEPT` exempts principals, not schemas, and a metastore-wide policy is far broader than required."
+        "texto_opcion": "On the `finance.restricted` schema, so it applies only to matching tables in that schema",
+        "es_correcta": true,
+        "explicacion": "A policy evaluates against the tables within the scope where it is attached; a schema-level policy covers current and future matching tables in that schema only."
       }
     ],
     "tags": [
@@ -412,6 +412,11 @@
     "pregunta": "A governance team wants data stewards to author and maintain row filter and column mask policies on the `retail` catalog using masking functions in `gov.sec`. The stewards must not own the catalog. Which privileges let them create such policies?",
     "opciones": [
       {
+        "texto_opcion": "`READ METADATA` on the `retail` catalog and `EXECUTE` on the functions in `gov.sec`",
+        "es_correcta": false,
+        "explicacion": "`READ METADATA` allows viewing policies (`SHOW` and `DESCRIBE`) but not creating, editing or deleting them."
+      },
+      {
         "texto_opcion": "`APPLY TAG` on the `retail` catalog and `ASSIGN` on the governed tags used in the policy conditions",
         "es_correcta": false,
         "explicacion": "These privileges let users tag objects; they do not allow creating policies."
@@ -420,11 +425,6 @@
         "texto_opcion": "`MANAGE` on the `retail` catalog and `EXECUTE` on the masking functions in `gov.sec`",
         "es_correcta": true,
         "explicacion": "Creating a policy requires `MANAGE` on the securable where it is attached, or ownership, plus `EXECUTE` on the UDF that implements the filtering or masking logic."
-      },
-      {
-        "texto_opcion": "`READ METADATA` on the `retail` catalog and `EXECUTE` on the functions in `gov.sec`",
-        "es_correcta": false,
-        "explicacion": "`READ METADATA` allows viewing policies (`SHOW` and `DESCRIBE`) but not creating, editing or deleting them."
       },
       {
         "texto_opcion": "`CREATE FUNCTION` on `gov.sec` and `ALL PRIVILEGES` on the `retail` catalog",
@@ -447,16 +447,6 @@
     "pregunta": "A bank has 900 tables across 40 schemas in the `core` catalog, owned by different domain teams. Compliance requires that columns classified as account numbers are masked for all analysts, that table owners cannot remove or weaken the masking, and that new tables are covered as soon as their columns are tagged. Which approach fits best?",
     "opciones": [
       {
-        "texto_opcion": "Dynamic views over every table that use `is_account_group_member()` to mask the column, with analysts granted only on the views",
-        "es_correcta": false,
-        "explicacion": "Views must be built and maintained per table, new tables are not covered automatically, and dynamic views lack tag metadata for auditing at scale."
-      },
-      {
-        "texto_opcion": "An ABAC GRANT policy that grants `SELECT` only on tables whose account-number columns are tagged, so analysts never read them",
-        "es_correcta": false,
-        "explicacion": "GRANT policies only add privileges on supported securable types such as models and services; they do not mask columns and cannot revoke direct grants."
-      },
-      {
         "texto_opcion": "A catalog-level ABAC column mask policy on the governed tag, created by a principal with `MANAGE` on `core`",
         "es_correcta": true,
         "explicacion": "ABAC policies attached at a higher level apply to all matching tables, including new tagged ones, and table owners cannot override, modify or remove them. Table-level masks are managed by table owners, who can change or drop them."
@@ -465,6 +455,16 @@
         "texto_opcion": "Table-level masks applied with `ALTER TABLE ... ALTER COLUMN ... SET MASK` by each domain team when it creates a table",
         "es_correcta": false,
         "explicacion": "Each table must be configured individually and table owners can modify or remove their own masks, which violates both requirements."
+      },
+      {
+        "texto_opcion": "Dynamic views over every table that use `is_account_group_member()` to mask the column, with analysts granted only on the views",
+        "es_correcta": false,
+        "explicacion": "Views must be built and maintained per table, new tables are not covered automatically, and dynamic views lack tag metadata for auditing at scale."
+      },
+      {
+        "texto_opcion": "An ABAC GRANT policy that grants `SELECT` only on tables whose account-number columns are tagged, so analysts never read them",
+        "es_correcta": false,
+        "explicacion": "GRANT policies only add privileges on supported securable types such as models and services; they do not mask columns and cannot revoke direct grants."
       }
     ],
     "tags": [
@@ -481,6 +481,16 @@
     "pregunta": "New tables land in the `lake` catalog daily before stewards review them. The governance team wants new tables blocked for everyone except `data_admins` until a steward replaces the tag `classification : unverified`. They define:\n\n```sql\nCREATE FUNCTION lake.gov.block_all() RETURNS BOOLEAN RETURN FALSE;\n\nCREATE POLICY block_unverified ON CATALOG lake\nROW FILTER lake.gov.block_all\nTO `account users` EXCEPT `data_admins`\nFOR TABLES\nWHEN has_tag_value('classification', 'unverified');\n```\n\nHow should the `unverified` tag reach new tables with the least manual effort?",
     "opciones": [
       {
+        "texto_opcion": "Apply the tag to every column of each new table, because `WHEN` conditions match only column-level tags",
+        "es_correcta": false,
+        "explicacion": "`WHEN` evaluates table tags, including tags inherited from parents; column-level tags are what `MATCH COLUMNS` uses."
+      },
+      {
+        "texto_opcion": "Set the tag on the catalog or schema so new tables inherit it; stewards change it on each table after review",
+        "es_correcta": true,
+        "explicacion": "Securables inherit tags from their parent catalog or schema, and `WHEN` conditions see inherited tags. This is the documented fallback pattern for unclassified data."
+      },
+      {
         "texto_opcion": "Have each table creator add the tag in the `CREATE TABLE` statement, because tags are never inherited by tables",
         "es_correcta": false,
         "explicacion": "Tables do inherit tags from their catalog and schema; relying on creators to tag is error-prone and defeats the fallback."
@@ -489,16 +499,6 @@
         "texto_opcion": "Leave new tables untagged, because `has_tag_value` in `WHEN` treats a table with no `classification` tag as `unverified`",
         "es_correcta": false,
         "explicacion": "`has_tag_value` returns true only when the tag with that value is set on the table directly or inherited from its catalog or schema; an untagged table does not match, so it would stay readable."
-      },
-      {
-        "texto_opcion": "Set the tag on the catalog or schema so new tables inherit it; stewards change it on each table after review",
-        "es_correcta": true,
-        "explicacion": "Securables inherit tags from their parent catalog or schema, and `WHEN` conditions see inherited tags. This is the documented fallback pattern for unclassified data."
-      },
-      {
-        "texto_opcion": "Apply the tag to every column of each new table, because `WHEN` conditions match only column-level tags",
-        "es_correcta": false,
-        "explicacion": "`WHEN` evaluates table tags, including tags inherited from parents; column-level tags are what `MATCH COLUMNS` uses."
       }
     ],
     "tags": [
@@ -517,9 +517,9 @@
     "pregunta": "A data steward owns no tables but must apply the governed tag `pii` (allowed values `email`, `phone`, `ssn`) to columns of tables in the `sales` catalog. When she tries, tagging fails. She already has `USE CATALOG` and `USE SCHEMA`. What does she need?",
     "opciones": [
       {
-        "texto_opcion": "`MODIFY` on the tables, because tags are table metadata changed with `ALTER TABLE`",
-        "es_correcta": false,
-        "explicacion": "Tagging is controlled by `APPLY TAG`, not by `MODIFY`, and governed tags further require `ASSIGN`."
+        "texto_opcion": "`APPLY TAG` on the tables (or on their schema or catalog) and `ASSIGN` on the `pii` governed tag",
+        "es_correcta": true,
+        "explicacion": "`APPLY TAG` on a table also enables column-level tagging, and applying a governed tag additionally requires the `ASSIGN` permission on that tag."
       },
       {
         "texto_opcion": "`MANAGE` on the `pii` governed tag, which includes the right to apply it to any object in the account",
@@ -527,9 +527,9 @@
         "explicacion": "`MANAGE` on a governed tag lets a user edit, delete and grant permissions on it; assigning it to objects requires `ASSIGN` plus `APPLY TAG` on the objects."
       },
       {
-        "texto_opcion": "`APPLY TAG` on the tables (or on their schema or catalog) and `ASSIGN` on the `pii` governed tag",
-        "es_correcta": true,
-        "explicacion": "`APPLY TAG` on a table also enables column-level tagging, and applying a governed tag additionally requires the `ASSIGN` permission on that tag."
+        "texto_opcion": "`MODIFY` on the tables, because tags are table metadata changed with `ALTER TABLE`",
+        "es_correcta": false,
+        "explicacion": "Tagging is controlled by `APPLY TAG`, not by `MODIFY`, and governed tags further require `ASSIGN`."
       },
       {
         "texto_opcion": "The account-level CREATE permission on governed tags, so she can create her own copy of `pii` to apply",
@@ -552,14 +552,9 @@
     "pregunta": "An engineer added the tag `sensitivity = high` to several columns with `ALTER TABLE ... SET TAGS`, but the catalog's ABAC policy on `sensitivity = high` does not mask them. The account has no governed tag named `sensitivity`.\n\nWhat is the cause?",
     "opciones": [
       {
-        "texto_opcion": "Policies use governed tags, so `sensitivity` must be created as a governed tag in the account",
-        "es_correcta": true,
-        "explicacion": "ABAC policies use governed tags, which are defined at the account level with controlled values and permissions; ungoverned tags are not used."
-      },
-      {
-        "texto_opcion": "Tags take effect only after the table is optimized with `OPTIMIZE`",
+        "texto_opcion": "Policies apply only to tables created after the policy was defined",
         "es_correcta": false,
-        "explicacion": "Tags are metadata and are not tied to file layout; they can take a few minutes to apply, but OPTIMIZE is irrelevant."
+        "explicacion": "Policies are evaluated at query time for all matching tables in scope, including existing ones."
       },
       {
         "texto_opcion": "Column tags must also be set on the table, because policies only read table-level tags",
@@ -567,9 +562,14 @@
         "explicacion": "MATCH COLUMNS checks tags set directly on columns, so column tagging is correct."
       },
       {
-        "texto_opcion": "Policies apply only to tables created after the policy was defined",
+        "texto_opcion": "Tags take effect only after the table is optimized with `OPTIMIZE`",
         "es_correcta": false,
-        "explicacion": "Policies are evaluated at query time for all matching tables in scope, including existing ones."
+        "explicacion": "Tags are metadata and are not tied to file layout; they can take a few minutes to apply, but OPTIMIZE is irrelevant."
+      },
+      {
+        "texto_opcion": "Policies use governed tags, so `sensitivity` must be created as a governed tag in the account",
+        "es_correcta": true,
+        "explicacion": "ABAC policies use governed tags, which are defined at the account level with controlled values and permissions; ungoverned tags are not used."
       }
     ],
     "tags": [
@@ -586,24 +586,24 @@
     "pregunta": "A catalog-level column mask policy targets columns tagged `pii : salary`, which are `DECIMAL(10,2)`. The masking function returns the string `'REDACTED'`, and queries on those columns fail.\n\nWhat should be changed?",
     "opciones": [
       {
-        "texto_opcion": "Make the function return a value of the column's type, such as NULL cast to DECIMAL",
-        "es_correcta": true,
-        "explicacion": "Column mask functions must return a type that matches or can be cast to the masked column's type; 'REDACTED' cannot be cast to DECIMAL."
-      },
-      {
-        "texto_opcion": "Convert the salary columns to STRING in every table so the mask can return text",
-        "es_correcta": false,
-        "explicacion": "Changing table schemas is unnecessary; the function should return a value compatible with the column type."
-      },
-      {
         "texto_opcion": "Replace the column mask policy with a row filter policy on the same tag",
         "es_correcta": false,
         "explicacion": "A row filter removes whole rows instead of masking the salary values."
       },
       {
+        "texto_opcion": "Make the function return a value of the column's type, such as NULL cast to DECIMAL",
+        "es_correcta": true,
+        "explicacion": "Column mask functions must return a type that matches or can be cast to the masked column's type; 'REDACTED' cannot be cast to DECIMAL."
+      },
+      {
         "texto_opcion": "Add the analysts to the policy's `EXCEPT` clause so the mask is skipped for them",
         "es_correcta": false,
         "explicacion": "This removes masking for analysts, defeating the purpose of the policy."
+      },
+      {
+        "texto_opcion": "Convert the salary columns to STRING in every table so the mask can return text",
+        "es_correcta": false,
+        "explicacion": "Changing table schemas is unnecessary; the function should return a value compatible with the column type."
       }
     ],
     "tags": [
@@ -619,6 +619,11 @@
     "pregunta": "A catalog-level ABAC policy masks columns tagged `pii : email` for `account users`. Next week a team creates a new table in the catalog, and a steward tags its email column `pii : email`.\n\nWhat happens when analysts query the new table?",
     "opciones": [
       {
+        "texto_opcion": "The column is masked only for analysts who were granted SELECT after the policy was created",
+        "es_correcta": false,
+        "explicacion": "Policies apply to all principals in TO who are not in EXCEPT, regardless of when they got SELECT."
+      },
+      {
         "texto_opcion": "The email column is masked automatically, because the policy applies to any matching object in its scope",
         "es_correcta": true,
         "explicacion": "ABAC policies act like future grants: new objects in scope that carry matching tags are covered without extra configuration."
@@ -632,11 +637,6 @@
         "texto_opcion": "The query fails until the table owner applies a table-level mask",
         "es_correcta": false,
         "explicacion": "No table-level mask is needed; the catalog-level policy applies."
-      },
-      {
-        "texto_opcion": "The column is masked only for analysts who were granted SELECT after the policy was created",
-        "es_correcta": false,
-        "explicacion": "Policies apply to all principals in TO who are not in EXCEPT, regardless of when they got SELECT."
       }
     ],
     "tags": [
@@ -652,11 +652,6 @@
     "pregunta": "A column mask policy must apply to all analysts, but members of `privacy_admins` must always see the real values.\n\nHow should the policy be written?",
     "opciones": [
       {
-        "texto_opcion": "`TO account users EXCEPT privacy_admins`, so the group is exempt from the mask",
-        "es_correcta": true,
-        "explicacion": "The TO clause defines who the policy applies to and the optional EXCEPT clause exempts specific principals."
-      },
-      {
         "texto_opcion": "Create a second policy that unmasks the column for `privacy_admins`",
         "es_correcta": false,
         "explicacion": "Policies do not unmask data for other principals; exemption is expressed with EXCEPT."
@@ -670,6 +665,11 @@
         "texto_opcion": "Give `privacy_admins` SELECT directly on each column",
         "es_correcta": false,
         "explicacion": "Unity Catalog does not grant SELECT per column, and a grant would not bypass the mask."
+      },
+      {
+        "texto_opcion": "`TO account users EXCEPT privacy_admins`, so the group is exempt from the mask",
+        "es_correcta": true,
+        "explicacion": "The TO clause defines who the policy applies to and the optional EXCEPT clause exempts specific principals."
       }
     ],
     "tags": [
@@ -686,9 +686,9 @@
     "pregunta": "After a catalog-level ABAC column mask policy is added, one nightly job fails to read the protected tables, while the same queries succeed on serverless compute. The job runs on dedicated compute with an older Databricks Runtime, and its principal must keep seeing masked data.\n\nWhat should the team do?",
     "opciones": [
       {
-        "texto_opcion": "Run the job on serverless or on a Databricks Runtime version that supports ABAC",
-        "es_correcta": true,
-        "explicacion": "ABAC requires serverless, or standard/dedicated compute on a supported runtime; older runtimes cannot access ABAC-secured tables, so moving the job fixes the failure while masks still apply."
+        "texto_opcion": "Replace the catalog policy with table-level masks on those tables",
+        "es_correcta": false,
+        "explicacion": "This gives up centralized, tag-based governance to work around a compute issue that is fixed by using supported compute."
       },
       {
         "texto_opcion": "Add the job's principal to the policy's `EXCEPT` clause so it can read the tables",
@@ -701,9 +701,9 @@
         "explicacion": "Privileges do not change the compute requirement; the older runtime still cannot read ABAC-secured tables."
       },
       {
-        "texto_opcion": "Replace the catalog policy with table-level masks on those tables",
-        "es_correcta": false,
-        "explicacion": "This gives up centralized, tag-based governance to work around a compute issue that is fixed by using supported compute."
+        "texto_opcion": "Run the job on serverless or on a Databricks Runtime version that supports ABAC",
+        "es_correcta": true,
+        "explicacion": "ABAC requires serverless, or standard/dedicated compute on a supported runtime; older runtimes cannot access ABAC-secured tables, so moving the job fixes the failure while masks still apply."
       }
     ],
     "tags": [
@@ -719,9 +719,9 @@
     "pregunta": "Analysts report that some columns in `sales.gold.orders` are masked but they cannot tell which ABAC policy causes it. Policies exist at the catalog, schema and table levels.\n\nWhich command shows every policy that applies to the table, including those inherited from parent scopes?",
     "opciones": [
       {
-        "texto_opcion": "`SHOW EFFECTIVE POLICIES` on the table",
-        "es_correcta": true,
-        "explicacion": "SHOW EFFECTIVE POLICIES includes policies from parent scopes, such as catalog-level policies that affect a table."
+        "texto_opcion": "Query `INFORMATION_SCHEMA.COLUMN_MASKS`",
+        "es_correcta": false,
+        "explicacion": "That view lists table-level column masks, not ABAC policies."
       },
       {
         "texto_opcion": "`SHOW POLICIES` on the table only",
@@ -729,14 +729,14 @@
         "explicacion": "SHOW POLICIES lists policies attached directly to the object, so catalog and schema policies affecting the table are not included."
       },
       {
+        "texto_opcion": "`SHOW EFFECTIVE POLICIES` on the table",
+        "es_correcta": true,
+        "explicacion": "SHOW EFFECTIVE POLICIES includes policies from parent scopes, such as catalog-level policies that affect a table."
+      },
+      {
         "texto_opcion": "`DESCRIBE HISTORY` on the table",
         "es_correcta": false,
         "explicacion": "DESCRIBE HISTORY shows Delta table operations, not access policies."
-      },
-      {
-        "texto_opcion": "Query `INFORMATION_SCHEMA.COLUMN_MASKS`",
-        "es_correcta": false,
-        "explicacion": "That view lists table-level column masks, not ABAC policies."
       }
     ],
     "tags": [

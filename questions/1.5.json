@@ -3,14 +3,9 @@
     "pregunta": "A CI system must trigger an existing job (ID 4711) with a custom parameter `run_date=2026-11-30` and receive the run ID. Which call is correct?",
     "opciones": [
       {
-        "texto_opcion": "`GET /api/2.2/jobs/runs/get?job_id=4711&run_date=2026-11-30`",
+        "texto_opcion": "`POST /api/2.2/jobs/create` with `{\"job_id\": 4711, \"run_date\": \"2026-11-30\"}`",
         "es_correcta": false,
-        "explicacion": "`runs/get` reads the status of a run by `run_id`; it does not start one."
-      },
-      {
-        "texto_opcion": "`POST /api/2.2/jobs/runs/submit` with `{\"job_id\": 4711, \"job_parameters\": {\"run_date\": \"2026-11-30\"}}`",
-        "es_correcta": false,
-        "explicacion": "`runs/submit` launches a one-time run from an inline task specification, not an existing job by ID."
+        "explicacion": "`create` defines a new job; it does not run an existing one."
       },
       {
         "texto_opcion": "`POST /api/2.2/jobs/run-now` with `{\"job_id\": 4711, \"job_parameters\": {\"run_date\": \"2026-11-30\"}}`",
@@ -18,9 +13,14 @@
         "explicacion": "`run-now` triggers an existing job, accepts job-level parameter overrides, and returns the `run_id`."
       },
       {
-        "texto_opcion": "`POST /api/2.2/jobs/create` with `{\"job_id\": 4711, \"run_date\": \"2026-11-30\"}`",
+        "texto_opcion": "`POST /api/2.2/jobs/runs/submit` with `{\"job_id\": 4711, \"job_parameters\": {\"run_date\": \"2026-11-30\"}}`",
         "es_correcta": false,
-        "explicacion": "`create` defines a new job; it does not run an existing one."
+        "explicacion": "`runs/submit` launches a one-time run from an inline task specification, not an existing job by ID."
+      },
+      {
+        "texto_opcion": "`GET /api/2.2/jobs/runs/get?job_id=4711&run_date=2026-11-30`",
+        "es_correcta": false,
+        "explicacion": "`runs/get` reads the status of a run by `run_id`; it does not start one."
       }
     ],
     "tags": [
@@ -37,24 +37,24 @@
     "pregunta": "Which Databricks CLI command starts a run of an existing job and, by default, waits until the run finishes?",
     "opciones": [
       {
-        "texto_opcion": "`databricks jobs run-now 4711`",
-        "es_correcta": true,
-        "explicacion": "`run-now` triggers the job; the CLI waits for the run to reach a terminal state unless `--no-wait` is passed."
-      },
-      {
-        "texto_opcion": "`databricks jobs create --json @job.json`",
-        "es_correcta": false,
-        "explicacion": "This creates a new job definition."
-      },
-      {
         "texto_opcion": "`databricks clusters start 4711`",
         "es_correcta": false,
         "explicacion": "This starts a cluster, not a job."
       },
       {
+        "texto_opcion": "`databricks jobs run-now 4711`",
+        "es_correcta": true,
+        "explicacion": "`run-now` triggers the job; the CLI waits for the run to reach a terminal state unless `--no-wait` is passed."
+      },
+      {
         "texto_opcion": "`databricks jobs get 4711`",
         "es_correcta": false,
         "explicacion": "This returns the job definition."
+      },
+      {
+        "texto_opcion": "`databricks jobs create --json @job.json`",
+        "es_correcta": false,
+        "explicacion": "This creates a new job definition."
       }
     ],
     "tags": [
@@ -70,9 +70,9 @@
     "pregunta": "A job defines the job parameter `env` with default `dev`. One of its notebook tasks also defines a task parameter `env` with value `staging`. The job is started by its schedule without overrides. What does `dbutils.widgets.get(\"env\")` return in that notebook task?",
     "opciones": [
       {
-        "texto_opcion": "`staging` in the widget, while `{{job.parameters.env}}` used elsewhere in the same task resolves to `dev`",
+        "texto_opcion": "Nothing, because the job cannot be saved while a task parameter reuses the key of an existing job parameter",
         "es_correcta": false,
-        "explicacion": "The widget also receives the pushed-down job parameter value `dev`; both references resolve to `dev`."
+        "explicacion": "Duplicate keys are allowed; the documented rule is that the job parameter wins."
       },
       {
         "texto_opcion": "`staging`, because a task-level parameter overrides the job-level default for the specific task where it is defined",
@@ -80,14 +80,14 @@
         "explicacion": "The precedence is the other way round: the job parameter takes precedence over a task parameter with the same key."
       },
       {
+        "texto_opcion": "`staging` in the widget, while `{{job.parameters.env}}` used elsewhere in the same task resolves to `dev`",
+        "es_correcta": false,
+        "explicacion": "The widget also receives the pushed-down job parameter value `dev`; both references resolve to `dev`."
+      },
+      {
         "texto_opcion": "`dev`, because job parameters are pushed down to key-value tasks and take precedence over a same-key task parameter",
         "es_correcta": true,
         "explicacion": "For tasks with key-value parameters, job parameters are pushed down automatically and win when a task parameter shares the key."
-      },
-      {
-        "texto_opcion": "Nothing, because the job cannot be saved while a task parameter reuses the key of an existing job parameter",
-        "es_correcta": false,
-        "explicacion": "Duplicate keys are allowed; the documented rule is that the job parameter wins."
       }
     ],
     "tags": [
@@ -108,9 +108,9 @@
         "explicacion": "The cluster would idle and cost more."
       },
       {
-        "texto_opcion": "Move the tasks to job compute or serverless jobs compute instead of all-purpose",
-        "es_correcta": true,
-        "explicacion": "Job compute is billed at a lower DBU rate and terminates when the run ends; serverless removes idle time and startup management."
+        "texto_opcion": "Run every task, including Python notebooks, on one serverless SQL warehouse",
+        "es_correcta": false,
+        "explicacion": "SQL warehouses run SQL, not arbitrary Python notebooks."
       },
       {
         "texto_opcion": "Add more retries and a longer `timeout_seconds` to each task in the job",
@@ -118,9 +118,9 @@
         "explicacion": "Retries and timeouts do not reduce the cost of an always-on all-purpose cluster."
       },
       {
-        "texto_opcion": "Run every task, including Python notebooks, on one serverless SQL warehouse",
-        "es_correcta": false,
-        "explicacion": "SQL warehouses run SQL, not arbitrary Python notebooks."
+        "texto_opcion": "Move the tasks to job compute or serverless jobs compute instead of all-purpose",
+        "es_correcta": true,
+        "explicacion": "Job compute is billed at a lower DBU rate and terminates when the run ends; serverless removes idle time and startup management."
       }
     ],
     "tags": [
@@ -138,11 +138,6 @@
     "pregunta": "New files land unpredictably in a UC external location and must be processed within minutes. Polling every minute with a schedule wastes compute. Which trigger fits?",
     "opciones": [
       {
-        "texto_opcion": "A continuous trigger on the job with `pause_status: PAUSED`",
-        "es_correcta": false,
-        "explicacion": "A paused trigger never runs."
-      },
-      {
         "texto_opcion": "A Quartz cron schedule of `0 * * * * ?` (every minute)",
         "es_correcta": false,
         "explicacion": "Databricks schedules use Quartz cron syntax, but polling every minute is exactly the wasteful pattern being avoided."
@@ -151,6 +146,11 @@
         "texto_opcion": "A file arrival trigger on the external location or volume path",
         "es_correcta": true,
         "explicacion": "File arrival triggers start a run when new files appear, avoiding needless scheduled runs."
+      },
+      {
+        "texto_opcion": "A continuous trigger on the job with `pause_status: PAUSED`",
+        "es_correcta": false,
+        "explicacion": "A paused trigger never runs."
       },
       {
         "texto_opcion": "A table update trigger that watches the landing folder's storage path",
@@ -177,6 +177,11 @@
         "explicacion": "Tasks in a job form a DAG; tasks without dependencies between them can run in parallel, and a task with multiple dependencies waits for all of them."
       },
       {
+        "texto_opcion": "One job with the three tasks chained in a single line: `load_orders -> load_customers -> build_gold`",
+        "es_correcta": false,
+        "explicacion": "A linear chain runs the loads one after the other instead of in parallel."
+      },
+      {
         "texto_opcion": "Three separate jobs scheduled 30 minutes apart",
         "es_correcta": false,
         "explicacion": "Time offsets do not guarantee the loads have finished and fail silently when a load runs long."
@@ -185,11 +190,6 @@
         "texto_opcion": "One task that calls the three notebooks with `%run` in sequence",
         "es_correcta": false,
         "explicacion": "`%run` executes notebooks sequentially in one task, so the loads would not run in parallel."
-      },
-      {
-        "texto_opcion": "One job with the three tasks chained in a single line: `load_orders -> load_customers -> build_gold`",
-        "es_correcta": false,
-        "explicacion": "A linear chain runs the loads one after the other instead of in parallel."
       }
     ],
     "tags": [
@@ -211,9 +211,9 @@
         "explicacion": "Repair re-runs the unsuccessful task and its dependent tasks, and it uses the current job and task settings."
       },
       {
-        "texto_opcion": "All six tasks re-run on a new job cluster, because repair always starts the whole DAG again so that results stay consistent across tasks",
+        "texto_opcion": "`load_silver` resumes from where it failed, because repair restores the task's last checkpoint, so the rows it already appended are not written again",
         "es_correcta": false,
-        "explicacion": "Successful tasks and the tasks that depend on them are not re-run. Only shared job clusters get a new versioned cluster for the repair."
+        "explicacion": "Repair re-runs each unsuccessful task from the beginning. Lakeflow Jobs does not make tasks idempotent."
       },
       {
         "texto_opcion": "`load_silver`, `publish` and `notify` re-run with current settings; `load_silver` can duplicate its partial append unless it is idempotent",
@@ -221,9 +221,9 @@
         "explicacion": "Repair re-runs unsuccessful tasks and their dependents with the current settings. A task that wrote part of its output before failing can duplicate data when it re-runs."
       },
       {
-        "texto_opcion": "`load_silver` resumes from where it failed, because repair restores the task's last checkpoint, so the rows it already appended are not written again",
+        "texto_opcion": "All six tasks re-run on a new job cluster, because repair always starts the whole DAG again so that results stay consistent across tasks",
         "es_correcta": false,
-        "explicacion": "Repair re-runs each unsuccessful task from the beginning. Lakeflow Jobs does not make tasks idempotent."
+        "explicacion": "Successful tasks and the tasks that depend on them are not re-run. Only shared job clusters get a new versioned cluster for the repair."
       }
     ],
     "tags": [
@@ -240,11 +240,6 @@
     "pregunta": "A Gold job must run only after BOTH `sales.silver.orders` and `sales.silver.returns` have received new commits. The two Silver tables are written by different teams on unpredictable schedules, and the data engineer wants no always-on compute and no polling notebooks. Both tables are Unity Catalog managed Delta tables. The job's run-as service principal has `SELECT` on both tables.\n\nWhich trigger configuration BEST meets the requirement?",
     "opciones": [
       {
-        "texto_opcion": "A table update trigger monitoring both tables with Trigger when set to Any table updated",
-        "es_correcta": false,
-        "explicacion": "Any fires on the first table that commits, so the job could run with only orders or only returns refreshed, violating the both-updated requirement."
-      },
-      {
         "texto_opcion": "A file arrival trigger on the storage paths of the two tables' managed locations",
         "es_correcta": false,
         "explicacion": "File arrival triggers watch volumes or external locations for new files; the documented limitation is that the monitored path must not contain external tables or managed locations of catalogs and schemas."
@@ -253,6 +248,11 @@
         "texto_opcion": "A table update trigger monitoring both tables with Trigger when set to All tables updated",
         "es_correcta": true,
         "explicacion": "Table update triggers monitor UC Delta tables (and MVs/STs) for commits and, when several tables are selected, can fire only when all of them are updated. They cost nothing beyond the cloud provider listing costs, so no compute runs while waiting."
+      },
+      {
+        "texto_opcion": "A table update trigger monitoring both tables with Trigger when set to Any table updated",
+        "es_correcta": false,
+        "explicacion": "Any fires on the first table that commits, so the job could run with only orders or only returns refreshed, violating the both-updated requirement."
       },
       {
         "texto_opcion": "A continuous trigger whose first task checks the latest version of each table and exits early",
@@ -279,11 +279,6 @@
         "explicacion": "Task values let a task set a key-value pair that subsequent tasks in the same job run read by task name and key."
       },
       {
-        "texto_opcion": "Write the value to a temporary view in `validate` and query that view from `publish`",
-        "es_correcta": false,
-        "explicacion": "Temporary views are scoped to a Spark session and are not shared between tasks."
-      },
-      {
         "texto_opcion": "Store the value in a Python global variable in `validate` and import it in `publish`",
         "es_correcta": false,
         "explicacion": "Each task runs in its own process, so Python variables are not shared across tasks."
@@ -292,6 +287,11 @@
         "texto_opcion": "Set it as a job parameter from inside `validate` with `dbutils.widgets.text()` so `publish` reads it",
         "es_correcta": false,
         "explicacion": "Widgets read parameters; a running task cannot change job parameters for other tasks."
+      },
+      {
+        "texto_opcion": "Write the value to a temporary view in `validate` and query that view from `publish`",
+        "es_correcta": false,
+        "explicacion": "Temporary views are scoped to a Spark session and are not shared between tasks."
       }
     ],
     "tags": [
@@ -307,9 +307,9 @@
     "pregunta": "A platform engineer must change only `max_concurrent_runs` of production job `8812` from a CI pipeline using the Databricks CLI. The job's tasks, schedule and notifications are maintained by other teams, and the CI step should not need to know them. Which command should CI run?",
     "opciones": [
       {
-        "texto_opcion": "`databricks jobs update 8812 --json '{\"new_settings\": {\"max_concurrent_runs\": 3}}'`",
-        "es_correcta": true,
-        "explicacion": "The update operation adds, changes or removes only the specified fields and leaves the others as they are."
+        "texto_opcion": "`databricks jobs create --json ...` with the existing job ID and the new setting",
+        "es_correcta": false,
+        "explicacion": "Create always makes a new job; it does not patch an existing one."
       },
       {
         "texto_opcion": "`databricks jobs reset 8812 --json ...` with a body containing only `max_concurrent_runs`",
@@ -317,14 +317,14 @@
         "explicacion": "Reset overwrites all job settings with the body, so omitted settings such as tasks and schedule would be lost."
       },
       {
-        "texto_opcion": "`databricks jobs create --json ...` with the existing job ID and the new setting",
-        "es_correcta": false,
-        "explicacion": "Create always makes a new job; it does not patch an existing one."
-      },
-      {
         "texto_opcion": "`databricks jobs repair-run 8812`",
         "es_correcta": false,
         "explicacion": "Repair re-runs failed tasks of a run; it does not change job settings."
+      },
+      {
+        "texto_opcion": "`databricks jobs update 8812 --json '{\"new_settings\": {\"max_concurrent_runs\": 3}}'`",
+        "es_correcta": true,
+        "explicacion": "The update operation adds, changes or removes only the specified fields and leaves the others as they are."
       }
     ],
     "tags": [
@@ -341,6 +341,11 @@
     "pregunta": "A job with five classic-compute notebook tasks gives each task its own new job cluster, and the run spends a lot of time starting clusters. The tasks have similar resource needs. What should the engineer change?",
     "opciones": [
       {
+        "texto_opcion": "Share one job cluster across several different jobs so it is already running",
+        "es_correcta": false,
+        "explicacion": "A shared job cluster is scoped to a single job run and cannot be used by other jobs."
+      },
+      {
         "texto_opcion": "Define one job cluster in the job and have all five tasks use it, so it starts once per run",
         "es_correcta": true,
         "explicacion": "Job compute configured in a job is available to all tasks; a shared job cluster starts with the first task that uses it and terminates after the last."
@@ -349,11 +354,6 @@
         "texto_opcion": "Use an all-purpose cluster that stays on all day and attach every task to it",
         "es_correcta": false,
         "explicacion": "All-purpose compute is billed at a higher rate and keeps running between runs."
-      },
-      {
-        "texto_opcion": "Share one job cluster across several different jobs so it is already running",
-        "es_correcta": false,
-        "explicacion": "A shared job cluster is scoped to a single job run and cannot be used by other jobs."
       },
       {
         "texto_opcion": "Increase each task's retry count so clusters are reused when tasks are retried",
@@ -374,11 +374,6 @@
     "pregunta": "A team keeps job definitions as JSON files in Git and wants a shell script to create the job in a new workspace from `job.json` without using the UI. Which command should the script run?",
     "opciones": [
       {
-        "texto_opcion": "`databricks jobs create --json @job.json`",
-        "es_correcta": true,
-        "explicacion": "`jobs create` creates a new job; `--json` accepts an inline JSON string or `@path` to a file with the request body."
-      },
-      {
         "texto_opcion": "`databricks jobs run-now --json @job.json`",
         "es_correcta": false,
         "explicacion": "`run-now` triggers a run of an existing job; it does not create one."
@@ -392,6 +387,11 @@
         "texto_opcion": "`databricks jobs get --json @job.json`",
         "es_correcta": false,
         "explicacion": "`jobs get` reads an existing job's settings."
+      },
+      {
+        "texto_opcion": "`databricks jobs create --json @job.json`",
+        "es_correcta": true,
+        "explicacion": "`jobs create` creates a new job; `--json` accepts an inline JSON string or `@path` to a file with the request body."
       }
     ],
     "tags": [
@@ -442,6 +442,11 @@
     "pregunta": "User A created a production job that reads restricted HR tables. An operations group must be able to start and cancel runs of this job but must not edit its tasks. The job must keep working if user A leaves the company, and operators should not need any grants on the HR tables.\n\nWhich configuration BEST satisfies these requirements?",
     "opciones": [
       {
+        "texto_opcion": "Set Run as to the operations group, and grant that group CAN VIEW on the job and SELECT on the HR tables",
+        "es_correcta": false,
+        "explicacion": "Operators would then need the HR grants themselves, and CAN VIEW does not allow triggering or cancelling runs."
+      },
+      {
         "texto_opcion": "Grant the operations group IS OWNER on the job so that runs they start use their own identity",
         "es_correcta": false,
         "explicacion": "Ownership does not decide the run identity: runs use the Run as identity regardless of who owns or triggers the job. An owner can also edit the job's tasks, which the requirement forbids."
@@ -455,11 +460,6 @@
         "texto_opcion": "Keep user A as Run as, and grant the operations group CAN MANAGE so that they can restart and fix runs if user A leaves",
         "es_correcta": false,
         "explicacion": "The job would still break when user A leaves, and CAN MANAGE lets the group edit tasks, which effectively lets them run arbitrary code as the Run as identity."
-      },
-      {
-        "texto_opcion": "Set Run as to the operations group, and grant that group CAN VIEW on the job and SELECT on the HR tables",
-        "es_correcta": false,
-        "explicacion": "Operators would then need the HR grants themselves, and CAN VIEW does not allow triggering or cancelling runs."
       }
     ],
     "tags": [
@@ -476,14 +476,9 @@
     "pregunta": "A job is triggered by an external scheduler through the API every 15 minutes. Occasionally a run takes 25 minutes, and the run history then shows the next run as Skipped. The job was created in 2023 through the API, keeps the default maximum concurrent runs of 1, and its runs must never overlap because they update the same table.\n\nWhat should the engineer change so that no trigger is lost?",
     "opciones": [
       {
-        "texto_opcion": "Set a Timeout of 15 minutes on the job so a slow run is cancelled before the next trigger arrives",
-        "es_correcta": false,
-        "explicacion": "Timing out the slow run marks it Timed Out and abandons its work; it does not preserve the run that was skipped."
-      },
-      {
-        "texto_opcion": "Switch the job to a Continuous trigger so that each run starts as soon as the previous one completes",
-        "es_correcta": false,
-        "explicacion": "Continuous runs restart back to back regardless of the external schedule; it changes the cadence rather than preserving the scheduler's triggers."
+        "texto_opcion": "Enable queueing for the job so that a run that hits the concurrency limit waits until the active run finishes",
+        "es_correcta": true,
+        "explicacion": "With queueing enabled, a run that cannot start because of the job's concurrency limit is queued (for up to 48 hours) instead of skipped; keeping max concurrent runs at 1 preserves non-overlap."
       },
       {
         "texto_opcion": "Raise maximum concurrent runs to 2 so the overlapping trigger can start immediately alongside the active run",
@@ -491,9 +486,14 @@
         "explicacion": "That allows overlapping runs on the same table, which the requirement forbids."
       },
       {
-        "texto_opcion": "Enable queueing for the job so that a run that hits the concurrency limit waits until the active run finishes",
-        "es_correcta": true,
-        "explicacion": "With queueing enabled, a run that cannot start because of the job's concurrency limit is queued (for up to 48 hours) instead of skipped; keeping max concurrent runs at 1 preserves non-overlap."
+        "texto_opcion": "Switch the job to a Continuous trigger so that each run starts as soon as the previous one completes",
+        "es_correcta": false,
+        "explicacion": "Continuous runs restart back to back regardless of the external schedule; it changes the cadence rather than preserving the scheduler's triggers."
+      },
+      {
+        "texto_opcion": "Set a Timeout of 15 minutes on the job so a slow run is cancelled before the next trigger arrives",
+        "es_correcta": false,
+        "explicacion": "Timing out the slow run marks it Timed Out and abandons its work; it does not preserve the run that was skipped."
       }
     ],
     "tags": [
@@ -516,6 +516,11 @@
         "explicacion": "Python script tasks take JSON-array parameters, and job parameters are not pushed down automatically to such tasks; they must be referenced explicitly with the dynamic value reference `{{job.parameters.<name>}}`."
       },
       {
+        "texto_opcion": "Add a task parameter `env` with value `prod` to the script task, since task values override job parameters",
+        "es_correcta": false,
+        "explicacion": "Python script tasks do not take key-value parameters, and for key-value tasks a job parameter actually takes precedence over a task parameter with the same key."
+      },
+      {
         "texto_opcion": "Reference it in the array as `\"{{tasks.env.values.env}}\"`, which resolves job-level values for any task type",
         "es_correcta": false,
         "explicacion": "`{{tasks.<task_name>.values.<key>}}` references task values set by an upstream task with `dbutils.jobs.taskValues.set()`, not job parameters."
@@ -524,11 +529,6 @@
         "texto_opcion": "Read it in the script with `dbutils.widgets.get(\"env\")`, as job parameters are pushed down to every task type",
         "es_correcta": false,
         "explicacion": "Automatic pushdown applies only to tasks that take key-value parameters, such as notebooks; JSON-array tasks receive command-line arguments."
-      },
-      {
-        "texto_opcion": "Add a task parameter `env` with value `prod` to the script task, since task values override job parameters",
-        "es_correcta": false,
-        "explicacion": "Python script tasks do not take key-value parameters, and for key-value tasks a job parameter actually takes precedence over a task parameter with the same key."
       }
     ],
     "tags": [
@@ -546,11 +546,6 @@
     "pregunta": "A Lakeflow pipeline must run every night right after a notebook task that lands raw files, and a notebook task that sends a summary must run after the pipeline. How should the engineer orchestrate this?",
     "opciones": [
       {
-        "texto_opcion": "One job: the landing notebook task, then a pipeline task, then the summary notebook task depending on it",
-        "es_correcta": true,
-        "explicacion": "Jobs support a pipeline task type, so a pipeline update can be one step in a job's task graph."
-      },
-      {
         "texto_opcion": "Call the pipeline's notebook from the landing notebook with `%run`",
         "es_correcta": false,
         "explicacion": "Pipeline source code must run in the pipeline; `%run` would execute it as ordinary notebook code."
@@ -559,6 +554,11 @@
         "texto_opcion": "Schedule the pipeline on its own and run both notebooks in a separate job at fixed times",
         "es_correcta": false,
         "explicacion": "Separate schedules do not guarantee ordering between the steps."
+      },
+      {
+        "texto_opcion": "One job: the landing notebook task, then a pipeline task, then the summary notebook task depending on it",
+        "es_correcta": true,
+        "explicacion": "Jobs support a pipeline task type, so a pipeline update can be one step in a job's task graph."
       },
       {
         "texto_opcion": "Set the pipeline to continuous mode so that it is always ready right after the landing notebook",
@@ -579,16 +579,6 @@
     "pregunta": "A job has a retry policy of 3 retries on its `load_bronze` task. On-call engineers complain that they are paged only after all retries fail, but they want an alert every time `load_bronze` fails, even if a later retry succeeds. Job-level Failure notifications are currently configured to PagerDuty.\n\nWhat should the data engineer configure?",
     "opciones": [
       {
-        "texto_opcion": "A job-level Duration Warning threshold equal to the normal task runtime, which fires whenever a retry extends the run",
-        "es_correcta": false,
-        "explicacion": "A duration warning fires when the run exceeds a configured threshold; it is not an alert for each failed attempt and could fire for slow successful runs."
-      },
-      {
-        "texto_opcion": "A job-level Success notification, since runs that eventually succeed after retries end as Succeeded with failures",
-        "es_correcta": false,
-        "explicacion": "A Success notification would alert on every successful run, and a run where a retry later succeeds is not necessarily in the Succeeded with failures state."
-      },
-      {
         "texto_opcion": "A job-level Start notification, which fires each time a failed task is retried within the same run",
         "es_correcta": false,
         "explicacion": "Start notifications are sent when a run starts, not when a task inside the run is retried."
@@ -597,6 +587,16 @@
         "texto_opcion": "A task-level notification on `load_bronze` for Failure, without selecting Mute notifications until the last retry",
         "es_correcta": true,
         "explicacion": "Job-level notifications aren't sent when failed tasks are retried; to be notified after every failed task attempt, configure task notifications."
+      },
+      {
+        "texto_opcion": "A job-level Success notification, since runs that eventually succeed after retries end as Succeeded with failures",
+        "es_correcta": false,
+        "explicacion": "A Success notification would alert on every successful run, and a run where a retry later succeeds is not necessarily in the Succeeded with failures state."
+      },
+      {
+        "texto_opcion": "A job-level Duration Warning threshold equal to the normal task runtime, which fires whenever a retry extends the run",
+        "es_correcta": false,
+        "explicacion": "A duration warning fires when the run exceeds a configured threshold; it is not an alert for each failed attempt and could fire for slow successful runs."
       }
     ],
     "tags": [
@@ -613,14 +613,14 @@
     "pregunta": "A task that reads from an external API occasionally fails because of short network glitches; rerunning it a few minutes later always works. The job runs on classic job compute. What should the engineer configure?",
     "opciones": [
       {
+        "texto_opcion": "A Duration Warning notification on the task for long runs",
+        "es_correcta": false,
+        "explicacion": "A notification alerts on long runs but does not re-run the task."
+      },
+      {
         "texto_opcion": "A retry policy on the task, with a number of retries and a delay between attempts",
         "es_correcta": true,
         "explicacion": "Task retry policies re-run a failed task automatically; on most classic configurations tasks are not retried by default."
-      },
-      {
-        "texto_opcion": "A timeout on the task equal to its normal runtime so stuck calls end early",
-        "es_correcta": false,
-        "explicacion": "A timeout stops slow runs; it does not retry failed ones."
       },
       {
         "texto_opcion": "Maximum concurrent runs of 2 so a second run can start while the first fails",
@@ -628,9 +628,9 @@
         "explicacion": "Concurrency allows overlapping runs; it does not retry a failed task."
       },
       {
-        "texto_opcion": "A Duration Warning notification on the task for long runs",
+        "texto_opcion": "A timeout on the task equal to its normal runtime so stuck calls end early",
         "es_correcta": false,
-        "explicacion": "A notification alerts on long runs but does not re-run the task."
+        "explicacion": "A timeout stops slow runs; it does not retry failed ones."
       }
     ],
     "tags": [
@@ -651,6 +651,11 @@
         "explicacion": "Serverless auto-optimization is enabled by default and may retry failed tasks; for workloads that must execute at most once, Databricks documents turning it off in the retry policy."
       },
       {
+        "texto_opcion": "Switch the job to standard performance mode, which runs serverless tasks without retries",
+        "es_correcta": false,
+        "explicacion": "Performance mode trades startup latency for DBU cost; it does not control auto-optimization retries."
+      },
+      {
         "texto_opcion": "Enable queueing with maximum concurrent runs of 1, so a retried attempt waits instead of running again",
         "es_correcta": false,
         "explicacion": "Queueing applies to whole runs that exceed concurrency limits; auto-optimization retries are attempts inside the same run, so they still execute."
@@ -659,11 +664,6 @@
         "texto_opcion": "Set the task retry policy to 0 retries; once an explicit value is configured, serverless auto-optimization no longer applies",
         "es_correcta": false,
         "explicacion": "Auto-optimization retries are controlled by the separate auto-optimization checkbox, so an explicit retry count does not disable them."
-      },
-      {
-        "texto_opcion": "Switch the job to standard performance mode, which runs serverless tasks without retries",
-        "es_correcta": false,
-        "explicacion": "Performance mode trades startup latency for DBU cost; it does not control auto-optimization retries."
       }
     ],
     "tags": [
@@ -681,14 +681,14 @@
     "pregunta": "A nightly job normally takes 40 minutes. The team wants a Slack alert when a run passes 60 minutes, and the run must be stopped and reported as failed by the scheduler if it reaches 2 hours. A Slack system destination already exists.\n\nWhich configuration meets both requirements?",
     "opciones": [
       {
-        "texto_opcion": "Set the Timeout to 60 minutes and add a Failure notification to Slack, then rely on a retry to reach 2 hours",
-        "es_correcta": false,
-        "explicacion": "A 60-minute timeout would stop healthy-but-slow runs at 60 minutes instead of just alerting, and the timeout applies to each retry."
-      },
-      {
         "texto_opcion": "Set a 60-minute Warning and add a Duration Warning notification; the scheduler cancels the run automatically at twice the warning value",
         "es_correcta": false,
         "explicacion": "There is no automatic cancellation at a multiple of the warning; a maximum duration requires the Timeout field."
+      },
+      {
+        "texto_opcion": "Set the run duration Warning to 60 minutes and Timeout to 120 minutes, plus a Duration Warning notification to Slack",
+        "es_correcta": true,
+        "explicacion": "The Warning threshold defines the expected completion time and raises a duration event that Duration Warning notifications send; the Timeout field sets the maximum, after which the run is marked Timed Out."
       },
       {
         "texto_opcion": "Set the run duration Warning to 120 minutes and add a Streaming backlog notification for the 60-minute alert",
@@ -696,9 +696,9 @@
         "explicacion": "Streaming backlog notifications relate to streaming source backlog metrics, not elapsed run time, and a warning does not stop the run."
       },
       {
-        "texto_opcion": "Set the run duration Warning to 60 minutes and Timeout to 120 minutes, plus a Duration Warning notification to Slack",
-        "es_correcta": true,
-        "explicacion": "The Warning threshold defines the expected completion time and raises a duration event that Duration Warning notifications send; the Timeout field sets the maximum, after which the run is marked Timed Out."
+        "texto_opcion": "Set the Timeout to 60 minutes and add a Failure notification to Slack, then rely on a retry to reach 2 hours",
+        "es_correcta": false,
+        "explicacion": "A 60-minute timeout would stop healthy-but-slow runs at 60 minutes instead of just alerting, and the timeout applies to each retry."
       }
     ],
     "tags": [
@@ -716,16 +716,6 @@
     "pregunta": "A CI pipeline currently uses `databricks jobs submit` to run an integration-test notebook on serverless compute. The QA lead now wants these runs to appear in the job's run history in the UI, benefit from serverless auto-optimization on failure, and let CI read the value the notebook returns with `dbutils.notebook.exit()`.\n\nWhich approach meets all three needs?",
     "opciones": [
       {
-        "texto_opcion": "Keep `jobs submit`, then call `databricks jobs export-run --views-to-export CODE` to retrieve the exit value",
-        "es_correcta": false,
-        "explicacion": "`export-run` exports views of the run (code or dashboards); the notebook exit value is retrieved with `get-run-output`, and the first two needs remain unmet."
-      },
-      {
-        "texto_opcion": "Define a saved job and start it with `databricks jobs repair-run` so the CLI waits and prints the exit value",
-        "es_correcta": false,
-        "explicacion": "`repair-run` re-runs tasks of an existing finished run; it does not start new runs or print notebook exit values."
-      },
-      {
         "texto_opcion": "Define a saved job, start it with `databricks jobs run-now`, and read the value with `jobs get-run-output`",
         "es_correcta": true,
         "explicacion": "Submitted runs are not saved, do not show in the UI and are not auto-optimized; `get-run-output` returns the value a notebook task passes to `dbutils.notebook.exit()`."
@@ -734,6 +724,16 @@
         "texto_opcion": "Keep `jobs submit` and add `--run-name`, which registers the one-time run in the job list and enables retries",
         "es_correcta": false,
         "explicacion": "`--run-name` only names the one-time run; submitted runs are still not saved as a job and do not retry."
+      },
+      {
+        "texto_opcion": "Keep `jobs submit`, then call `databricks jobs export-run --views-to-export CODE` to retrieve the exit value",
+        "es_correcta": false,
+        "explicacion": "`export-run` exports views of the run (code or dashboards); the notebook exit value is retrieved with `get-run-output`, and the first two needs remain unmet."
+      },
+      {
+        "texto_opcion": "Define a saved job and start it with `databricks jobs repair-run` so the CLI waits and prints the exit value",
+        "es_correcta": false,
+        "explicacion": "`repair-run` re-runs tasks of an existing finished run; it does not start new runs or print notebook exit values."
       }
     ],
     "tags": [

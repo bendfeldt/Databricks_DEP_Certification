@@ -3,6 +3,16 @@
     "pregunta": "Analysts in group `bi_readers` must query only tables in `sales.gold`. Which grants follow least privilege?",
     "opciones": [
       {
+        "texto_opcion": "`GRANT USE CATALOG ON CATALOG sales TO bi_readers; GRANT USE SCHEMA, SELECT ON SCHEMA sales.gold TO bi_readers;`",
+        "es_correcta": true,
+        "explicacion": "USE CATALOG and USE SCHEMA let them reach the schema; SELECT at the schema covers current and future tables there, and nothing else."
+      },
+      {
+        "texto_opcion": "`GRANT ALL PRIVILEGES ON SCHEMA sales.gold TO bi_readers` plus `GRANT USE CATALOG ON CATALOG sales`",
+        "es_correcta": false,
+        "explicacion": "ALL PRIVILEGES includes MODIFY, CREATE TABLE and more; far beyond reading."
+      },
+      {
         "texto_opcion": "`ALTER SCHEMA sales.gold OWNER TO bi_readers` so the group can read every table in the schema",
         "es_correcta": false,
         "explicacion": "Ownership grants full control, far beyond reading."
@@ -11,16 +21,6 @@
         "texto_opcion": "`GRANT USE CATALOG, SELECT ON CATALOG sales TO bi_readers` so SELECT is inherited by all schemas",
         "es_correcta": false,
         "explicacion": "SELECT at catalog level covers every schema in `sales`, and USE SCHEMA is still missing."
-      },
-      {
-        "texto_opcion": "`GRANT ALL PRIVILEGES ON SCHEMA sales.gold TO bi_readers` plus `GRANT USE CATALOG ON CATALOG sales`",
-        "es_correcta": false,
-        "explicacion": "ALL PRIVILEGES includes MODIFY, CREATE TABLE and more; far beyond reading."
-      },
-      {
-        "texto_opcion": "`GRANT USE CATALOG ON CATALOG sales TO bi_readers; GRANT USE SCHEMA, SELECT ON SCHEMA sales.gold TO bi_readers;`",
-        "es_correcta": true,
-        "explicacion": "USE CATALOG and USE SCHEMA let them reach the schema; SELECT at the schema covers current and future tables there, and nothing else."
       }
     ],
     "tags": [
@@ -37,11 +37,6 @@
     "pregunta": "About 40 analysts join or leave the finance team each quarter, and auditors review who can read `finance.gold`. Today, each analyst gets individual GRANTs, and a workspace-local group `fin_analysts` was also created in one workspace.\n\nWhich approach is most maintainable and works with Unity Catalog?",
     "opciones": [
       {
-        "texto_opcion": "Grant to the workspace-local group `fin_analysts` and have workspace admins update its membership",
-        "es_correcta": false,
-        "explicacion": "Workspace-local groups cannot be granted access to Unity Catalog data; they must be migrated to account-level groups first."
-      },
-      {
         "texto_opcion": "Keep per-user grants but generate GRANT and REVOKE statements nightly from an HR export",
         "es_correcta": false,
         "explicacion": "This works but multiplies grants per object, makes audits harder, and duplicates what group membership provides."
@@ -55,6 +50,11 @@
         "texto_opcion": "Grant to an account-level group synced from the IdP via SCIM, and manage membership in the IdP",
         "es_correcta": true,
         "explicacion": "Correct. Unity Catalog grants require account-level principals; IdP-managed groups make joiners and leavers a membership change, not a grant change."
+      },
+      {
+        "texto_opcion": "Grant to the workspace-local group `fin_analysts` and have workspace admins update its membership",
+        "es_correcta": false,
+        "explicacion": "Workspace-local groups cannot be granted access to Unity Catalog data; they must be migrated to account-level groups first."
       }
     ],
     "tags": [
@@ -70,24 +70,24 @@
     "pregunta": "A support team must be able to view a production job's runs and trigger or cancel runs, but not edit its definition. Which job permission fits?",
     "opciones": [
       {
-        "texto_opcion": "`IS OWNER` of the job",
-        "es_correcta": false,
-        "explicacion": "Full control."
-      },
-      {
         "texto_opcion": "`CAN MANAGE` on the job",
         "es_correcta": false,
         "explicacion": "Allows editing and permission changes."
       },
       {
-        "texto_opcion": "`CAN VIEW` on the job and its runs",
+        "texto_opcion": "`IS OWNER` of the job",
         "es_correcta": false,
-        "explicacion": "Read-only: can view runs but can't trigger or cancel them."
+        "explicacion": "Full control."
       },
       {
         "texto_opcion": "`CAN MANAGE RUN` on the job",
         "es_correcta": true,
         "explicacion": "Lets users run and cancel runs and view results without changing job settings."
+      },
+      {
+        "texto_opcion": "`CAN VIEW` on the job and its runs",
+        "es_correcta": false,
+        "explicacion": "Read-only: can view runs but can't trigger or cancel them."
       }
     ],
     "tags": [
@@ -104,16 +104,6 @@
     "pregunta": "A production job's creator, who is both owner and Run as user, is leaving the company. The job must keep running with only the Unity Catalog privileges it needs, and the data engineering team must still be able to edit and run it.\n\nWhat should be configured?",
     "opciones": [
       {
-        "texto_opcion": "Keep the creator as Run as and grant the team CAN MANAGE so they can take over the job",
-        "es_correcta": false,
-        "explicacion": "Runs still use the departing user's identity and privileges, so the job breaks once that user is removed."
-      },
-      {
-        "texto_opcion": "Set Run as to a workspace admin's user account so the job never lacks privileges again",
-        "es_correcta": false,
-        "explicacion": "This ties the job to another person and grants far more privileges than the job needs."
-      },
-      {
         "texto_opcion": "Transfer ownership to the `data-eng` group, keeping the creator as Run as, so the job no longer depends on one person",
         "es_correcta": false,
         "explicacion": "Ownership does not change the Run as identity: runs would still use the departing creator's identity and privileges and break when that account is removed."
@@ -122,6 +112,16 @@
         "texto_opcion": "Set Run as to a service principal holding only the needed privileges, and give the team CAN MANAGE on the job",
         "es_correcta": true,
         "explicacion": "Correct. Databricks recommends a service principal as Run as so privileges are separate from ownership and jobs don't break when people leave."
+      },
+      {
+        "texto_opcion": "Set Run as to a workspace admin's user account so the job never lacks privileges again",
+        "es_correcta": false,
+        "explicacion": "This ties the job to another person and grants far more privileges than the job needs."
+      },
+      {
+        "texto_opcion": "Keep the creator as Run as and grant the team CAN MANAGE so they can take over the job",
+        "es_correcta": false,
+        "explicacion": "Runs still use the departing user's identity and privileges, so the job breaks once that user is removed."
       }
     ],
     "tags": [
@@ -138,24 +138,24 @@
     "pregunta": "The `ingest_eng` group must create and populate new tables in `analytics.staging` and read the tables there. It must not be able to create tables in any other schema of the `analytics` catalog, including schemas added later. Which set of grants meets the requirement with the least privilege?",
     "opciones": [
       {
-        "texto_opcion": "`ALL PRIVILEGES` on `analytics.staging` plus `USE CATALOG` on the `analytics` catalog",
-        "es_correcta": false,
-        "explicacion": "This works, but `ALL PRIVILEGES` implies every schema privilege (including new ones Databricks adds later), such as `CREATE FUNCTION` and `CREATE VOLUME`, which is broader than required."
-      },
-      {
-        "texto_opcion": "`USE CATALOG` on `analytics`; `USE SCHEMA`, `CREATE TABLE`, `SELECT` and `MODIFY` on `analytics.staging`",
-        "es_correcta": true,
-        "explicacion": "Creating a table needs `USE CATALOG` on the catalog plus `USE SCHEMA` and `CREATE TABLE` on the schema. Granting `SELECT` and `MODIFY` at the schema level covers current and future tables in that schema only. Databricks recommends granting `CREATE TABLE` at the schema level for least privilege."
-      },
-      {
         "texto_opcion": "`USE SCHEMA`, `CREATE TABLE`, `SELECT` and `MODIFY` on `analytics.staging` only",
         "es_correcta": false,
         "explicacion": "Without `USE CATALOG` on the parent catalog the group cannot work with any object in it. All three levels of privileges are required."
       },
       {
+        "texto_opcion": "`ALL PRIVILEGES` on `analytics.staging` plus `USE CATALOG` on the `analytics` catalog",
+        "es_correcta": false,
+        "explicacion": "This works, but `ALL PRIVILEGES` implies every schema privilege (including new ones Databricks adds later), such as `CREATE FUNCTION` and `CREATE VOLUME`, which is broader than required."
+      },
+      {
         "texto_opcion": "`USE CATALOG`, `USE SCHEMA` and `CREATE TABLE` on `analytics`; `SELECT` and `MODIFY` on `analytics.staging`",
         "es_correcta": false,
         "explicacion": "`CREATE TABLE` granted on the catalog applies to every current and future schema in it, so the group could create tables outside `staging`."
+      },
+      {
+        "texto_opcion": "`USE CATALOG` on `analytics`; `USE SCHEMA`, `CREATE TABLE`, `SELECT` and `MODIFY` on `analytics.staging`",
+        "es_correcta": true,
+        "explicacion": "Creating a table needs `USE CATALOG` on the catalog plus `USE SCHEMA` and `CREATE TABLE` on the schema. Granting `SELECT` and `MODIFY` at the schema level covers current and future tables in that schema only. Databricks recommends granting `CREATE TABLE` at the schema level for least privilege."
       }
     ],
     "tags": [
@@ -173,24 +173,24 @@
     "pregunta": "A table owner runs `GRANT SELECT ON TABLE finance.ledger.entries TO analysts`. Members of `analysts` have no other grants in the `finance` catalog, and their queries on the table still fail with a permission error.\n\nWhat is missing?",
     "opciones": [
       {
-        "texto_opcion": "`USE CATALOG` on `finance` and `USE SCHEMA` on `finance.ledger`, which SELECT requires",
-        "es_correcta": true,
-        "explicacion": "Unity Catalog requires USE CATALOG and USE SCHEMA on the parent objects before a table-level privilege such as SELECT can be exercised."
-      },
-      {
         "texto_opcion": "`ALL PRIVILEGES` on the table, because SELECT alone does not allow running queries",
         "es_correcta": false,
         "explicacion": "SELECT is the privilege for reading a table; ALL PRIVILEGES would over-grant and still not satisfy the missing parent usage privileges."
       },
       {
-        "texto_opcion": "`READ METADATA` on the table, because users must see its metadata before they can query it",
-        "es_correcta": false,
-        "explicacion": "READ METADATA exposes metadata only; it is not a prerequisite for SELECT. The missing pieces are the parent usage privileges."
-      },
-      {
         "texto_opcion": "A restart of the analysts' compute, because new grants apply only to newly started clusters",
         "es_correcta": false,
         "explicacion": "Unity Catalog evaluates privileges at query time; no restart is needed. The error comes from missing USE CATALOG and USE SCHEMA."
+      },
+      {
+        "texto_opcion": "`USE CATALOG` on `finance` and `USE SCHEMA` on `finance.ledger`, which SELECT requires",
+        "es_correcta": true,
+        "explicacion": "Unity Catalog requires USE CATALOG and USE SCHEMA on the parent objects before a table-level privilege such as SELECT can be exercised."
+      },
+      {
+        "texto_opcion": "`READ METADATA` on the table, because users must see its metadata before they can query it",
+        "es_correcta": false,
+        "explicacion": "READ METADATA exposes metadata only; it is not a prerequisite for SELECT. The missing pieces are the parent usage privileges."
       }
     ],
     "tags": [
@@ -207,6 +207,16 @@
     "pregunta": "The production schema `prod.sales` was created by an engineer and is still owned by her personal account. The team wants management of grants on the schema to continue without depending on any one person.\n\nWhat does Databricks recommend?",
     "opciones": [
       {
+        "texto_opcion": "Transfer ownership to the `All account users` group so that anyone can manage it",
+        "es_correcta": false,
+        "explicacion": "Ownership by every user grants full control to the whole organization, the opposite of least privilege."
+      },
+      {
+        "texto_opcion": "Make every team member a metastore admin so anyone can manage the schema's grants",
+        "es_correcta": false,
+        "explicacion": "Metastore admin is far broader than needed and violates least privilege."
+      },
+      {
         "texto_opcion": "Transfer ownership of the schema to a group that is responsible for administering it",
         "es_correcta": true,
         "explicacion": "Databricks recommends assigning ownership of production catalogs and schemas to groups, not individual users, so administration survives staff changes."
@@ -215,16 +225,6 @@
         "texto_opcion": "Keep her as owner and grant the rest of the team SELECT and MODIFY on the schema",
         "es_correcta": false,
         "explicacion": "SELECT and MODIFY give data access, not the ability to manage grants, and the schema still depends on one person."
-      },
-      {
-        "texto_opcion": "Make every team member a metastore admin so anyone can manage the schema's grants",
-        "es_correcta": false,
-        "explicacion": "Metastore admin is far broader than needed and violates least privilege."
-      },
-      {
-        "texto_opcion": "Transfer ownership to the `All account users` group so that anyone can manage it",
-        "es_correcta": false,
-        "explicacion": "Ownership by every user grants full control to the whole organization, the opposite of least privilege."
       }
     ],
     "tags": [
@@ -247,9 +247,9 @@
         "explicacion": "MANAGE lets a principal grant and revoke privileges on an object without owning it, and MANAGE on a catalog is inherited by its children."
       },
       {
-        "texto_opcion": "`ALL PRIVILEGES` on the `marketing` catalog, because it includes the right to grant to others",
+        "texto_opcion": "`USE CATALOG` and `USE SCHEMA` on the catalog, because usage privileges allow granting access to child tables",
         "es_correcta": false,
-        "explicacion": "ALL PRIVILEGES does not include MANAGE, so it does not let the stewards grant or revoke privileges."
+        "explicacion": "Usage privileges only let principals reach objects; they do not allow granting privileges to others."
       },
       {
         "texto_opcion": "Ownership of the `marketing` catalog, because only the owner can grant privileges on child objects",
@@ -257,9 +257,9 @@
         "explicacion": "Ownership is not the only way to grant; MANAGE delegates this ability without transferring ownership, which the owner wants to keep."
       },
       {
-        "texto_opcion": "`USE CATALOG` and `USE SCHEMA` on the catalog, because usage privileges allow granting access to child tables",
+        "texto_opcion": "`ALL PRIVILEGES` on the `marketing` catalog, because it includes the right to grant to others",
         "es_correcta": false,
-        "explicacion": "Usage privileges only let principals reach objects; they do not allow granting privileges to others."
+        "explicacion": "ALL PRIVILEGES does not include MANAGE, so it does not let the stewards grant or revoke privileges."
       }
     ],
     "tags": [
@@ -276,24 +276,24 @@
     "pregunta": "Data scientists must read raw CSV and image files that land under a cloud storage path already registered as an external location. They must not write files there, and governance wants access granted per dataset through Unity Catalog.\n\nWhich approach fits?",
     "opciones": [
       {
-        "texto_opcion": "Create an external volume on the path and grant `READ VOLUME` on it, plus usage privileges on its catalog and schema",
-        "es_correcta": true,
-        "explicacion": "Volumes govern non-tabular files in Unity Catalog; READ VOLUME allows reading files in the volume without write access."
-      },
-      {
-        "texto_opcion": "Grant `READ FILES` and `WRITE FILES` on the external location so they can work with any file under it",
-        "es_correcta": false,
-        "explicacion": "WRITE FILES violates the no-write requirement, and location-level grants are broader than a per-dataset volume."
-      },
-      {
         "texto_opcion": "Grant `ALL PRIVILEGES` on the storage credential used by the external location",
         "es_correcta": false,
         "explicacion": "Granting on the storage credential exposes everything it can reach, including write access; far beyond least privilege."
       },
       {
+        "texto_opcion": "Create an external volume on the path and grant `READ VOLUME` on it, plus usage privileges on its catalog and schema",
+        "es_correcta": true,
+        "explicacion": "Volumes govern non-tabular files in Unity Catalog; READ VOLUME allows reading files in the volume without write access."
+      },
+      {
         "texto_opcion": "Copy the files into a Delta table and grant `MODIFY` on it so they can load new files themselves",
         "es_correcta": false,
         "explicacion": "MODIFY grants write access, which is not allowed, and images and raw files are better governed as files in a volume."
+      },
+      {
+        "texto_opcion": "Grant `READ FILES` and `WRITE FILES` on the external location so they can work with any file under it",
+        "es_correcta": false,
+        "explicacion": "WRITE FILES violates the no-write requirement, and location-level grants are broader than a per-dataset volume."
       }
     ],
     "tags": [
@@ -310,9 +310,9 @@
     "pregunta": "HR analysts may see only the `employee_id`, `department` and `hire_date` columns of `hr.core.employees`, which also holds salary data. They run their queries on a SQL warehouse.\n\nWhat is the least-privilege way to give them access?",
     "opciones": [
       {
-        "texto_opcion": "Create a view with only those columns and grant SELECT on the view plus usage privileges on its catalog and schema",
-        "es_correcta": true,
-        "explicacion": "On SQL warehouses Unity Catalog checks the view owner's permissions on the base table, so users need SELECT only on the view, not on the table."
+        "texto_opcion": "Copy the three columns into a new table every night and grant SELECT on the copy",
+        "es_correcta": false,
+        "explicacion": "A nightly copy adds a stale, duplicated dataset and a job to maintain; a view gives the same restriction without copying data."
       },
       {
         "texto_opcion": "Grant SELECT on `hr.core.employees` and ask analysts not to query the salary column",
@@ -325,9 +325,9 @@
         "explicacion": "On SQL warehouses the view owner's permissions are checked on base tables, so granting the table would needlessly expose salary data."
       },
       {
-        "texto_opcion": "Copy the three columns into a new table every night and grant SELECT on the copy",
-        "es_correcta": false,
-        "explicacion": "A nightly copy adds a stale, duplicated dataset and a job to maintain; a view gives the same restriction without copying data."
+        "texto_opcion": "Create a view with only those columns and grant SELECT on the view plus usage privileges on its catalog and schema",
+        "es_correcta": true,
+        "explicacion": "On SQL warehouses Unity Catalog checks the view owner's permissions on the base table, so users need SELECT only on the view, not on the table."
       }
     ],
     "tags": [
@@ -344,24 +344,24 @@
     "pregunta": "A production job reads a database password from the workspace secret scope `orders_db`. The job runs as the service principal `sp_orders`, which must read the secrets but never change them or the scope's permissions.\n\nWhich secret scope permission should `sp_orders` receive?",
     "opciones": [
       {
-        "texto_opcion": "READ on the `orders_db` scope",
-        "es_correcta": true,
-        "explicacion": "READ lets a principal read and list secrets in the scope without writing to it or modifying its permissions."
-      },
-      {
         "texto_opcion": "WRITE on the `orders_db` scope",
         "es_correcta": false,
         "explicacion": "WRITE also allows writing secrets to the scope, which the job does not need."
       },
       {
-        "texto_opcion": "MANAGE on the `orders_db` scope",
-        "es_correcta": false,
-        "explicacion": "MANAGE allows writing secrets and changing the scope's permissions, far beyond what the job needs."
+        "texto_opcion": "READ on the `orders_db` scope",
+        "es_correcta": true,
+        "explicacion": "READ lets a principal read and list secrets in the scope without writing to it or modifying its permissions."
       },
       {
         "texto_opcion": "READ on each individual secret in the scope",
         "es_correcta": false,
         "explicacion": "Workspace secret scope permissions apply to the whole scope; there is no secret-level access control."
+      },
+      {
+        "texto_opcion": "MANAGE on the `orders_db` scope",
+        "es_correcta": false,
+        "explicacion": "MANAGE allows writing secrets and changing the scope's permissions, far beyond what the job needs."
       }
     ],
     "tags": [
@@ -378,14 +378,14 @@
     "pregunta": "A data engineer created the service principal `sp_orders` and wants to set it as the Run as identity of a job she owns, but it does not appear in the Run as selector.\n\nWhat should a workspace admin do, following least privilege?",
     "opciones": [
       {
-        "texto_opcion": "Grant her the Service Principal User role on `sp_orders`",
-        "es_correcta": true,
-        "explicacion": "The Service Principal User role allows a user to run jobs as the service principal; creating the principal does not grant this role automatically."
-      },
-      {
         "texto_opcion": "Grant her workspace admin rights so she can set any identity as Run as",
         "es_correcta": false,
         "explicacion": "Workspace admin is far broader than needed; the Service Principal User role on that one principal is enough."
+      },
+      {
+        "texto_opcion": "Grant the Service Principal User role on `sp_orders` to the workspace `users` group",
+        "es_correcta": false,
+        "explicacion": "This would let every workspace user run jobs as the principal; Databricks recommends granting the role only to those who need it."
       },
       {
         "texto_opcion": "Grant her the Service Principal Manager role on `sp_orders`",
@@ -393,9 +393,9 @@
         "explicacion": "Service Principal Managers do not inherit the Service Principal User role, so this does not let her run jobs as the principal."
       },
       {
-        "texto_opcion": "Grant the Service Principal User role on `sp_orders` to the workspace `users` group",
-        "es_correcta": false,
-        "explicacion": "This would let every workspace user run jobs as the principal; Databricks recommends granting the role only to those who need it."
+        "texto_opcion": "Grant her the Service Principal User role on `sp_orders`",
+        "es_correcta": true,
+        "explicacion": "The Service Principal User role allows a user to run jobs as the service principal; creating the principal does not grant this role automatically."
       }
     ],
     "tags": [
@@ -412,9 +412,9 @@
     "pregunta": "Analysts must attach their notebooks to a shared all-purpose cluster and view its Spark UI. They must not start, restart, terminate, edit or resize the cluster.\n\nWhich compute permission should they receive?",
     "opciones": [
       {
-        "texto_opcion": "CAN ATTACH TO",
-        "es_correcta": true,
-        "explicacion": "CAN ATTACH TO allows attaching notebooks and viewing the Spark UI and metrics, without starting, terminating or editing the compute."
+        "texto_opcion": "CAN MANAGE",
+        "es_correcta": false,
+        "explicacion": "CAN MANAGE allows editing, resizing and changing permissions; far more than needed."
       },
       {
         "texto_opcion": "CAN RESTART",
@@ -422,14 +422,14 @@
         "explicacion": "CAN RESTART additionally allows starting, restarting and terminating the cluster, which the analysts must not do."
       },
       {
-        "texto_opcion": "CAN MANAGE",
-        "es_correcta": false,
-        "explicacion": "CAN MANAGE allows editing, resizing and changing permissions; far more than needed."
-      },
-      {
         "texto_opcion": "CAN VIEW",
         "es_correcta": false,
         "explicacion": "CAN VIEW does not allow attaching notebooks to the cluster."
+      },
+      {
+        "texto_opcion": "CAN ATTACH TO",
+        "es_correcta": true,
+        "explicacion": "CAN ATTACH TO allows attaching notebooks and viewing the Spark UI and metrics, without starting, terminating or editing the compute."
       }
     ],
     "tags": [
@@ -455,14 +455,14 @@
         "explicacion": "CAN VIEW allows viewing details, Spark UI and driver logs, but not starting or stopping pipeline updates."
       },
       {
-        "texto_opcion": "CAN MANAGE",
-        "es_correcta": false,
-        "explicacion": "CAN MANAGE additionally allows deleting the pipeline and modifying its permissions."
-      },
-      {
         "texto_opcion": "IS OWNER",
         "es_correcta": false,
         "explicacion": "IS OWNER gives full control of the pipeline, including editing settings, deleting it and modifying permissions."
+      },
+      {
+        "texto_opcion": "CAN MANAGE",
+        "es_correcta": false,
+        "explicacion": "CAN MANAGE additionally allows deleting the pipeline and modifying its permissions."
       }
     ],
     "tags": [
@@ -478,6 +478,11 @@
     "pregunta": "A platform reliability team must watch query activity on a shared SQL warehouse: they need to see all users' queries and the monitoring tab, and be able to start the warehouse when it is stopped. They must not be able to stop, edit, or delete it. Analysts on the same warehouse should only run their own queries. Which permissions fit?",
     "opciones": [
       {
+        "texto_opcion": "CAN MANAGE for the reliability team and CAN USE for the analysts",
+        "es_correcta": false,
+        "explicacion": "CAN MANAGE also lets the team stop, edit and delete the warehouse and modify permissions, which exceeds the requirement."
+      },
+      {
         "texto_opcion": "CAN VIEW for the reliability team and CAN MONITOR for the analysts",
         "es_correcta": false,
         "explicacion": "CAN VIEW cannot start the warehouse, and CAN MONITOR would let analysts see everyone's queries."
@@ -486,11 +491,6 @@
         "texto_opcion": "CAN MONITOR for the reliability team and CAN USE for the analysts",
         "es_correcta": true,
         "explicacion": "CAN MONITOR can start the warehouse, run queries, view warehouse queries and the monitoring tab, but cannot stop, edit or delete it. CAN USE can start it and run queries but cannot view other users' warehouse queries or the monitoring tab."
-      },
-      {
-        "texto_opcion": "CAN MANAGE for the reliability team and CAN USE for the analysts",
-        "es_correcta": false,
-        "explicacion": "CAN MANAGE also lets the team stop, edit and delete the warehouse and modify permissions, which exceeds the requirement."
       },
       {
         "texto_opcion": "CAN USE for both groups, since CAN USE already includes the monitoring tab",
@@ -511,24 +511,24 @@
     "pregunta": "Data engineers must create external tables only under the `s3://raw-landing/finance/` path, which is registered as an external location that uses a broader storage credential.\n\nWhere should the `CREATE EXTERNAL TABLE` privilege be granted?",
     "opciones": [
       {
-        "texto_opcion": "On the external location, because it is scoped to that path",
-        "es_correcta": true,
-        "explicacion": "Databricks recommends granting CREATE EXTERNAL TABLE on an external location rather than on a storage credential, since a location is scoped to a path."
-      },
-      {
         "texto_opcion": "On the storage credential, because it holds the cloud credentials the tables use",
         "es_correcta": false,
         "explicacion": "A storage credential can cover many paths; granting on it allows external tables wherever the credential reaches."
       },
       {
-        "texto_opcion": "On the metastore, so the engineers can create external tables in any registered location",
-        "es_correcta": false,
-        "explicacion": "A metastore-level grant is far broader than the single path required."
-      },
-      {
         "texto_opcion": "On the target schema only, because CREATE TABLE there also covers external storage paths",
         "es_correcta": false,
         "explicacion": "CREATE TABLE on a schema does not authorize using a cloud storage path; access to the path is governed by the external location."
+      },
+      {
+        "texto_opcion": "On the external location, because it is scoped to that path",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends granting CREATE EXTERNAL TABLE on an external location rather than on a storage credential, since a location is scoped to a path."
+      },
+      {
+        "texto_opcion": "On the metastore, so the engineers can create external tables in any registered location",
+        "es_correcta": false,
+        "explicacion": "A metastore-level grant is far broader than the single path required."
       }
     ],
     "tags": [
@@ -544,9 +544,9 @@
     "pregunta": "All workspaces share one metastore. The `prod` catalog must be reachable only from the production workspace and, read-only, from a reporting workspace. Developers who hold grants on `prod` must not reach it from the dev workspace.\n\nWhat should the team configure?",
     "opciones": [
       {
-        "texto_opcion": "Workspace-catalog binding for `prod`: production workspace read-write, reporting workspace read-only",
-        "es_correcta": true,
-        "explicacion": "Binding limits which workspaces can access a catalog regardless of user grants, and each binding can be read-only."
+        "texto_opcion": "Grant `BROWSE` instead of `SELECT` on `prod` to everyone who uses the reporting workspace",
+        "es_correcta": false,
+        "explicacion": "BROWSE only allows discovering metadata, so reporting could not query, and it does not block the dev workspace."
       },
       {
         "texto_opcion": "Revoke `USE CATALOG` from developers only while they are logged in to the dev workspace",
@@ -554,14 +554,14 @@
         "explicacion": "Unity Catalog grants are not per-workspace; binding the catalog to workspaces is how workspace-level isolation is enforced."
       },
       {
+        "texto_opcion": "Workspace-catalog binding for `prod`: production workspace read-write, reporting workspace read-only",
+        "es_correcta": true,
+        "explicacion": "Binding limits which workspaces can access a catalog regardless of user grants, and each binding can be read-only."
+      },
+      {
         "texto_opcion": "Create a separate metastore for each workspace in the same region and copy `prod`",
         "es_correcta": false,
         "explicacion": "Databricks supports one metastore per region; isolation between workspaces is done with catalog bindings."
-      },
-      {
-        "texto_opcion": "Grant `BROWSE` instead of `SELECT` on `prod` to everyone who uses the reporting workspace",
-        "es_correcta": false,
-        "explicacion": "BROWSE only allows discovering metadata, so reporting could not query, and it does not block the dev workspace."
       }
     ],
     "tags": [
@@ -578,14 +578,14 @@
     "pregunta": "A governance team wrote the SQL UDF `ref.utils.normalize_phone` in Unity Catalog. Analysts must be able to call it in their queries but must not be able to change or drop it.\n\nWhich privilege should the analysts receive on the function, in addition to usage privileges on its catalog and schema?",
     "opciones": [
       {
-        "texto_opcion": "`EXECUTE`",
-        "es_correcta": true,
-        "explicacion": "EXECUTE lets a principal invoke a Unity Catalog function without the ability to modify or drop it."
-      },
-      {
         "texto_opcion": "`MANAGE`",
         "es_correcta": false,
         "explicacion": "MANAGE allows managing privileges, renaming and dropping the function, which the analysts must not do."
+      },
+      {
+        "texto_opcion": "`ALL PRIVILEGES`",
+        "es_correcta": false,
+        "explicacion": "ALL PRIVILEGES grants every privilege on the function; EXECUTE is all that is needed to call it."
       },
       {
         "texto_opcion": "`SELECT`",
@@ -593,9 +593,9 @@
         "explicacion": "SELECT applies to tables, views and materialized views; functions are invoked with EXECUTE."
       },
       {
-        "texto_opcion": "`ALL PRIVILEGES`",
-        "es_correcta": false,
-        "explicacion": "ALL PRIVILEGES grants every privilege on the function; EXECUTE is all that is needed to call it."
+        "texto_opcion": "`EXECUTE`",
+        "es_correcta": true,
+        "explicacion": "EXECUTE lets a principal invoke a Unity Catalog function without the ability to modify or drop it."
       }
     ],
     "tags": [
@@ -611,14 +611,14 @@
     "pregunta": "A company wants every employee to discover which tables exist in the `marketing` catalog, read their descriptions, and request access from Catalog Explorer, without being able to read any data.\n\nWhat should the catalog owner grant?",
     "opciones": [
       {
+        "texto_opcion": "Ownership of the catalog to `All account users`",
+        "es_correcta": false,
+        "explicacion": "Ownership gives full control over the catalog and its data to every user."
+      },
+      {
         "texto_opcion": "`BROWSE` on the `marketing` catalog to the `All account users` group",
         "es_correcta": true,
         "explicacion": "BROWSE lets users discover objects, view metadata and request access without USE CATALOG or USE SCHEMA, and without data access."
-      },
-      {
-        "texto_opcion": "`USE CATALOG` and `USE SCHEMA` to `All account users`, because usage privileges show only metadata",
-        "es_correcta": false,
-        "explicacion": "Usage privileges are prerequisites for data access and do not by themselves provide the discovery-only experience BROWSE is designed for."
       },
       {
         "texto_opcion": "`SELECT` on the catalog to `All account users`, hiding sensitive columns with masks",
@@ -626,9 +626,9 @@
         "explicacion": "SELECT gives everyone data access, the opposite of the requirement."
       },
       {
-        "texto_opcion": "Ownership of the catalog to `All account users`",
+        "texto_opcion": "`USE CATALOG` and `USE SCHEMA` to `All account users`, because usage privileges show only metadata",
         "es_correcta": false,
-        "explicacion": "Ownership gives full control over the catalog and its data to every user."
+        "explicacion": "Usage privileges are prerequisites for data access and do not by themselves provide the discovery-only experience BROWSE is designed for."
       }
     ],
     "tags": [
@@ -645,14 +645,14 @@
     "pregunta": "Production tables in `prod.sales` are loaded by Lakeflow Jobs. Analysts only query them, and data engineers sometimes need to fix data by hand, which has caused unreviewed changes.\n\nWhich access model follows Databricks best practices?",
     "opciones": [
       {
-        "texto_opcion": "Grant users SELECT and reserve MODIFY on production tables for the jobs' service principal",
-        "es_correcta": true,
-        "explicacion": "Databricks recommends reserving direct MODIFY on production tables for service principals, with users given read access."
-      },
-      {
         "texto_opcion": "Grant MODIFY to the data engineers group so they can fix data quickly when jobs fail",
         "es_correcta": false,
         "explicacion": "Direct user MODIFY on production is what caused unreviewed changes; best practice reserves it for service principals."
+      },
+      {
+        "texto_opcion": "Make the data engineers owners of each production table so changes are attributable",
+        "es_correcta": false,
+        "explicacion": "Ownership grants full control and still allows unreviewed manual changes; ownership should go to groups, and writes to service principals."
       },
       {
         "texto_opcion": "Grant ALL PRIVILEGES on the schema to analysts so they can create their own corrected copies",
@@ -660,9 +660,9 @@
         "explicacion": "ALL PRIVILEGES includes MODIFY and object creation; far beyond reading."
       },
       {
-        "texto_opcion": "Make the data engineers owners of each production table so changes are attributable",
-        "es_correcta": false,
-        "explicacion": "Ownership grants full control and still allows unreviewed manual changes; ownership should go to groups, and writes to service principals."
+        "texto_opcion": "Grant users SELECT and reserve MODIFY on production tables for the jobs' service principal",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends reserving direct MODIFY on production tables for service principals, with users given read access."
       }
     ],
     "tags": [
@@ -678,9 +678,9 @@
     "pregunta": "Workspace admins want data engineers to create only clusters that follow approved sizes and runtime settings. Engineers currently have the unrestricted cluster creation entitlement.\n\nWhat should the admins do?",
     "opciones": [
       {
-        "texto_opcion": "Remove unrestricted cluster creation and grant the engineers permission to use a compute policy that defines the approved settings",
-        "es_correcta": true,
-        "explicacion": "Compute policies limit users' compute creation to a set of rules; non-admin users must be granted permission on a policy to use it."
+        "texto_opcion": "Grant the engineers CAN MANAGE on every existing cluster instead of letting them create clusters",
+        "es_correcta": false,
+        "explicacion": "CAN MANAGE lets them edit and resize those clusters freely; it does not enforce approved settings."
       },
       {
         "texto_opcion": "Keep unrestricted cluster creation and add a compute policy, because policies always override that entitlement",
@@ -688,9 +688,9 @@
         "explicacion": "Users with unrestricted cluster creation also have access to the Unrestricted policy, so they could still bypass the approved settings."
       },
       {
-        "texto_opcion": "Grant the engineers CAN MANAGE on every existing cluster instead of letting them create clusters",
-        "es_correcta": false,
-        "explicacion": "CAN MANAGE lets them edit and resize those clusters freely; it does not enforce approved settings."
+        "texto_opcion": "Remove unrestricted cluster creation and grant the engineers permission to use a compute policy that defines the approved settings",
+        "es_correcta": true,
+        "explicacion": "Compute policies limit users' compute creation to a set of rules; non-admin users must be granted permission on a policy to use it."
       },
       {
         "texto_opcion": "Make the engineers workspace admins so their cluster settings are audited",
@@ -712,16 +712,6 @@
     "pregunta": "A shared Git folder in `/Workspace/Prod/etl_repo` holds the notebooks that production jobs run. Release engineers must pull the latest commits from `main` into this folder and switch it to release branches during deployments. Analysts must be able to run the notebooks in the folder for ad hoc checks, but must not edit them. No one else needs access.\n\nWhich Git folder permissions meet these requirements with least privilege?",
     "opciones": [
       {
-        "texto_opcion": "CAN RUN for the release engineers and CAN READ for analysts",
-        "es_correcta": false,
-        "explicacion": "CAN RUN does not include branch operations, and CAN READ only lets analysts view, clone or export assets, not run them."
-      },
-      {
-        "texto_opcion": "CAN EDIT for both the release engineers and the analysts",
-        "es_correcta": false,
-        "explicacion": "CAN EDIT does not allow pulling or switching branches, and it lets analysts modify notebooks, violating least privilege."
-      },
-      {
         "texto_opcion": "CAN MANAGE for release engineers and CAN RUN for analysts",
         "es_correcta": true,
         "explicacion": "For Git folders, creating, switching, pulling and pushing branches is part of CAN MANAGE. CAN RUN adds running executable assets on top of CAN READ, without the editing that CAN EDIT allows."
@@ -730,6 +720,16 @@
         "texto_opcion": "CAN EDIT for release engineers and CAN RUN for analysts",
         "es_correcta": false,
         "explicacion": "CAN EDIT on a Git folder adds editing and renaming assets, but branch operations such as pull and switch require CAN MANAGE, so deployments would fail."
+      },
+      {
+        "texto_opcion": "CAN RUN for the release engineers and CAN READ for analysts",
+        "es_correcta": false,
+        "explicacion": "CAN RUN does not include branch operations, and CAN READ only lets analysts view, clone or export assets, not run them."
+      },
+      {
+        "texto_opcion": "CAN EDIT for both the release engineers and the analysts",
+        "es_correcta": false,
+        "explicacion": "CAN EDIT does not allow pulling or switching branches, and it lets analysts modify notebooks, violating least privilege."
       }
     ],
     "tags": [

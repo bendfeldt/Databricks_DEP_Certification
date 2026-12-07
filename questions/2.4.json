@@ -3,9 +3,9 @@
     "pregunta": "A provider shares tables with a partner that also uses a Unity Catalog–enabled Databricks workspace. Which sharing model and identifier are used?",
     "opciones": [
       {
-        "texto_opcion": "Open sharing; the recipient downloads a credential file with a bearer token from an activation link",
+        "texto_opcion": "Databricks-to-Databricks sharing; the recipient is created with the partner's workspace URL and a personal access token",
         "es_correcta": false,
-        "explicacion": "Open sharing is for recipients not on a Unity Catalog–enabled Databricks workspace; D2D needs no token."
+        "explicacion": "D2D recipients are identified by the metastore sharing identifier, not a workspace URL or PAT; there is no token management."
       },
       {
         "texto_opcion": "Clean Rooms; the partner joins as a collaborator using its metastore's sharing identifier",
@@ -13,14 +13,14 @@
         "explicacion": "Clean Rooms is for privacy-safe joint computation where neither side sees the other's raw data, not for sharing tables directly."
       },
       {
-        "texto_opcion": "Databricks-to-Databricks sharing; the recipient is created with the partner's workspace URL and a personal access token",
-        "es_correcta": false,
-        "explicacion": "D2D recipients are identified by the metastore sharing identifier, not a workspace URL or PAT; there is no token management."
-      },
-      {
         "texto_opcion": "Databricks-to-Databricks sharing; the recipient is created with the partner metastore's sharing identifier",
         "es_correcta": true,
         "explicacion": "D2D needs no token management; access is governed in both Unity Catalog metastores."
+      },
+      {
+        "texto_opcion": "Open sharing; the recipient downloads a credential file with a bearer token from an activation link",
+        "es_correcta": false,
+        "explicacion": "Open sharing is for recipients not on a Unity Catalog–enabled Databricks workspace; D2D needs no token."
       }
     ],
     "tags": [
@@ -42,14 +42,14 @@
         "explicacion": "Databricks-to-Open sharing uses a credential file (bearer token) or OIDC; revoking the recipient or its token ends access."
       },
       {
-        "texto_opcion": "Give the partner a personal access token and the JDBC URL of a provider SQL warehouse, and revoke access by deleting the token",
-        "es_correcta": false,
-        "explicacion": "This is not sharing: it exposes the provider's workspace and runs the partner's queries on provider compute."
-      },
-      {
         "texto_opcion": "Create a Databricks-to-Databricks recipient with the partner's sharing identifier, and let them read with pandas via `spark.read.table`",
         "es_correcta": false,
         "explicacion": "D2D sharing needs a Unity Catalog-enabled Databricks recipient with a metastore sharing identifier, which the partner lacks."
+      },
+      {
+        "texto_opcion": "Give the partner a personal access token and the JDBC URL of a provider SQL warehouse, and revoke access by deleting the token",
+        "es_correcta": false,
+        "explicacion": "This is not sharing: it exposes the provider's workspace and runs the partner's queries on provider compute."
       },
       {
         "texto_opcion": "Generate presigned URLs for the Parquet files under the Delta tables and send the partner a new list of URLs each day",
@@ -75,11 +75,6 @@
         "explicacion": "This grants to an internal workspace principal; no recipient is created and the share is never granted to one."
       },
       {
-        "texto_opcion": "```sql\nCREATE SHARE partner_share;\nALTER SHARE partner_share ADD TABLE sales.gold.orders;\nCREATE RECIPIENT partner USING ID 'aws:us-west-2:<metastore-uuid>';\nGRANT SELECT ON SHARE partner_share TO RECIPIENT partner;\n```",
-        "es_correcta": true,
-        "explicacion": "Providers create a share, add assets, create a recipient (D2D uses the sharing identifier), then grant the share to the recipient."
-      },
-      {
         "texto_opcion": "```sql\nALTER TABLE sales.gold.orders SET TBLPROPERTIES ('delta.enableChangeDataFeed' = 'true');\nCREATE RECIPIENT partner USING ID 'aws:us-west-2:<metastore-uuid>';\nGRANT SELECT ON TABLE sales.gold.orders TO RECIPIENT partner;\n```",
         "es_correcta": false,
         "explicacion": "CDF is optional, and recipients are granted shares, not tables; no share is created here."
@@ -88,6 +83,11 @@
         "texto_opcion": "```sql\nCREATE RECIPIENT partner USING ID 'aws:us-west-2:<metastore-uuid>';\nCREATE CATALOG shared USING SHARE provider.partner_share;\n```",
         "es_correcta": false,
         "explicacion": "`CREATE CATALOG ... USING SHARE` is run by the recipient, not the provider, and the provider never created or granted a share."
+      },
+      {
+        "texto_opcion": "```sql\nCREATE SHARE partner_share;\nALTER SHARE partner_share ADD TABLE sales.gold.orders;\nCREATE RECIPIENT partner USING ID 'aws:us-west-2:<metastore-uuid>';\nGRANT SELECT ON SHARE partner_share TO RECIPIENT partner;\n```",
+        "es_correcta": true,
+        "explicacion": "Providers create a share, add assets, create a recipient (D2D uses the sharing identifier), then grant the share to the recipient."
       }
     ],
     "tags": [
@@ -137,16 +137,6 @@
     "pregunta": "A provider shares a Delta table with a Databricks recipient. The recipient wants to read the table's row-level changes with `table_changes()` to process them incrementally. What must the provider do?",
     "opciones": [
       {
-        "texto_opcion": "Enable change data feed on the table and share it `WITH HISTORY`",
-        "es_correcta": true,
-        "explicacion": "To let recipients query a table's change data feed, the provider must enable CDF on the table before sharing it WITH HISTORY."
-      },
-      {
-        "texto_opcion": "Grant the recipient `MODIFY` on the share",
-        "es_correcta": false,
-        "explicacion": "SELECT is the only privilege that can be granted to a recipient on a share."
-      },
-      {
         "texto_opcion": "Share a view over the table instead of the table",
         "es_correcta": false,
         "explicacion": "A view does not expose the table's change data feed to the recipient."
@@ -155,6 +145,16 @@
         "texto_opcion": "Share the table with a partition filter on the change date",
         "es_correcta": false,
         "explicacion": "Partition filters limit which rows are shared; they do not expose row-level changes."
+      },
+      {
+        "texto_opcion": "Enable change data feed on the table and share it `WITH HISTORY`",
+        "es_correcta": true,
+        "explicacion": "To let recipients query a table's change data feed, the provider must enable CDF on the table before sharing it WITH HISTORY."
+      },
+      {
+        "texto_opcion": "Grant the recipient `MODIFY` on the share",
+        "es_correcta": false,
+        "explicacion": "SELECT is the only privilege that can be granted to a recipient on a share."
       }
     ],
     "tags": [
@@ -170,11 +170,6 @@
     "pregunta": "A retailer wants to add `ext.crm.loyalty_members`, an external table stored as Parquet, to a clean room with an advertiser. Adding it fails. What should the retailer do?",
     "opciones": [
       {
-        "texto_opcion": "Run `CONVERT TO DELTA` on the table, then add it to the clean room",
-        "es_correcta": true,
-        "explicacion": "Clean room data assets must be Delta or managed Iceberg tables; for a Parquet table, Databricks says to use CONVERT TO DELTA in place."
-      },
-      {
         "texto_opcion": "Share the Parquet table with the advertiser through Databricks-to-Databricks sharing instead",
         "es_correcta": false,
         "explicacion": "That gives the advertiser direct access to the rows, which a clean room is meant to prevent."
@@ -188,6 +183,11 @@
         "texto_opcion": "Ask the advertiser to approve the table before adding it",
         "es_correcta": false,
         "explicacion": "Approval applies to notebooks; the problem is the table format."
+      },
+      {
+        "texto_opcion": "Run `CONVERT TO DELTA` on the table, then add it to the clean room",
+        "es_correcta": true,
+        "explicacion": "Clean room data assets must be Delta or managed Iceberg tables; for a Parquet table, Databricks says to use CONVERT TO DELTA in place."
       }
     ],
     "tags": [
@@ -203,14 +203,9 @@
     "pregunta": "A company has two Unity Catalog metastores in the same Databricks account, one in us-east-1 for engineering and one in eu-west-1 for the EU analytics team. Engineering must give the EU team read-only access to `prod.gold.revenue` without copying it. Which approach fits?",
     "opciones": [
       {
-        "texto_opcion": "Databricks-to-Databricks sharing to a recipient that represents the EU metastore",
-        "es_correcta": true,
-        "explicacion": "Databricks-to-Databricks sharing shares data with users whose workspace is attached to a different Unity Catalog metastore, without replicating the data."
-      },
-      {
-        "texto_opcion": "Grant SELECT on the table directly to EU users from the engineering metastore",
+        "texto_opcion": "A nightly DEEP CLONE of the table into a catalog in the EU metastore",
         "es_correcta": false,
-        "explicacion": "Unity Catalog grants apply within one metastore; workspaces attached to another metastore cannot see the table."
+        "explicacion": "This copies the data and adds a refresh job, which the requirement avoids."
       },
       {
         "texto_opcion": "Databricks-to-Open sharing with a bearer token credential file for the EU team",
@@ -218,9 +213,14 @@
         "explicacion": "Open sharing is meant for recipients without a Unity Catalog-enabled Databricks workspace; D2D gives Unity Catalog governance on both sides."
       },
       {
-        "texto_opcion": "A nightly DEEP CLONE of the table into a catalog in the EU metastore",
+        "texto_opcion": "Grant SELECT on the table directly to EU users from the engineering metastore",
         "es_correcta": false,
-        "explicacion": "This copies the data and adds a refresh job, which the requirement avoids."
+        "explicacion": "Unity Catalog grants apply within one metastore; workspaces attached to another metastore cannot see the table."
+      },
+      {
+        "texto_opcion": "Databricks-to-Databricks sharing to a recipient that represents the EU metastore",
+        "es_correcta": true,
+        "explicacion": "Databricks-to-Databricks sharing shares data with users whose workspace is attached to a different Unity Catalog metastore, without replicating the data."
       }
     ],
     "tags": [
@@ -237,6 +237,11 @@
     "pregunta": "A provider shares `sales.gold.orders`, partitioned by `country`, with 30 distributors. Each distributor must see only its own country's rows. The team wants one share instead of 30, and new distributors should be onboarded by creating a recipient only. Which definition meets this?\n```sql\nALTER SHARE distributor_share ADD TABLE sales.gold.orders\n  -- <clause>\n```",
     "opciones": [
       {
+        "texto_opcion": "`WITH HISTORY` plus a row filter on `orders` that compares `country` with the recipient name",
+        "es_correcta": false,
+        "explicacion": "WITH HISTORY controls time travel and streaming reads, and a row filter on the source is not how recipients are filtered; parameterized partitions use CURRENT_RECIPIENT()."
+      },
+      {
         "texto_opcion": "`AS sales.orders_by_country` with a separate alias per distributor in the same share",
         "es_correcta": false,
         "explicacion": "An alias only renames the shared asset; it does not filter rows by recipient."
@@ -250,11 +255,6 @@
         "texto_opcion": "`PARTITION (country = current_user())` so that each distributor's login decides the rows it can read",
         "es_correcta": false,
         "explicacion": "`current_user()` returns a user identity, not a recipient property; recipient filtering uses `CURRENT_RECIPIENT().<property-key>`."
-      },
-      {
-        "texto_opcion": "`WITH HISTORY` plus a row filter on `orders` that compares `country` with the recipient name",
-        "es_correcta": false,
-        "explicacion": "WITH HISTORY controls time travel and streaming reads, and a row filter on the source is not how recipients are filtered; parameterized partitions use CURRENT_RECIPIENT()."
       }
     ],
     "tags": [
@@ -271,16 +271,6 @@
     "pregunta": "A provider shares `hr.gold.employees` with several partners on Databricks through Databricks-to-Databricks sharing. Each partner must see only its own region's rows and none of them may see the `salary` column. Which approach fits?",
     "opciones": [
       {
-        "texto_opcion": "Share a dynamic view that omits `salary` and filters rows with `CURRENT_RECIPIENT()` region properties",
-        "es_correcta": true,
-        "explicacion": "For Unity Catalog-enabled recipients, shares can include dynamic views that restrict access at the row and column level based on recipient properties."
-      },
-      {
-        "texto_opcion": "Share the full table and ask each partner to filter rows and drop `salary` on their side",
-        "es_correcta": false,
-        "explicacion": "Partners would receive all regions and the salary column, which violates the requirement."
-      },
-      {
         "texto_opcion": "Create a separate copy of the table per partner",
         "es_correcta": false,
         "explicacion": "This duplicates data and multiplies maintenance; dynamic views restrict access without copies."
@@ -289,6 +279,16 @@
         "texto_opcion": "Share the table `WITH HISTORY` so that the provider's row filter and column mask are applied",
         "es_correcta": false,
         "explicacion": "History sharing controls time travel and streaming reads; it does not restrict rows or columns per recipient."
+      },
+      {
+        "texto_opcion": "Share a dynamic view that omits `salary` and filters rows with `CURRENT_RECIPIENT()` region properties",
+        "es_correcta": true,
+        "explicacion": "For Unity Catalog-enabled recipients, shares can include dynamic views that restrict access at the row and column level based on recipient properties."
+      },
+      {
+        "texto_opcion": "Share the full table and ask each partner to filter rows and drop `salary` on their side",
+        "es_correcta": false,
+        "explicacion": "Partners would receive all regions and the salary column, which violates the requirement."
       }
     ],
     "tags": [
@@ -305,14 +305,14 @@
     "pregunta": "A provider needs to share two things with a partner who uses Snowflake and has no Databricks workspace: a Delta table of daily prices, refreshed hourly, and a Unity Catalog volume containing PDF prospectuses that the partner's analysts download. The provider wants to avoid copying either asset. Which statement is correct?",
     "opciones": [
       {
-        "texto_opcion": "Both can be shared through Databricks-to-Open sharing if the provider issues a bearer token for the recipient",
-        "es_correcta": false,
-        "explicacion": "Authentication method does not change which assets each protocol supports; volumes are D2D-only."
-      },
-      {
         "texto_opcion": "The table can use Databricks-to-Open sharing; the volume can only be shared Databricks-to-Databricks",
         "es_correcta": true,
         "explicacion": "Volume, notebook, model, metric view and agent skill sharing are available only in the D2D flow; Databricks-to-Open sharing is for tabular data."
+      },
+      {
+        "texto_opcion": "Both can be shared through Databricks-to-Open sharing if the provider issues a bearer token for the recipient",
+        "es_correcta": false,
+        "explicacion": "Authentication method does not change which assets each protocol supports; volumes are D2D-only."
       },
       {
         "texto_opcion": "Both can be shared through Databricks-to-Open sharing if the recipient uses OIDC federation instead of a token",
@@ -339,9 +339,9 @@
     "pregunta": "A provider has granted a share to your Databricks-to-Databricks recipient. As the recipient, how do your analysts start querying the shared tables?",
     "opciones": [
       {
-        "texto_opcion": "Create a catalog from the share and grant the analysts access to its objects",
-        "es_correcta": true,
-        "explicacion": "Recipients create a catalog from the provider's share and then grant read access to its objects through the normal Unity Catalog privilege hierarchy."
+        "texto_opcion": "Copy the provider's data files into your own storage and register tables",
+        "es_correcta": false,
+        "explicacion": "Shared data is read in place without copying."
       },
       {
         "texto_opcion": "Download the credential file from the activation link and give it to the analysts",
@@ -354,9 +354,9 @@
         "explicacion": "The provider grants the share to the recipient; access for your users is managed in your own metastore."
       },
       {
-        "texto_opcion": "Copy the provider's data files into your own storage and register tables",
-        "es_correcta": false,
-        "explicacion": "Shared data is read in place without copying."
+        "texto_opcion": "Create a catalog from the share and grant the analysts access to its objects",
+        "es_correcta": true,
+        "explicacion": "Recipients create a catalog from the provider's share and then grant read access to its objects through the normal Unity Catalog privilege hierarchy."
       }
     ],
     "tags": [
@@ -372,24 +372,24 @@
     "pregunta": "A provider's contract with a partner ended. The partner's recipient must immediately lose access to the share `partner_share`, while other recipients of the share keep theirs. What should the provider do?",
     "opciones": [
       {
-        "texto_opcion": "`REVOKE SELECT ON SHARE partner_share FROM RECIPIENT partner`",
-        "es_correcta": true,
-        "explicacion": "Revoking SELECT on the share from that recipient removes its access, leaving other recipients' grants unchanged."
-      },
-      {
         "texto_opcion": "`DROP SHARE partner_share`",
         "es_correcta": false,
         "explicacion": "Removing the share makes all recipients lose access."
       },
       {
-        "texto_opcion": "Remove the tables from the share",
-        "es_correcta": false,
-        "explicacion": "This affects every recipient of the share."
+        "texto_opcion": "`REVOKE SELECT ON SHARE partner_share FROM RECIPIENT partner`",
+        "es_correcta": true,
+        "explicacion": "Revoking SELECT on the share from that recipient removes its access, leaving other recipients' grants unchanged."
       },
       {
         "texto_opcion": "Revoke SELECT on the underlying tables from the provider's own users",
         "es_correcta": false,
         "explicacion": "Recipients access tables through the share grant, not through the provider's user grants."
+      },
+      {
+        "texto_opcion": "Remove the tables from the share",
+        "es_correcta": false,
+        "explicacion": "This affects every recipient of the share."
       }
     ],
     "tags": [
@@ -406,14 +406,9 @@
     "pregunta": "A provider shares data with a bank that has no Databricks workspace. The bank's security team refuses long-lived credentials and requires that access go through their Okta tenant with MFA, for both analysts using Power BI and a nightly service application. Which recipient setup fits?",
     "opciones": [
       {
-        "texto_opcion": "A Lakehouse Federation connection that lets the bank's Power BI query the provider's tables through Okta SSO",
-        "es_correcta": false,
-        "explicacion": "Lakehouse Federation lets Databricks query external data sources; it is not a way to give an external party without Databricks access to the provider's data."
-      },
-      {
-        "texto_opcion": "A D2D recipient using the bank's sharing identifier, with Okta as SSO",
-        "es_correcta": false,
-        "explicacion": "D2D requires the recipient to have a Unity Catalog-enabled Databricks workspace, which the bank does not have."
+        "texto_opcion": "An open recipient with an OIDC federation policy for the bank's Okta issuer (U2M and M2M)",
+        "es_correcta": true,
+        "explicacion": "OIDC federation lets non-Databricks recipients authenticate with short-lived JWTs from their own IdP, which enforces MFA. It supports both U2M and M2M flows and avoids long-lived bearer tokens."
       },
       {
         "texto_opcion": "A Databricks-to-Open recipient with a bearer token whose lifetime is set to the shortest allowed value",
@@ -421,9 +416,14 @@
         "explicacion": "Bearer tokens are still Databricks-issued shared credentials, and token lifetime does not put access behind the bank's IdP and MFA."
       },
       {
-        "texto_opcion": "An open recipient with an OIDC federation policy for the bank's Okta issuer (U2M and M2M)",
-        "es_correcta": true,
-        "explicacion": "OIDC federation lets non-Databricks recipients authenticate with short-lived JWTs from their own IdP, which enforces MFA. It supports both U2M and M2M flows and avoids long-lived bearer tokens."
+        "texto_opcion": "A D2D recipient using the bank's sharing identifier, with Okta as SSO",
+        "es_correcta": false,
+        "explicacion": "D2D requires the recipient to have a Unity Catalog-enabled Databricks workspace, which the bank does not have."
+      },
+      {
+        "texto_opcion": "A Lakehouse Federation connection that lets the bank's Power BI query the provider's tables through Okta SSO",
+        "es_correcta": false,
+        "explicacion": "Lakehouse Federation lets Databricks query external data sources; it is not a way to give an external party without Databricks access to the provider's data."
       }
     ],
     "tags": [
@@ -441,14 +441,14 @@
     "pregunta": "A retailer adds a customer table to a clean room shared with an advertiser. What can the advertiser see of this table?",
     "opciones": [
       {
-        "texto_opcion": "Column names and types, but no rows; only approved notebooks use the data",
-        "es_correcta": true,
-        "explicacion": "Collaborators cannot see data in other collaborators' tables, but they can see column names and types and run approved notebook code over the data."
-      },
-      {
         "texto_opcion": "All of the table's rows, read-only, through a shared catalog in its workspace",
         "es_correcta": false,
         "explicacion": "Raw rows are not exposed to other collaborators; that is the purpose of a clean room."
+      },
+      {
+        "texto_opcion": "Column names and types, but no rows; only approved notebooks use the data",
+        "es_correcta": true,
+        "explicacion": "Collaborators cannot see data in other collaborators' tables, but they can see column names and types and run approved notebook code over the data."
       },
       {
         "texto_opcion": "Nothing at all, not even the column names or data types of the table",
@@ -474,6 +474,11 @@
     "pregunta": "A provider in AWS us-west-2 shares a large Delta table with a Databricks recipient in eu-central-1 whose analysts query it heavily, which generates high cross-region egress charges. Data a few hours old is acceptable. Which approach does Databricks suggest to reduce egress?",
     "opciones": [
       {
+        "texto_opcion": "Share the table with CDF `WITH HISTORY`, and have the recipient merge changes into a local copy queried in its region",
+        "es_correcta": true,
+        "explicacion": "Databricks lists sharing CDF so recipients merge changes into a local replica as a way to avoid egress; egress is then limited to refreshing the local copy. Sharing with CDF requires enabling CDF and sharing `WITH HISTORY`."
+      },
+      {
         "texto_opcion": "Switch the recipient to Databricks-to-Open sharing, because open connectors read through presigned URLs without egress",
         "es_correcta": false,
         "explicacion": "Presigned URLs still read data from the provider's storage region, so cross-region egress still applies."
@@ -482,11 +487,6 @@
         "texto_opcion": "Share a view over the table instead, because shared views are served from the recipient's region",
         "es_correcta": false,
         "explicacion": "A shared view still reads the provider's data in its original region, so cross-region egress remains; Databricks' documented options replicate the data to the recipient's region."
-      },
-      {
-        "texto_opcion": "Share the table with CDF `WITH HISTORY`, and have the recipient merge changes into a local copy queried in its region",
-        "es_correcta": true,
-        "explicacion": "Databricks lists sharing CDF so recipients merge changes into a local replica as a way to avoid egress; egress is then limited to refreshing the local copy. Sharing with CDF requires enabling CDF and sharing `WITH HISTORY`."
       },
       {
         "texto_opcion": "Enable deletion vectors on the shared table so recipients download fewer data files per query",
@@ -508,6 +508,11 @@
     "pregunta": "A provider wants a partner to receive every table in the `mkt.gold` schema, including tables created there in the future, without editing the share each time. What should the provider do?",
     "opciones": [
       {
+        "texto_opcion": "Share a view that unions all tables in the schema",
+        "es_correcta": false,
+        "explicacion": "A union view would not pick up new tables and changes their structure."
+      },
+      {
         "texto_opcion": "`ALTER SHARE partner_share ADD SCHEMA mkt.gold`",
         "es_correcta": true,
         "explicacion": "When you share an entire schema, the recipient gets the assets in it now and any assets added to the schema in the future."
@@ -521,11 +526,6 @@
         "texto_opcion": "Grant the partner `USE SCHEMA` on `mkt.gold`",
         "es_correcta": false,
         "explicacion": "Recipients are granted shares, not Unity Catalog privileges on schemas in the provider's metastore."
-      },
-      {
-        "texto_opcion": "Share a view that unions all tables in the schema",
-        "es_correcta": false,
-        "explicacion": "A union view would not pick up new tables and changes their structure."
       }
     ],
     "tags": [
@@ -541,14 +541,14 @@
     "pregunta": "A media company wants a clean room with three partners: an agency on Databricks with Unity Catalog and serverless, a retailer on Databricks without serverless enabled, and a measurement firm that works only in BigQuery. Which statement is correct?",
     "opciones": [
       {
+        "texto_opcion": "Only collaborators in the same Databricks account can join",
+        "es_correcta": false,
+        "explicacion": "Collaborators can be in other accounts, regions and clouds."
+      },
+      {
         "texto_opcion": "The agency can join; the retailer must enable serverless first; the BigQuery-only firm cannot join",
         "es_correcta": true,
         "explicacion": "Every clean room collaborator must use Databricks with a Unity Catalog and serverless-enabled workspace; organizations without a Databricks workspace can't join."
-      },
-      {
-        "texto_opcion": "All three can join because Clean Rooms uses OpenSharing, which supports any platform",
-        "es_correcta": false,
-        "explicacion": "Clean Rooms requires every collaborator to use Databricks, unlike open sharing."
       },
       {
         "texto_opcion": "The agency and retailer can join; serverless is optional",
@@ -556,9 +556,9 @@
         "explicacion": "Clean rooms run on serverless compute, so each collaborator's workspace must have serverless enabled."
       },
       {
-        "texto_opcion": "Only collaborators in the same Databricks account can join",
+        "texto_opcion": "All three can join because Clean Rooms uses OpenSharing, which supports any platform",
         "es_correcta": false,
-        "explicacion": "Collaborators can be in other accounts, regions and clouds."
+        "explicacion": "Clean Rooms requires every collaborator to use Databricks, unlike open sharing."
       }
     ],
     "tags": [
@@ -574,6 +574,11 @@
     "pregunta": "In a two-party clean room, the retailer uploads a notebook that computes audience overlap and wants to run it right away. The advertiser has not reviewed it. What happens?",
     "opciones": [
       {
+        "texto_opcion": "The retailer can run it as the clean room creator",
+        "es_correcta": false,
+        "explicacion": "The creator has the same privileges as other collaborators."
+      },
+      {
         "texto_opcion": "The retailer can run it at once because the uploader's notebooks are trusted",
         "es_correcta": false,
         "explicacion": "All collaborators have equal privileges; a notebook must be approved by the other collaborators before it runs."
@@ -582,11 +587,6 @@
         "texto_opcion": "The advertiser must approve the notebook before it can be run",
         "es_correcta": true,
         "explicacion": "Clean Rooms is no-trust: every collaborator except the uploader must approve a notebook before it can be run."
-      },
-      {
-        "texto_opcion": "The retailer can run it as the clean room creator",
-        "es_correcta": false,
-        "explicacion": "The creator has the same privileges as other collaborators."
       },
       {
         "texto_opcion": "Databricks reviews and approves the notebook",
@@ -608,14 +608,14 @@
     "pregunta": "An analyst runs an approved clean room notebook that writes an output table. Her manager, who did not run the notebook, cannot query the result, and the BI team needs the table for a quarterly report built two months later. What should the team do?",
     "opciones": [
       {
-        "texto_opcion": "Have the analyst grant `MODIFY` on the output table and rerun the notebook each month to append to it",
-        "es_correcta": false,
-        "explicacion": "Output tables are read-only and have no write access; each run produces new output rather than appending."
-      },
-      {
         "texto_opcion": "Have a metastore admin grant the manager read access, and copy the table to their own storage before it expires",
         "es_correcta": true,
         "explicacion": "Only the principal who ran the notebook has default read access, and a metastore admin can grant read to others; output tables are temporary (they expire 30 days after the run), so copy them to keep them longer."
+      },
+      {
+        "texto_opcion": "Write to the shared output schema instead, which every collaborator can read and which never expires",
+        "es_correcta": false,
+        "explicacion": "The shared output schema exposes results to all collaborators, including the other company, and it expires on the same schedule as runner-only output tables."
       },
       {
         "texto_opcion": "Ask the other collaborator to share the output table back through OpenSharing so it no longer expires",
@@ -623,9 +623,9 @@
         "explicacion": "Output tables live in the central clean room's storage and expire on the same schedule however they are accessed."
       },
       {
-        "texto_opcion": "Write to the shared output schema instead, which every collaborator can read and which never expires",
+        "texto_opcion": "Have the analyst grant `MODIFY` on the output table and rerun the notebook each month to append to it",
         "es_correcta": false,
-        "explicacion": "The shared output schema exposes results to all collaborators, including the other company, and it expires on the same schedule as runner-only output tables."
+        "explicacion": "Output tables are read-only and have no write access; each run produces new output rather than appending."
       }
     ],
     "tags": [
@@ -642,9 +642,9 @@
     "pregunta": "A clean room was created six months ago between a bank and an insurer. A credit bureau on Databricks now needs to contribute data to the same analysis. What should the team do?",
     "opciones": [
       {
-        "texto_opcion": "Add the bureau to the existing clean room from Catalog Explorer",
+        "texto_opcion": "Have the insurer re-share its clean room with the bureau",
         "es_correcta": false,
-        "explicacion": "After a clean room is created, it is locked to prevent new collaborators from joining."
+        "explicacion": "Clean rooms cannot be re-shared to add collaborators."
       },
       {
         "texto_opcion": "Create a new clean room that includes all three parties",
@@ -652,14 +652,14 @@
         "explicacion": "Existing clean rooms are locked to new collaborators, so a new clean room with all parties is needed."
       },
       {
+        "texto_opcion": "Add the bureau to the existing clean room from Catalog Explorer",
+        "es_correcta": false,
+        "explicacion": "After a clean room is created, it is locked to prevent new collaborators from joining."
+      },
+      {
         "texto_opcion": "Share the bank's tables with the bureau through OpenSharing",
         "es_correcta": false,
         "explicacion": "That exposes the bank's raw data to the bureau, which the clean room is meant to prevent."
-      },
-      {
-        "texto_opcion": "Have the insurer re-share its clean room with the bureau",
-        "es_correcta": false,
-        "explicacion": "Clean rooms cannot be re-shared to add collaborators."
       }
     ],
     "tags": [
@@ -680,6 +680,11 @@
         "explicacion": "Shared data is read in place, and updates the provider makes to shared tables are reflected in the recipient's workspace in near real time."
       },
       {
+        "texto_opcion": "The copy is unnecessary only if the partner recreates the shared catalog before each query",
+        "es_correcta": false,
+        "explicacion": "The catalog created from the share does not need to be recreated to see the provider's updates."
+      },
+      {
         "texto_opcion": "The copy is required, because a share is a snapshot taken when it was granted",
         "es_correcta": false,
         "explicacion": "Shares are live, read-only references to the provider's data, not snapshots."
@@ -688,11 +693,6 @@
         "texto_opcion": "The copy is required, because the provider must re-grant the share after each update",
         "es_correcta": false,
         "explicacion": "Grants on a share stay in place; updates to the shared table do not require a new grant."
-      },
-      {
-        "texto_opcion": "The copy is unnecessary only if the partner recreates the shared catalog before each query",
-        "es_correcta": false,
-        "explicacion": "The catalog created from the share does not need to be recreated to see the provider's updates."
       }
     ],
     "tags": [
@@ -710,9 +710,9 @@
     "pregunta": "The finance and marketing teams use two different Databricks workspaces that are attached to the same Unity Catalog metastore. Marketing needs read-only access to `finance.gold.revenue`, and the catalog is accessible from both workspaces. What is the simplest governed approach?",
     "opciones": [
       {
-        "texto_opcion": "Grant the marketing group `USE CATALOG`, `USE SCHEMA` and `SELECT` in Unity Catalog",
-        "es_correcta": true,
-        "explicacion": "Workspaces attached to the same metastore share its Unity Catalog objects, so access is managed with ordinary grants; OpenSharing is not needed within one metastore."
+        "texto_opcion": "DEEP CLONE the table into a catalog owned by marketing every night",
+        "es_correcta": false,
+        "explicacion": "This copies the data and adds a refresh job, while a grant gives direct access to the same table."
       },
       {
         "texto_opcion": "Create a Databricks-to-Databricks share and a recipient for the marketing workspace",
@@ -725,9 +725,9 @@
         "explicacion": "Open sharing is for recipients outside Databricks; it adds token management that Unity Catalog grants avoid."
       },
       {
-        "texto_opcion": "DEEP CLONE the table into a catalog owned by marketing every night",
-        "es_correcta": false,
-        "explicacion": "This copies the data and adds a refresh job, while a grant gives direct access to the same table."
+        "texto_opcion": "Grant the marketing group `USE CATALOG`, `USE SCHEMA` and `SELECT` in Unity Catalog",
+        "es_correcta": true,
+        "explicacion": "Workspaces attached to the same metastore share its Unity Catalog objects, so access is managed with ordinary grants; OpenSharing is not needed within one metastore."
       }
     ],
     "tags": [

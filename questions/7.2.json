@@ -3,9 +3,9 @@
     "pregunta": "An admin ran `GRANT USE CATALOG, SELECT ON CATALOG sales TO analysts` and separately granted `USE SCHEMA` on the existing schemas. A week later the schema `sales.finance` is created with new tables, and analysts get a permission error when querying them.\n\nWhat is the cause and the most durable fix?",
     "opciones": [
       {
-        "texto_opcion": "New schemas require the schema owner to grant SELECT on each table; automate per-table grants in the deployment job",
+        "texto_opcion": "Analysts need BROWSE on the catalog to see newly created schemas; grant `BROWSE ON CATALOG sales`",
         "es_correcta": false,
-        "explicacion": "Catalog-level SELECT is inherited by new tables; per-table grants are unnecessary and the usage privilege would still be missing."
+        "explicacion": "BROWSE allows viewing metadata only; it doesn't grant the USE SCHEMA needed to query tables."
       },
       {
         "texto_opcion": "SELECT applies only to schemas existing at grant time; re-run `GRANT SELECT ON CATALOG sales` after each new schema",
@@ -13,14 +13,14 @@
         "explicacion": "Privileges granted on a catalog apply to all current and future child objects; re-granting doesn't fix the missing usage privilege."
       },
       {
-        "texto_opcion": "Analysts need BROWSE on the catalog to see newly created schemas; grant `BROWSE ON CATALOG sales`",
-        "es_correcta": false,
-        "explicacion": "BROWSE allows viewing metadata only; it doesn't grant the USE SCHEMA needed to query tables."
-      },
-      {
         "texto_opcion": "They lack USE SCHEMA on the new schema; grant `USE SCHEMA` on catalog `sales` so it's inherited by future schemas",
         "es_correcta": true,
         "explicacion": "Correct. SELECT on the catalog already applies to future tables, but access also needs USE SCHEMA, which inherits when granted on the catalog."
+      },
+      {
+        "texto_opcion": "New schemas require the schema owner to grant SELECT on each table; automate per-table grants in the deployment job",
+        "es_correcta": false,
+        "explicacion": "Catalog-level SELECT is inherited by new tables; per-table grants are unnecessary and the usage privilege would still be missing."
       }
     ],
     "tags": [
@@ -36,9 +36,9 @@
     "pregunta": "An ETL service principal must run MERGE statements into every current and future table in the schema `prod.silver`. It must not access the other schemas in the `prod` catalog.\n\nWhich set of grants follows least privilege?",
     "opciones": [
       {
-        "texto_opcion": "`USE CATALOG` on `prod`, plus `USE SCHEMA`, `SELECT` and `MODIFY` on the schema `prod.silver`",
-        "es_correcta": true,
-        "explicacion": "MODIFY lets a principal insert, update and delete data, but it also requires SELECT on the table and the usage privileges on the parents; granted on the schema, SELECT and MODIFY apply to all current and future tables in it."
+        "texto_opcion": "`USE CATALOG`, `USE SCHEMA`, `SELECT` and `MODIFY` on the catalog `prod`",
+        "es_correcta": false,
+        "explicacion": "Catalog-level grants are inherited by every schema in the catalog, so the principal could read and write the other schemas."
       },
       {
         "texto_opcion": "`USE CATALOG` on `prod`, plus `USE SCHEMA` and `MODIFY` on the schema `prod.silver`",
@@ -46,9 +46,9 @@
         "explicacion": "MODIFY does not include read access; the documentation states that a user with MODIFY must also have SELECT on the table."
       },
       {
-        "texto_opcion": "`USE CATALOG`, `USE SCHEMA`, `SELECT` and `MODIFY` on the catalog `prod`",
-        "es_correcta": false,
-        "explicacion": "Catalog-level grants are inherited by every schema in the catalog, so the principal could read and write the other schemas."
+        "texto_opcion": "`USE CATALOG` on `prod`, plus `USE SCHEMA`, `SELECT` and `MODIFY` on the schema `prod.silver`",
+        "es_correcta": true,
+        "explicacion": "MODIFY lets a principal insert, update and delete data, but it also requires SELECT on the table and the usage privileges on the parents; granted on the schema, SELECT and MODIFY apply to all current and future tables in it."
       },
       {
         "texto_opcion": "Ownership of the schema `prod.silver`, transferred to the service principal",
@@ -71,9 +71,9 @@
     "pregunta": "A company wants all employees to see which tables exist in a catalog, with their names, descriptions and tags, so they can request access, without being able to read any data. Which privilege is designed for this?",
     "opciones": [
       {
-        "texto_opcion": "`READ FILES`",
+        "texto_opcion": "`SELECT` on the catalog",
         "es_correcta": false,
-        "explicacion": "READ FILES applies to external locations, for reading files directly from cloud storage; it is not a discovery privilege."
+        "explicacion": "SELECT on the catalog is inherited by every table and lets users read the data."
       },
       {
         "texto_opcion": "`BROWSE` on the catalog",
@@ -81,14 +81,14 @@
         "explicacion": "BROWSE lets users discover objects, view their metadata and request access without USE CATALOG or USE SCHEMA, and it grants no access to data."
       },
       {
-        "texto_opcion": "`SELECT` on the catalog",
-        "es_correcta": false,
-        "explicacion": "SELECT on the catalog is inherited by every table and lets users read the data."
-      },
-      {
         "texto_opcion": "`USE CATALOG` only",
         "es_correcta": false,
         "explicacion": "USE CATALOG is a usage privilege needed to reach objects; on its own it does not let users discover tables they have no privileges on."
+      },
+      {
+        "texto_opcion": "`READ FILES`",
+        "es_correcta": false,
+        "explicacion": "READ FILES applies to external locations, for reading files directly from cloud storage; it is not a discovery privilege."
       }
     ],
     "tags": [
@@ -104,14 +104,14 @@
     "pregunta": "A data steward should be able to grant and revoke privileges on tables in a schema without owning them. Which privilege enables this?",
     "opciones": [
       {
-        "texto_opcion": "`MANAGE` on the schema (inherited by its tables)",
-        "es_correcta": true,
-        "explicacion": "MANAGE lets a principal manage privileges on an object without being its owner."
-      },
-      {
         "texto_opcion": "`SELECT WITH GRANT OPTION` on each table in the schema",
         "es_correcta": false,
         "explicacion": "Unity Catalog doesn't use GRANT OPTION."
+      },
+      {
+        "texto_opcion": "`MANAGE` on the schema (inherited by its tables)",
+        "es_correcta": true,
+        "explicacion": "MANAGE lets a principal manage privileges on an object without being its owner."
       },
       {
         "texto_opcion": "`ALL PRIVILEGES` on the schema (inherited by its tables)",
@@ -137,14 +137,9 @@
     "pregunta": "Priya owns the catalog `analytics`. A colleague creates and owns the table `analytics.web.sessions`. Priya has no other grants and runs `SELECT * FROM analytics.web.sessions`.\n\nWhat happens?",
     "opciones": [
       {
-        "texto_opcion": "The query succeeds, because catalog owners hold ALL PRIVILEGES on every table in the catalog",
+        "texto_opcion": "The query fails, and only the table owner can grant her access, because catalog owners have no rights on child tables",
         "es_correcta": false,
-        "explicacion": "Owners have all capabilities only on the object they own; that does not give data privileges on child tables."
-      },
-      {
-        "texto_opcion": "The query fails; ownership does not inherit, but as catalog owner she can manage the table and grant herself access",
-        "es_correcta": true,
-        "explicacion": "Ownership does not inherit downward, so she has no data privileges on the table, but a catalog owner can manage all child objects, including granting herself SELECT and USE SCHEMA."
+        "explicacion": "Owners of the parent catalog or schema can manage privileges on contained objects."
       },
       {
         "texto_opcion": "The query succeeds, because she automatically becomes owner of every schema and table created in her catalog",
@@ -152,9 +147,14 @@
         "explicacion": "Ownership does not inherit downward; the principal that creates an object becomes its owner."
       },
       {
-        "texto_opcion": "The query fails, and only the table owner can grant her access, because catalog owners have no rights on child tables",
+        "texto_opcion": "The query fails; ownership does not inherit, but as catalog owner she can manage the table and grant herself access",
+        "es_correcta": true,
+        "explicacion": "Ownership does not inherit downward, so she has no data privileges on the table, but a catalog owner can manage all child objects, including granting herself SELECT and USE SCHEMA."
+      },
+      {
+        "texto_opcion": "The query succeeds, because catalog owners hold ALL PRIVILEGES on every table in the catalog",
         "es_correcta": false,
-        "explicacion": "Owners of the parent catalog or schema can manage privileges on contained objects."
+        "explicacion": "Owners have all capabilities only on the object they own; that does not give data privileges on child tables."
       }
     ],
     "tags": [
@@ -175,6 +175,11 @@
         "explicacion": "A privilege granted on a schema applies to all current and future tables in it, and USE CATALOG on the parent is required to reach the schema."
       },
       {
+        "texto_opcion": "`SELECT` on the schema `prod.marketing` only",
+        "es_correcta": false,
+        "explicacion": "Without USE CATALOG and USE SCHEMA on the parents, SELECT alone does not let users read the tables."
+      },
+      {
         "texto_opcion": "`USE CATALOG`, `USE SCHEMA` and `SELECT` on the catalog `prod`",
         "es_correcta": false,
         "explicacion": "Catalog-level grants are inherited by every schema in the catalog, exposing the other schemas."
@@ -183,11 +188,6 @@
         "texto_opcion": "`USE CATALOG` on `prod`, `USE SCHEMA` on `prod.marketing`, and `SELECT` on each existing table",
         "es_correcta": false,
         "explicacion": "Table-level grants do not cover tables created later, so every new table would need another grant."
-      },
-      {
-        "texto_opcion": "`SELECT` on the schema `prod.marketing` only",
-        "es_correcta": false,
-        "explicacion": "Without USE CATALOG and USE SCHEMA on the parents, SELECT alone does not let users read the tables."
       }
     ],
     "tags": [
@@ -214,14 +214,14 @@
         "explicacion": "The privilege is still inherited from the catalog; refreshing table metadata does not change grants."
       },
       {
-        "texto_opcion": "Run `REVOKE ALL PRIVILEGES ON TABLE sales.hr.salaries FROM analysts` so that inherited SELECT is also removed",
-        "es_correcta": false,
-        "explicacion": "Revoking ALL PRIVILEGES on the table still only affects grants on that table; the catalog-level SELECT continues to be inherited."
-      },
-      {
         "texto_opcion": "Table-level REVOKE requires `MANAGE` on the schema; without it Unity Catalog silently ignores the statement",
         "es_correcta": false,
         "explicacion": "The statement is not ignored for lack of MANAGE; it succeeds because REVOKE succeeds even when the privilege was not explicitly granted on that object."
+      },
+      {
+        "texto_opcion": "Run `REVOKE ALL PRIVILEGES ON TABLE sales.hr.salaries FROM analysts` so that inherited SELECT is also removed",
+        "es_correcta": false,
+        "explicacion": "Revoking ALL PRIVILEGES on the table still only affects grants on that table; the catalog-level SELECT continues to be inherited."
       }
     ],
     "tags": [
@@ -239,6 +239,16 @@
     "pregunta": "An auditor asks why the group `contractors` can read `main.finance.ledger` even though no one remembers granting access on that table. A data engineer wants a single SQL command that shows every privilege affecting the table, including any that come from its schema or catalog. Which command should she run?",
     "opciones": [
       {
+        "texto_opcion": "`DESCRIBE TABLE EXTENDED main.finance.ledger`",
+        "es_correcta": false,
+        "explicacion": "DESCRIBE shows table metadata such as columns, owner and properties; it does not list privilege grants."
+      },
+      {
+        "texto_opcion": "`SHOW GRANTS ON TABLE main.finance.ledger`",
+        "es_correcta": true,
+        "explicacion": "SHOW GRANTS displays all privileges (inherited, denied and granted) that affect the securable object, so grants made on the parent schema or catalog appear in the result with their objectType and objectKey."
+      },
+      {
         "texto_opcion": "`DESCRIBE HISTORY main.finance.ledger`",
         "es_correcta": false,
         "explicacion": "Table history lists Delta operations such as writes and merges; grant changes on parent objects are not recorded there."
@@ -247,16 +257,6 @@
         "texto_opcion": "`SELECT * FROM main.information_schema.table_privileges WHERE table_name = 'ledger'`",
         "es_correcta": false,
         "explicacion": "TABLE_PRIVILEGES lists principals with privileges on tables and can show users only their own grants; SHOW GRANTS is the command documented to display all inherited, denied and granted privileges that affect the object."
-      },
-      {
-        "texto_opcion": "`SHOW GRANTS ON TABLE main.finance.ledger`",
-        "es_correcta": true,
-        "explicacion": "SHOW GRANTS displays all privileges (inherited, denied and granted) that affect the securable object, so grants made on the parent schema or catalog appear in the result with their objectType and objectKey."
-      },
-      {
-        "texto_opcion": "`DESCRIBE TABLE EXTENDED main.finance.ledger`",
-        "es_correcta": false,
-        "explicacion": "DESCRIBE shows table metadata such as columns, owner and properties; it does not list privilege grants."
       }
     ],
     "tags": [
@@ -273,9 +273,9 @@
     "pregunta": "The group `data_engineers` must be able to create tables in any current or future schema of the catalog `analytics`, which other teams also use. They must not be able to read the existing tables owned by those teams, and the admin wants no grant changes when new schemas appear. Which grant set meets this requirement?",
     "opciones": [
       {
-        "texto_opcion": "`CREATE TABLE` on the metastore with `USE CATALOG` on `analytics`",
+        "texto_opcion": "`CREATE SCHEMA` on the catalog `analytics` and `USE CATALOG`",
         "es_correcta": false,
-        "explicacion": "CREATE TABLE is granted on a schema or catalog, and metastore-level grants do not inherit to catalogs or schemas."
+        "explicacion": "CREATE SCHEMA lets the group create schemas, not tables in schemas owned by others; it also omits USE SCHEMA and CREATE TABLE."
       },
       {
         "texto_opcion": "`ALL PRIVILEGES` on the catalog `analytics` granted to `data_engineers`",
@@ -283,14 +283,14 @@
         "explicacion": "ALL PRIVILEGES includes SELECT and MODIFY on every table in the catalog, which violates the requirement not to read other teams' tables."
       },
       {
+        "texto_opcion": "`CREATE TABLE` on the metastore with `USE CATALOG` on `analytics`",
+        "es_correcta": false,
+        "explicacion": "CREATE TABLE is granted on a schema or catalog, and metastore-level grants do not inherit to catalogs or schemas."
+      },
+      {
         "texto_opcion": "`USE CATALOG`, `USE SCHEMA` and `CREATE TABLE` on the catalog `analytics`",
         "es_correcta": true,
         "explicacion": "Creating a table requires CREATE TABLE on the schema or catalog plus USE CATALOG and USE SCHEMA. Granted on the catalog, they inherit to all current and future schemas, and none of them grants SELECT on existing tables."
-      },
-      {
-        "texto_opcion": "`CREATE SCHEMA` on the catalog `analytics` and `USE CATALOG`",
-        "es_correcta": false,
-        "explicacion": "CREATE SCHEMA lets the group create schemas, not tables in schemas owned by others; it also omits USE SCHEMA and CREATE TABLE."
       }
     ],
     "tags": [
@@ -317,14 +317,14 @@
         "explicacion": "Unlike ownership, MANAGE does not imply data privileges; she would have to grant them to herself."
       },
       {
-        "texto_opcion": "Manage grants on every schema and table in the catalog, but not read data until she grants herself the data privileges",
-        "es_correcta": true,
-        "explicacion": "MANAGE on a container is inherited by all child objects, but it does not include data access such as SELECT; holders can grant those privileges to themselves."
-      },
-      {
         "texto_opcion": "Manage privileges on the catalog object only, because each schema needs its own MANAGE grant",
         "es_correcta": false,
         "explicacion": "When MANAGE is granted on a container, the user also gets MANAGE on all child objects."
+      },
+      {
+        "texto_opcion": "Manage grants on every schema and table in the catalog, but not read data until she grants herself the data privileges",
+        "es_correcta": true,
+        "explicacion": "MANAGE on a container is inherited by all child objects, but it does not include data access such as SELECT; holders can grant those privileges to themselves."
       }
     ],
     "tags": [
@@ -341,14 +341,9 @@
     "pregunta": "A data platform team currently grants table privileges to individual analysts. Every time someone joins or leaves the finance department, engineers must update dozens of grants, and some former employees still have access. What should the team do?",
     "opciones": [
       {
-        "texto_opcion": "Grant privileges to an account-level `finance` group managed in the identity provider, and manage membership there",
-        "es_correcta": true,
-        "explicacion": "Databricks recommends granting access to groups rather than individual users; principals get the group's privileges through membership, so joiners and leavers only change group membership."
-      },
-      {
-        "texto_opcion": "Grant the privileges at the metastore level so they apply to every new analyst automatically",
+        "texto_opcion": "Grant ALL PRIVILEGES on the finance catalog to every analyst once, so no further grants are needed",
         "es_correcta": false,
-        "explicacion": "Metastore-level grants do not inherit to child objects and do not target specific people."
+        "explicacion": "This over-grants write and create privileges and still requires per-user grants and revokes."
       },
       {
         "texto_opcion": "Make each analyst the owner of the tables they need, so access follows the person",
@@ -356,9 +351,14 @@
         "explicacion": "Ownership belongs to one principal per object and gives full control; it is not an access-management mechanism for many readers."
       },
       {
-        "texto_opcion": "Grant ALL PRIVILEGES on the finance catalog to every analyst once, so no further grants are needed",
+        "texto_opcion": "Grant the privileges at the metastore level so they apply to every new analyst automatically",
         "es_correcta": false,
-        "explicacion": "This over-grants write and create privileges and still requires per-user grants and revokes."
+        "explicacion": "Metastore-level grants do not inherit to child objects and do not target specific people."
+      },
+      {
+        "texto_opcion": "Grant privileges to an account-level `finance` group managed in the identity provider, and manage membership there",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends granting access to groups rather than individual users; principals get the group's privileges through membership, so joiners and leavers only change group membership."
       }
     ],
     "tags": [
@@ -375,16 +375,6 @@
     "pregunta": "In the `dev` catalog, the `data_eng` group must read every table in every schema, and must also be able to write to the tables of the schema `dev.staging`, including tables created later. Which grants meet the requirement with the fewest statements to maintain?",
     "opciones": [
       {
-        "texto_opcion": "`USE CATALOG`, `USE SCHEMA` and `SELECT` on the catalog `dev`, plus `MODIFY` on the schema `dev.staging`",
-        "es_correcta": true,
-        "explicacion": "Catalog-level SELECT and USE SCHEMA are inherited by all current and future schemas and tables, and MODIFY on the schema applies to all current and future tables in `dev.staging` only."
-      },
-      {
-        "texto_opcion": "`USE CATALOG`, `USE SCHEMA`, `SELECT` and `MODIFY` on the catalog `dev`",
-        "es_correcta": false,
-        "explicacion": "MODIFY at catalog level is inherited by every schema, granting write access beyond `dev.staging`."
-      },
-      {
         "texto_opcion": "`SELECT` and `MODIFY` on each table in `dev.staging`, plus `SELECT` on each other table",
         "es_correcta": false,
         "explicacion": "Table-level grants do not cover tables created later and multiply the statements to maintain."
@@ -393,6 +383,16 @@
         "texto_opcion": "`USE CATALOG` on `dev` and `MODIFY` on the schema `dev.staging`, since MODIFY implies read access to the catalog",
         "es_correcta": false,
         "explicacion": "MODIFY does not imply SELECT, and without catalog-level SELECT and USE SCHEMA the group cannot read the other schemas."
+      },
+      {
+        "texto_opcion": "`USE CATALOG`, `USE SCHEMA`, `SELECT` and `MODIFY` on the catalog `dev`",
+        "es_correcta": false,
+        "explicacion": "MODIFY at catalog level is inherited by every schema, granting write access beyond `dev.staging`."
+      },
+      {
+        "texto_opcion": "`USE CATALOG`, `USE SCHEMA` and `SELECT` on the catalog `dev`, plus `MODIFY` on the schema `dev.staging`",
+        "es_correcta": true,
+        "explicacion": "Catalog-level SELECT and USE SCHEMA are inherited by all current and future schemas and tables, and MODIFY on the schema applies to all current and future tables in `dev.staging` only."
       }
     ],
     "tags": [
@@ -414,11 +414,6 @@
         "explicacion": "Any principal with USE CATALOG and CREATE SCHEMA on a catalog can create schemas in it."
       },
       {
-        "texto_opcion": "Metastore grants do not inherit to catalogs; they need `USE CATALOG` and `CREATE SCHEMA` on `shared`",
-        "es_correcta": true,
-        "explicacion": "Metastore-level grants control metastore-scoped operations such as CREATE CATALOG and do not inherit to child objects; creating a schema requires USE CATALOG and CREATE SCHEMA on the catalog."
-      },
-      {
         "texto_opcion": "`CREATE CATALOG` inherits only to catalogs created after the grant, so `shared` is excluded",
         "es_correcta": false,
         "explicacion": "Metastore-level grants do not inherit to any catalogs, existing or new."
@@ -427,6 +422,11 @@
         "texto_opcion": "Schema creation is controlled by workspace-catalog binding rather than by privileges",
         "es_correcta": false,
         "explicacion": "Binding limits which workspaces can access a catalog; creating a schema still requires CREATE SCHEMA on the catalog."
+      },
+      {
+        "texto_opcion": "Metastore grants do not inherit to catalogs; they need `USE CATALOG` and `CREATE SCHEMA` on `shared`",
+        "es_correcta": true,
+        "explicacion": "Metastore-level grants control metastore-scoped operations such as CREATE CATALOG and do not inherit to child objects; creating a schema requires USE CATALOG and CREATE SCHEMA on the catalog."
       }
     ],
     "tags": [
@@ -443,14 +443,14 @@
     "pregunta": "Analysts must be able to query the view `gold.v_customer_summary` from a SQL warehouse but must not be able to query its base table `silver.customers`. The view is owned by `gold_owners`, which has SELECT on the base table.\n\nWhich grants should the analysts receive?",
     "opciones": [
       {
-        "texto_opcion": "`SELECT` on the view plus `USE CATALOG` and `USE SCHEMA` on its parents, with no grant on `silver.customers`",
-        "es_correcta": true,
-        "explicacion": "On SQL warehouses Unity Catalog checks the view owner's permissions on the underlying table, so users need only SELECT on the view and the usage privileges to reach it."
-      },
-      {
         "texto_opcion": "`SELECT` on both the view and `silver.customers`, because users always need access to base tables",
         "es_correcta": false,
         "explicacion": "This gives analysts direct access to the base table, which violates the requirement; the owner's access is what is checked for the underlying data."
+      },
+      {
+        "texto_opcion": "Ownership of the view, so that their own permissions are used for the base table",
+        "es_correcta": false,
+        "explicacion": "Ownership gives full control of the view and is not how read access is granted; analysts would also need base table access."
       },
       {
         "texto_opcion": "`SELECT` on the schema that contains `silver.customers`, so the view can resolve the table",
@@ -458,9 +458,9 @@
         "explicacion": "This grants access to every table in that schema, which is broader than needed and exposes the base table."
       },
       {
-        "texto_opcion": "Ownership of the view, so that their own permissions are used for the base table",
-        "es_correcta": false,
-        "explicacion": "Ownership gives full control of the view and is not how read access is granted; analysts would also need base table access."
+        "texto_opcion": "`SELECT` on the view plus `USE CATALOG` and `USE SCHEMA` on its parents, with no grant on `silver.customers`",
+        "es_correcta": true,
+        "explicacion": "On SQL warehouses Unity Catalog checks the view owner's permissions on the underlying table, so users need only SELECT on the view and the usage privileges to reach it."
       }
     ],
     "tags": [
@@ -477,9 +477,9 @@
     "pregunta": "`gold_owners` owns the view `gold.v_orders`, defined over `silver.orders`, and analysts query it successfully on serverless SQL warehouses. A security cleanup runs:\n\n```sql\nREVOKE SELECT ON TABLE silver.orders FROM gold_owners;\n```\n\nAnalysts' grants on the view are unchanged. What happens to their queries?",
     "opciones": [
       {
-        "texto_opcion": "They return empty results instead of errors, because the view filters rows the owner cannot see",
+        "texto_opcion": "They keep working until the view is recreated, because privileges are captured when the view is created",
         "es_correcta": false,
-        "explicacion": "Unity Catalog does not silently filter rows for missing base privileges; this behaviour describes row filters, not view ownership."
+        "explicacion": "Permissions are checked at query time, not captured at creation."
       },
       {
         "texto_opcion": "They keep working, because analysts' own `SELECT` on the view is all Unity Catalog checks on SQL warehouses",
@@ -487,14 +487,14 @@
         "explicacion": "On SQL warehouses Unity Catalog checks the view owner's permissions on the underlying data; losing them breaks access for users."
       },
       {
+        "texto_opcion": "They return empty results instead of errors, because the view filters rows the owner cannot see",
+        "es_correcta": false,
+        "explicacion": "Unity Catalog does not silently filter rows for missing base privileges; this behaviour describes row filters, not view ownership."
+      },
+      {
         "texto_opcion": "They fail, because the view owner must keep permissions on the underlying data for users to query it",
         "es_correcta": true,
         "explicacion": "The views documentation states that Unity Catalog checks the view owner's permissions on the underlying data, and the owner must keep them for users to access the view."
-      },
-      {
-        "texto_opcion": "They keep working until the view is recreated, because privileges are captured when the view is created",
-        "es_correcta": false,
-        "explicacion": "Permissions are checked at query time, not captured at creation."
       }
     ],
     "tags": [
@@ -510,6 +510,11 @@
     "pregunta": "The catalog `prod_finance` is isolated and bound only to the production workspace. A finance analyst who has `USE CATALOG`, `USE SCHEMA` and `SELECT` on the catalog opens a notebook in the development workspace, which uses the same metastore, and queries one of its tables.\n\nWhat happens?",
     "opciones": [
       {
+        "texto_opcion": "The query succeeds read-only, because unbound workspaces automatically get read-only access",
+        "es_correcta": false,
+        "explicacion": "Read-only is an option applied to a bound workspace; unbound workspaces receive no access."
+      },
+      {
         "texto_opcion": "The query succeeds, because Unity Catalog grants apply in every workspace attached to the metastore",
         "es_correcta": false,
         "explicacion": "That is the default open behaviour; once the catalog is bound to specific workspaces, unbound workspaces are denied."
@@ -523,11 +528,6 @@
         "texto_opcion": "Access is denied, because access from an unbound workspace is denied even with explicit grants",
         "es_correcta": true,
         "explicacion": "Workspace-catalog binding restricts a catalog to specific workspaces, and the documentation states that access from an unbound workspace is denied even for users with explicit privilege grants."
-      },
-      {
-        "texto_opcion": "The query succeeds read-only, because unbound workspaces automatically get read-only access",
-        "es_correcta": false,
-        "explicacion": "Read-only is an option applied to a bound workspace; unbound workspaces receive no access."
       }
     ],
     "tags": [
@@ -542,14 +542,9 @@
     "pregunta": "A partner team needs to read a single table, `sales.gold.daily_revenue`. The other tables in the `sales.gold` schema contain sensitive data. Which grants give the team exactly what it needs?",
     "opciones": [
       {
-        "texto_opcion": "`USE CATALOG` on `sales`, `USE SCHEMA` on `sales.gold`, and `SELECT` on `sales.gold.daily_revenue`",
-        "es_correcta": true,
-        "explicacion": "Reading a table requires USE CATALOG on its catalog, USE SCHEMA on its schema, and SELECT on the table; granting SELECT only on the table keeps the other tables private."
-      },
-      {
-        "texto_opcion": "`USE CATALOG` on `sales`, `USE SCHEMA` on `sales.gold`, and `SELECT` on the schema `sales.gold`",
+        "texto_opcion": "`BROWSE` on the catalog `sales`",
         "es_correcta": false,
-        "explicacion": "SELECT on the schema is inherited by every table in it, so the team could also read the sensitive tables."
+        "explicacion": "BROWSE lets users discover objects and view metadata, but not read data."
       },
       {
         "texto_opcion": "`SELECT` on `sales.gold.daily_revenue` only, with no grants on its catalog or schema",
@@ -557,9 +552,14 @@
         "explicacion": "Without USE CATALOG and USE SCHEMA on the parent objects, SELECT on the table is not enough to read it."
       },
       {
-        "texto_opcion": "`BROWSE` on the catalog `sales`",
+        "texto_opcion": "`USE CATALOG` on `sales`, `USE SCHEMA` on `sales.gold`, and `SELECT` on the schema `sales.gold`",
         "es_correcta": false,
-        "explicacion": "BROWSE lets users discover objects and view metadata, but not read data."
+        "explicacion": "SELECT on the schema is inherited by every table in it, so the team could also read the sensitive tables."
+      },
+      {
+        "texto_opcion": "`USE CATALOG` on `sales`, `USE SCHEMA` on `sales.gold`, and `SELECT` on `sales.gold.daily_revenue`",
+        "es_correcta": true,
+        "explicacion": "Reading a table requires USE CATALOG on its catalog, USE SCHEMA on its schema, and SELECT on the table; granting SELECT only on the table keeps the other tables private."
       }
     ],
     "tags": [
@@ -576,14 +576,14 @@
     "pregunta": "Lee, a member of the `data_eng` group, created the table `prod.etl.orders_clean` from his own account. Lee is now on leave, and other `data_eng` members cannot alter or write to the table, although the group has `USE CATALOG` and `USE SCHEMA` on its parents.\n\nWhat explains this, and what should be done?",
     "opciones": [
       {
-        "texto_opcion": "Lee is the table's owner because he created it; the schema owner should transfer ownership to `data_eng`",
-        "es_correcta": true,
-        "explicacion": "The principal that creates an object becomes its owner, and Databricks recommends assigning ownership of production objects to groups; owners of the parent schema can transfer ownership of child objects."
-      },
-      {
         "texto_opcion": "Tables inherit their owner from the schema, so the schema owner must grant `data_eng` `USE SCHEMA` again",
         "es_correcta": false,
         "explicacion": "Ownership does not inherit; the creator owns the table, and the group already has USE SCHEMA."
+      },
+      {
+        "texto_opcion": "Lee is the table's owner because he created it; the schema owner should transfer ownership to `data_eng`",
+        "es_correcta": true,
+        "explicacion": "The principal that creates an object becomes its owner, and Databricks recommends assigning ownership of production objects to groups; owners of the parent schema can transfer ownership of child objects."
       },
       {
         "texto_opcion": "Tables created by a member of a group are owned by the group, so the error must come from a cluster cache",
@@ -611,14 +611,14 @@
     "pregunta": "The owner of the table `hr.payroll.salaries` grants `SELECT` on it to the group `contractors`. Contractors still cannot read the table, because they have no `USE CATALOG` on `hr` or `USE SCHEMA` on `hr.payroll`, and the table owner cannot grant those.\n\nWhy does Unity Catalog work this way?",
     "opciones": [
       {
+        "texto_opcion": "Because groups can only receive privileges on catalogs, not on individual tables",
+        "es_correcta": false,
+        "explicacion": "Privileges can be granted to groups on any securable object, including tables."
+      },
+      {
         "texto_opcion": "Usage privileges let catalog and schema owners control boundaries, so a table owner cannot share access outside them",
         "es_correcta": true,
         "explicacion": "Only catalog and schema owners (or users with MANAGE) can grant USE CATALOG and USE SCHEMA, which prevents table owners from granting access outside approved boundaries."
-      },
-      {
-        "texto_opcion": "Because SELECT granted by a table owner only takes effect after a metastore admin approves it",
-        "es_correcta": false,
-        "explicacion": "Grants take effect when made; there is no approval step. The missing piece is the usage privileges on the parents."
       },
       {
         "texto_opcion": "Because table-level grants are ignored whenever a catalog-level grant exists",
@@ -626,9 +626,9 @@
         "explicacion": "Table-level grants are valid; privileges from different levels combine rather than override each other."
       },
       {
-        "texto_opcion": "Because groups can only receive privileges on catalogs, not on individual tables",
+        "texto_opcion": "Because SELECT granted by a table owner only takes effect after a metastore admin approves it",
         "es_correcta": false,
-        "explicacion": "Privileges can be granted to groups on any securable object, including tables."
+        "explicacion": "Grants take effect when made; there is no approval step. The missing piece is the usage privileges on the parents."
       }
     ],
     "tags": [
@@ -644,24 +644,24 @@
     "pregunta": "The group `ml_team` was granted:\n\n```sql\nGRANT USE CATALOG, USE SCHEMA, SELECT ON CATALOG ml TO `ml_team`;\n```\n\nMembers can query every table in `ml`, but listing `/Volumes/ml/raw/images/` returns a permission error. The team needs read access to the files in all current and future volumes of the schema `ml.raw`, without write access. Which grant is the BEST fix?",
     "opciones": [
       {
-        "texto_opcion": "`GRANT READ FILES ON SCHEMA ml.raw TO ml_team`",
-        "es_correcta": false,
-        "explicacion": "READ FILES is a privilege on external locations for reading files directly from cloud storage; it is not the privilege for files inside Unity Catalog volumes."
-      },
-      {
         "texto_opcion": "`GRANT SELECT ON SCHEMA ml.raw TO ml_team`",
         "es_correcta": false,
         "explicacion": "SELECT already reaches the schema through the catalog grant and applies to tables and views, so granting it again on the schema does not give access to volume files."
       },
       {
-        "texto_opcion": "`GRANT READ VOLUME ON SCHEMA ml.raw TO ml_team`",
-        "es_correcta": true,
-        "explicacion": "Volume files are governed by READ VOLUME, not SELECT. Granting READ VOLUME on a schema applies to all current and future volumes in that schema, and it allows reading files without granting add, remove or modify rights."
-      },
-      {
         "texto_opcion": "`GRANT WRITE VOLUME ON SCHEMA ml.raw TO ml_team`",
         "es_correcta": false,
         "explicacion": "WRITE VOLUME allows adding, removing and modifying files, which exceeds the read-only requirement; READ VOLUME is the privilege for reading."
+      },
+      {
+        "texto_opcion": "`GRANT READ FILES ON SCHEMA ml.raw TO ml_team`",
+        "es_correcta": false,
+        "explicacion": "READ FILES is a privilege on external locations for reading files directly from cloud storage; it is not the privilege for files inside Unity Catalog volumes."
+      },
+      {
+        "texto_opcion": "`GRANT READ VOLUME ON SCHEMA ml.raw TO ml_team`",
+        "es_correcta": true,
+        "explicacion": "Volume files are governed by READ VOLUME, not SELECT. Granting READ VOLUME on a schema applies to all current and future volumes in that schema, and it allows reading files without granting add, remove or modify rights."
       }
     ],
     "tags": [
@@ -678,24 +678,24 @@
     "pregunta": "The governance team publishes the SQL UDF `main.utils.mask_email` in a schema that also holds dozens of other utility functions, some of which call external services. Analysts in the group `bi_users` already have `USE CATALOG` on `main`, `USE SCHEMA` on `main.utils`, and `SELECT` on catalog `main`. Their queries that call `mask_email` fail with a permission error. Following Databricks' least-privilege recommendation, which grant should be made?",
     "opciones": [
       {
-        "texto_opcion": "`GRANT EXECUTE ON SCHEMA main.utils TO bi_users`",
-        "es_correcta": false,
-        "explicacion": "This works because EXECUTE on a schema covers its current and future functions, but it also opens every other function in the schema, which goes against the recommendation to grant it on individual functions."
-      },
-      {
         "texto_opcion": "`GRANT EXECUTE ON FUNCTION main.utils.mask_email TO bi_users`",
         "es_correcta": true,
         "explicacion": "Calling a function requires EXECUTE. Databricks recommends granting EXECUTE on individual functions, following the principle of least privilege, rather than on a container."
       },
       {
-        "texto_opcion": "`GRANT ALL PRIVILEGES ON FUNCTION main.utils.mask_email TO bi_users`",
+        "texto_opcion": "`GRANT EXECUTE ON SCHEMA main.utils TO bi_users`",
         "es_correcta": false,
-        "explicacion": "ALL PRIVILEGES includes EXECUTE but also every other applicable privilege on the function, which is more than least privilege requires."
+        "explicacion": "This works because EXECUTE on a schema covers its current and future functions, but it also opens every other function in the schema, which goes against the recommendation to grant it on individual functions."
       },
       {
         "texto_opcion": "`GRANT SELECT ON FUNCTION main.utils.mask_email TO bi_users`",
         "es_correcta": false,
         "explicacion": "SELECT applies to tables, views and similar objects; the privilege for invoking a function is EXECUTE."
+      },
+      {
+        "texto_opcion": "`GRANT ALL PRIVILEGES ON FUNCTION main.utils.mask_email TO bi_users`",
+        "es_correcta": false,
+        "explicacion": "ALL PRIVILEGES includes EXECUTE but also every other applicable privilege on the function, which is more than least privilege requires."
       }
     ],
     "tags": [
@@ -712,14 +712,9 @@
     "pregunta": "An orchestration service principal, `sp_refresher`, must trigger refreshes of every materialized view in the schema `bi.kpi`, including views that analysts will create there next quarter. It must not be able to change table data or manage grants in the schema, and it does not own any of the views. It already has `USE CATALOG` on `bi` and `USE SCHEMA` on `bi.kpi`. Which grant meets the requirement?",
     "opciones": [
       {
-        "texto_opcion": "Transfer ownership of each materialized view in `bi.kpi` to `sp_refresher`",
-        "es_correcta": false,
-        "explicacion": "Ownership gives full control of each view, which exceeds the requirement, and it does not cover views created later; REFRESH on the schema covers current and future materialized views."
-      },
-      {
-        "texto_opcion": "`GRANT MANAGE ON SCHEMA bi.kpi TO sp_refresher`",
-        "es_correcta": false,
-        "explicacion": "MANAGE delegates privilege management on the schema's objects, which the requirement forbids, and it is not the privilege that allows refreshing materialized views."
+        "texto_opcion": "`GRANT REFRESH ON SCHEMA bi.kpi TO sp_refresher`",
+        "es_correcta": true,
+        "explicacion": "The REFRESH privilege allows a user to refresh a materialized view, and granting it on a schema extends it to the schema's current and future materialized views, without granting data modification or grant management."
       },
       {
         "texto_opcion": "`GRANT MODIFY ON SCHEMA bi.kpi TO sp_refresher`",
@@ -727,9 +722,14 @@
         "explicacion": "MODIFY allows inserting, updating and deleting data in tables, which the principal must not have, and it is not the privilege defined for refreshing materialized views."
       },
       {
-        "texto_opcion": "`GRANT REFRESH ON SCHEMA bi.kpi TO sp_refresher`",
-        "es_correcta": true,
-        "explicacion": "The REFRESH privilege allows a user to refresh a materialized view, and granting it on a schema extends it to the schema's current and future materialized views, without granting data modification or grant management."
+        "texto_opcion": "`GRANT MANAGE ON SCHEMA bi.kpi TO sp_refresher`",
+        "es_correcta": false,
+        "explicacion": "MANAGE delegates privilege management on the schema's objects, which the requirement forbids, and it is not the privilege that allows refreshing materialized views."
+      },
+      {
+        "texto_opcion": "Transfer ownership of each materialized view in `bi.kpi` to `sp_refresher`",
+        "es_correcta": false,
+        "explicacion": "Ownership gives full control of each view, which exceeds the requirement, and it does not cover views created later; REFRESH on the schema covers current and future materialized views."
       }
     ],
     "tags": [

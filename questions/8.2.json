@@ -3,6 +3,11 @@
     "pregunta": "A 10-task job failed at task 7 because an upstream API was briefly unavailable, and tasks 8-10, which depend on task 7, were skipped. Tasks 1-6 succeeded after three hours on a large cluster. The API is available again. What is the most efficient remediation that keeps a single run record?",
     "opciones": [
       {
+        "texto_opcion": "Submit a one-time run containing only task 7's notebook",
+        "es_correcta": false,
+        "explicacion": "A one-time submitted run is separate from the original run and does not run tasks 8-10 as part of it."
+      },
+      {
         "texto_opcion": "Repair the failed run, re-running task 7 and its dependent tasks 8-10",
         "es_correcta": true,
         "explicacion": "Repair re-runs only the unsuccessful tasks and their dependents within the original run, so the successful tasks 1-6 are not recomputed."
@@ -11,11 +16,6 @@
         "texto_opcion": "Add a retry policy to task 7 and click Run now",
         "es_correcta": false,
         "explicacion": "Run now starts a new run of all ten tasks, repeating three hours of successful work."
-      },
-      {
-        "texto_opcion": "Submit a one-time run containing only task 7's notebook",
-        "es_correcta": false,
-        "explicacion": "A one-time submitted run is separate from the original run and does not run tasks 8-10 as part of it."
       },
       {
         "texto_opcion": "Delete the failed run and wait for the next scheduled run to process everything",
@@ -35,6 +35,11 @@
     "pregunta": "Task 7 of a multi-task job failed because the job parameter source_date was set to the wrong value for that run. The engineer wants to recover this run with the correct date without changing the job's saved definition. What should they do?",
     "opciones": [
       {
+        "texto_opcion": "Set source_date in the job cluster's Spark configuration and then repair the failed run",
+        "es_correcta": false,
+        "explicacion": "Spark configuration is not how job parameters are passed to tasks."
+      },
+      {
         "texto_opcion": "Repair the run and enter the corrected source_date in the Repair job run dialog",
         "es_correcta": true,
         "explicacion": "Parameters entered in the Repair job run dialog override existing values for the repaired tasks without changing the job definition."
@@ -48,11 +53,6 @@
         "texto_opcion": "Hard-code the date in the notebook and re-run the whole job",
         "es_correcta": false,
         "explicacion": "Hard-coding changes the code for every future run and re-runs tasks that already succeeded."
-      },
-      {
-        "texto_opcion": "Set source_date in the job cluster's Spark configuration and then repair the failed run",
-        "es_correcta": false,
-        "explicacion": "Spark configuration is not how job parameters are passed to tasks."
       }
     ],
     "tags": [
@@ -69,11 +69,6 @@
     "pregunta": "An on-call script must re-run every failed task of job run 9001 from the command line, as part of that same run. Which command fits?",
     "opciones": [
       {
-        "texto_opcion": "databricks jobs repair-run 9001 --rerun-all-failed-tasks",
-        "es_correcta": true,
-        "explicacion": "repair-run re-runs tasks as part of the original job run, and --rerun-all-failed-tasks selects all failed tasks."
-      },
-      {
         "texto_opcion": "databricks jobs run-now 9001",
         "es_correcta": false,
         "explicacion": "run-now takes a job ID and starts a new run of the job; it does not repair an existing run."
@@ -82,6 +77,11 @@
         "texto_opcion": "databricks jobs reset 9001",
         "es_correcta": false,
         "explicacion": "reset overwrites all settings of a job; it does not run anything."
+      },
+      {
+        "texto_opcion": "databricks jobs repair-run 9001 --rerun-all-failed-tasks",
+        "es_correcta": true,
+        "explicacion": "repair-run re-runs tasks as part of the original job run, and --rerun-all-failed-tasks selects all failed tasks."
       },
       {
         "texto_opcion": "databricks jobs submit with the failed task definitions of run 9001",
@@ -108,11 +108,6 @@
         "explicacion": "A retry policy determines when and how many times failed task runs are retried, so transient failures recover without intervention."
       },
       {
-        "texto_opcion": "Run if dependencies set to All done on the failing task",
-        "es_correcta": false,
-        "explicacion": "Run if controls when a task starts based on upstream results; it does not retry the task itself."
-      },
-      {
         "texto_opcion": "A higher maximum concurrent runs for the job",
         "es_correcta": false,
         "explicacion": "Concurrency allows more runs in parallel; it does not retry a failed task."
@@ -121,6 +116,11 @@
         "texto_opcion": "A run duration threshold that sends a notification to on-call",
         "es_correcta": false,
         "explicacion": "A duration threshold alerts on slow runs but does not recover failed tasks."
+      },
+      {
+        "texto_opcion": "Run if dependencies set to All done on the failing task",
+        "es_correcta": false,
+        "explicacion": "Run if controls when a task starts based on upstream results; it does not retry the task itself."
       }
     ],
     "tags": [
@@ -135,14 +135,14 @@
     "pregunta": "Task load_events appends rows to silver.events with df.write.mode(\"append\"). It wrote about 40% of its data before failing with a driver OOM. The engineer increases the driver size and plans to repair the run. What should they consider first?",
     "opciones": [
       {
-        "texto_opcion": "The repair re-runs load_events from the start, so appended rows can be duplicated",
-        "es_correcta": true,
-        "explicacion": "Repairs re-run each unsuccessful task from the start; Lakeflow Jobs does not make tasks idempotent, so overwrite or MERGE is recommended where duplicates matter."
-      },
-      {
         "texto_opcion": "The repair resumes load_events from the point where it failed",
         "es_correcta": false,
         "explicacion": "Jobs do not checkpoint notebook progress; the task starts over."
+      },
+      {
+        "texto_opcion": "The repair first rolls back the partial write with time travel",
+        "es_correcta": false,
+        "explicacion": "Repair does not undo data written by the failed attempt."
       },
       {
         "texto_opcion": "The repair ignores the new driver size and reuses the original run's cluster settings",
@@ -150,9 +150,9 @@
         "explicacion": "Unsuccessful tasks are re-run with the current job and task settings."
       },
       {
-        "texto_opcion": "The repair first rolls back the partial write with time travel",
-        "es_correcta": false,
-        "explicacion": "Repair does not undo data written by the failed attempt."
+        "texto_opcion": "The repair re-runs load_events from the start, so appended rows can be duplicated",
+        "es_correcta": true,
+        "explicacion": "Repairs re-run each unsuccessful task from the start; Lakeflow Jobs does not make tasks idempotent, so overwrite or MERGE is recommended where duplicates matter."
       }
     ],
     "tags": [
@@ -168,14 +168,14 @@
     "pregunta": "Run 7781 failed because task transform pointed to an outdated notebook path. Tasks ingest_a and ingest_b succeeded after two hours each, and publish was skipped. The engineer edits the job to fix the path. Which action recovers the run with the least recomputation?",
     "opciones": [
       {
-        "texto_opcion": "Repair run 7781; transform and publish re-run with the updated path",
-        "es_correcta": true,
-        "explicacion": "You can change job or task settings before repairing; unsuccessful tasks re-run with the current settings while successful tasks are kept."
-      },
-      {
         "texto_opcion": "Click Run now, because a repair cannot pick up changed task settings",
         "es_correcta": false,
         "explicacion": "Repairs use the current job and task settings, and Run now would repeat the four hours of ingestion."
+      },
+      {
+        "texto_opcion": "Create a new job containing only transform and publish",
+        "es_correcta": false,
+        "explicacion": "This duplicates job definitions and does not recover the original run."
       },
       {
         "texto_opcion": "Repair the run but revert the path first, because repairs replay the original configuration",
@@ -183,9 +183,9 @@
         "explicacion": "Repairs do not replay the original configuration; they use the current one."
       },
       {
-        "texto_opcion": "Create a new job containing only transform and publish",
-        "es_correcta": false,
-        "explicacion": "This duplicates job definitions and does not recover the original run."
+        "texto_opcion": "Repair run 7781; transform and publish re-run with the updated path",
+        "es_correcta": true,
+        "explicacion": "You can change job or task settings before repairing; unsuccessful tasks re-run with the current settings while successful tasks are kept."
       }
     ],
     "tags": [
@@ -200,6 +200,11 @@
     "pregunta": "A job with a single notebook task failed because a source bucket was temporarily unreachable. The bucket is back. How should the engineer re-run the work?",
     "opciones": [
       {
+        "texto_opcion": "Add a retry policy to the task and then repair the failed run",
+        "es_correcta": false,
+        "explicacion": "Adding retries does not make a single-task job repairable."
+      },
+      {
         "texto_opcion": "Trigger the job again with Run now, because repair needs two or more tasks",
         "es_correcta": true,
         "explicacion": "Repair is supported only for jobs that orchestrate two or more tasks; a failed single-task job is re-run with Run now."
@@ -208,11 +213,6 @@
         "texto_opcion": "Use Repair run, which is the only way to re-run a failed job run",
         "es_correcta": false,
         "explicacion": "Repair is not supported for single-task jobs."
-      },
-      {
-        "texto_opcion": "Add a retry policy to the task and then repair the failed run",
-        "es_correcta": false,
-        "explicacion": "Adding retries does not make a single-task job repairable."
       },
       {
         "texto_opcion": "Edit the failed run's settings and resume it from the point of failure",
@@ -234,6 +234,16 @@
     "pregunta": "A job that is triggered by several upstream processes fails intermittently, and the run details show that the maximum number of concurrent runs was exceeded. The job is designed to safely run in parallel. How should the engineer remediate this?",
     "opciones": [
       {
+        "texto_opcion": "Set Run if dependencies to All done on the first task",
+        "es_correcta": false,
+        "explicacion": "Run if controls task dependencies, not how many job runs can execute concurrently."
+      },
+      {
+        "texto_opcion": "Add a retry policy with a long retry interval to every task",
+        "es_correcta": false,
+        "explicacion": "Retries apply to failed tasks inside a run, not to the job-level concurrency limit."
+      },
+      {
         "texto_opcion": "Raise Maximum concurrent runs in the job's settings",
         "es_correcta": true,
         "explicacion": "When failures are caused by exceeding maximum concurrent runs, the documented fix is to wait for other runs or increase the maximum concurrent runs setting."
@@ -242,16 +252,6 @@
         "texto_opcion": "Add more workers to the job cluster",
         "es_correcta": false,
         "explicacion": "Cluster size does not change how many runs of the job may be active at once."
-      },
-      {
-        "texto_opcion": "Add a retry policy with a long retry interval to every task",
-        "es_correcta": false,
-        "explicacion": "Retries apply to failed tasks inside a run, not to the job-level concurrency limit."
-      },
-      {
-        "texto_opcion": "Set Run if dependencies to All done on the first task",
-        "es_correcta": false,
-        "explicacion": "Run if controls task dependencies, not how many job runs can execute concurrently."
       }
     ],
     "tags": [
@@ -267,9 +267,9 @@
     "pregunta": "A daily job reads a job parameter run_date that defaults to the run's start date. Business users ask the engineer to process 2026-11-15 once more for an audit; the original run succeeded. The job definition must not change. What should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Use Run now with different settings, overriding run_date",
-        "es_correcta": true,
-        "explicacion": "Run now with different settings lets you override default job parameter values for a single run without editing the job."
+        "texto_opcion": "Clone the job with a hard-coded date",
+        "es_correcta": false,
+        "explicacion": "Cloning creates an extra job to maintain when a parameter override is enough."
       },
       {
         "texto_opcion": "Repair the successful run from November 15",
@@ -282,9 +282,9 @@
         "explicacion": "This changes the saved definition, which the requirement forbids, and risks affecting scheduled runs."
       },
       {
-        "texto_opcion": "Clone the job with a hard-coded date",
-        "es_correcta": false,
-        "explicacion": "Cloning creates an extra job to maintain when a parameter override is enough."
+        "texto_opcion": "Use Run now with different settings, overriding run_date",
+        "es_correcta": true,
+        "explicacion": "Run now with different settings lets you override default job parameter values for a single run without editing the job."
       }
     ],
     "tags": [
@@ -306,9 +306,9 @@
         "explicacion": "Repaired tasks run as part of the original job run, the matrix view gets a new column for the repair, and Task run details show the history of all task runs."
       },
       {
-        "texto_opcion": "The repair creates a new, unrelated run, and the failed run is deleted from the job's history",
+        "texto_opcion": "Repairs are recorded only in the workspace audit log",
         "es_correcta": false,
-        "explicacion": "Repairs are recorded in the original run's history, and the failed attempt is not deleted."
+        "explicacion": "Repairs are visible in the Jobs UI as part of the original run."
       },
       {
         "texto_opcion": "The repair overwrites the failed task's history so only the successful attempt remains visible",
@@ -316,9 +316,9 @@
         "explicacion": "The history of all task runs remains visible."
       },
       {
-        "texto_opcion": "Repairs are recorded only in the workspace audit log",
+        "texto_opcion": "The repair creates a new, unrelated run, and the failed run is deleted from the job's history",
         "es_correcta": false,
-        "explicacion": "Repairs are visible in the Jobs UI as part of the original run."
+        "explicacion": "Repairs are recorded in the original run's history, and the failed attempt is not deleted."
       }
     ],
     "tags": [
@@ -340,9 +340,9 @@
         "explicacion": "rerun_dependent_tasks repairs all tasks that depend on the tasks in rerun_tasks, even if they were previously successful."
       },
       {
-        "texto_opcion": "rerun_all_failed_tasks: true",
+        "texto_opcion": "Run now with only: [\"dim_customer+\"]",
         "es_correcta": false,
-        "explicacion": "This re-runs only mart_sales, so dim_customer and fact_sales keep the bad data."
+        "explicacion": "This starts a new run instead of re-executing the tasks within run 9120."
       },
       {
         "texto_opcion": "rerun_tasks: [\"dim_customer\"] with rerun_all_failed_tasks: false",
@@ -350,9 +350,9 @@
         "explicacion": "Without rerun_dependent_tasks, only dim_customer is re-run and the downstream tables keep the bad data."
       },
       {
-        "texto_opcion": "Run now with only: [\"dim_customer+\"]",
+        "texto_opcion": "rerun_all_failed_tasks: true",
         "es_correcta": false,
-        "explicacion": "This starts a new run instead of re-executing the tasks within run 9120."
+        "explicacion": "This re-runs only mart_sales, so dim_customer and fact_sales keep the bad data."
       }
     ],
     "tags": [
@@ -369,6 +369,11 @@
     "pregunta": "A job has three parallel load tasks. The team wants a notify_oncall task that runs only when at least one of the loads fails, and is skipped otherwise. Which Run if dependencies setting should notify_oncall use?",
     "opciones": [
       {
+        "texto_opcion": "All succeeded",
+        "es_correcta": false,
+        "explicacion": "All succeeded is the default and runs the task only when every load succeeds."
+      },
+      {
         "texto_opcion": "At least one failed",
         "es_correcta": true,
         "explicacion": "At least one failed runs the task only when a dependency failed; otherwise the task is marked Excluded and skipped."
@@ -382,11 +387,6 @@
         "texto_opcion": "None failed",
         "es_correcta": false,
         "explicacion": "None failed runs only when no dependency failed, which is the opposite of the requirement."
-      },
-      {
-        "texto_opcion": "All succeeded",
-        "es_correcta": false,
-        "explicacion": "All succeeded is the default and runs the task only when every load succeeds."
       }
     ],
     "tags": [
@@ -402,16 +402,6 @@
     "pregunta": "A bundle-deployed job daily_etl has tasks extract -> clean -> score -> publish. After fixing a bug in score, the engineer wants a new ad hoc run that executes score and every task after it, without re-running extract or clean. Which command does this?",
     "opciones": [
       {
-        "texto_opcion": "databricks bundle run daily_etl --only score+",
-        "es_correcta": true,
-        "explicacion": "The + suffix selects the task and all of its downstream tasks."
-      },
-      {
-        "texto_opcion": "databricks bundle run daily_etl --only +score",
-        "es_correcta": false,
-        "explicacion": "A + prefix adds upstream tasks, so extract and clean would also run."
-      },
-      {
         "texto_opcion": "databricks bundle run daily_etl --only +score+",
         "es_correcta": false,
         "explicacion": "This adds both upstream and downstream tasks, re-running extract and clean."
@@ -420,6 +410,16 @@
         "texto_opcion": "databricks bundle run daily_etl --only score",
         "es_correcta": false,
         "explicacion": "This runs only score, not publish."
+      },
+      {
+        "texto_opcion": "databricks bundle run daily_etl --only +score",
+        "es_correcta": false,
+        "explicacion": "A + prefix adds upstream tasks, so extract and clean would also run."
+      },
+      {
+        "texto_opcion": "databricks bundle run daily_etl --only score+",
+        "es_correcta": true,
+        "explicacion": "The + suffix selects the task and all of its downstream tasks."
       }
     ],
     "tags": [
@@ -435,6 +435,11 @@
     "pregunta": "A job defines a job parameter env. A notebook task reads it with dbutils.widgets.get(\"env\"), but a Python script task that takes a JSON array of command-line parameters never receives env, even when it is overridden during a repair. How should the engineer fix this?",
     "opciones": [
       {
+        "texto_opcion": "Set env as a Spark configuration on the cluster so the script can read it",
+        "es_correcta": false,
+        "explicacion": "Spark configuration is not the mechanism for passing job parameters to tasks."
+      },
+      {
         "texto_opcion": "Reference it explicitly in the script's array, e.g. \"--env\", \"{{job.parameters.env}}\"",
         "es_correcta": true,
         "explicacion": "Tasks that take JSON-array parameters don't receive job parameters automatically; reference them explicitly with {{job.parameters.<name>}}."
@@ -448,11 +453,6 @@
         "texto_opcion": "Pass env only through Run now with different settings",
         "es_correcta": false,
         "explicacion": "The problem is how the task consumes parameters, not how the run is started."
-      },
-      {
-        "texto_opcion": "Set env as a Spark configuration on the cluster so the script can read it",
-        "es_correcta": false,
-        "explicacion": "Spark configuration is not the mechanism for passing job parameters to tasks."
       }
     ],
     "tags": [
@@ -501,24 +501,24 @@
     "pregunta": "A task calls an external API that occasionally hangs, so the run never finishes and blocks the rest of the job until someone cancels it. The team wants hung attempts to stop automatically and be tried again. What should they configure on the task?",
     "opciones": [
       {
-        "texto_opcion": "A timeout plus a retry policy; the timeout applies to each retry",
-        "es_correcta": true,
-        "explicacion": "Task advanced settings include a timeout for unresponsive tasks and a retry policy; when both are configured, the timeout applies to each retry."
-      },
-      {
         "texto_opcion": "Run if dependencies set to All done",
         "es_correcta": false,
         "explicacion": "Run if controls downstream behaviour; it does not stop a hung task."
       },
       {
-        "texto_opcion": "A higher maximum concurrent runs",
-        "es_correcta": false,
-        "explicacion": "More concurrent runs do not stop a hung attempt in the current run."
-      },
-      {
         "texto_opcion": "A duration threshold notification that alerts on-call when the task hangs",
         "es_correcta": false,
         "explicacion": "A notification alerts someone but does not stop or retry the task."
+      },
+      {
+        "texto_opcion": "A timeout plus a retry policy; the timeout applies to each retry",
+        "es_correcta": true,
+        "explicacion": "Task advanced settings include a timeout for unresponsive tasks and a retry policy; when both are configured, the timeout applies to each retry."
+      },
+      {
+        "texto_opcion": "A higher maximum concurrent runs",
+        "es_correcta": false,
+        "explicacion": "More concurrent runs do not stop a hung attempt in the current run."
       }
     ],
     "tags": [
@@ -534,24 +534,24 @@
     "pregunta": "A serverless job task sends invoice emails and is not idempotent: if it runs twice, customers get duplicate emails. No retry policy was configured, yet the run history shows the task failed once and then ran again automatically. What should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Turn off serverless auto-optimization in the task's Retry Policy dialog",
-        "es_correcta": true,
-        "explicacion": "Serverless auto-optimization can retry failed tasks and is on by default; for workloads that must run at most once, Databricks documents turning it off in the Retry Policy dialog."
-      },
-      {
         "texto_opcion": "Set the job's maximum concurrent runs to 1 so a second attempt is blocked",
         "es_correcta": false,
         "explicacion": "The second attempt was an automatic retry within the run, not a concurrent run."
       },
       {
-        "texto_opcion": "Move the task to a continuous trigger so failures are not retried",
-        "es_correcta": false,
-        "explicacion": "Continuous jobs use an exponential backoff retry policy, which does not prevent retries."
+        "texto_opcion": "Turn off serverless auto-optimization in the task's Retry Policy dialog",
+        "es_correcta": true,
+        "explicacion": "Serverless auto-optimization can retry failed tasks and is on by default; for workloads that must run at most once, Databricks documents turning it off in the Retry Policy dialog."
       },
       {
         "texto_opcion": "Repair the run manually after each failure instead of retrying",
         "es_correcta": false,
         "explicacion": "The duplicate execution happened before any manual action; the automatic retry must be disabled."
+      },
+      {
+        "texto_opcion": "Move the task to a continuous trigger so failures are not retried",
+        "es_correcta": false,
+        "explicacion": "Continuous jobs use an exponential backoff retry policy, which does not prevent retries."
       }
     ],
     "tags": [
@@ -568,24 +568,24 @@
     "pregunta": "A continuous streaming job has failed several times in a row because of a bad credential and is now in exponential backoff, with the next retry in 40 minutes. The engineer has fixed the credential and wants the job running again immediately. What should they do?",
     "opciones": [
       {
-        "texto_opcion": "Click Restart run to reset the retry period and start a new run",
-        "es_correcta": true,
-        "explicacion": "For continuous jobs in exponential backoff, Restart run cancels the active run, resets the retry period and starts a new job run."
-      },
-      {
-        "texto_opcion": "Click Run now to start a parallel run alongside the backoff",
-        "es_correcta": false,
-        "explicacion": "With an active continuous trigger, Run now is replaced by Restart run, and continuous jobs should keep a single concurrent run."
-      },
-      {
         "texto_opcion": "Repair the last failed run from the job's Runs tab",
         "es_correcta": false,
         "explicacion": "Restart run is the documented action for continuous job backoff."
       },
       {
+        "texto_opcion": "Click Restart run to reset the retry period and start a new run",
+        "es_correcta": true,
+        "explicacion": "For continuous jobs in exponential backoff, Restart run cancels the active run, resets the retry period and starts a new job run."
+      },
+      {
         "texto_opcion": "Add a task retry policy with more retries and a shorter retry interval",
         "es_correcta": false,
         "explicacion": "Continuous jobs use exponential backoff; extra retries do not reset the wait."
+      },
+      {
+        "texto_opcion": "Click Run now to start a parallel run alongside the backoff",
+        "es_correcta": false,
+        "explicacion": "With an active continuous trigger, Run now is replaced by Restart run, and continuous jobs should keep a single concurrent run."
       }
     ],
     "tags": [
@@ -602,6 +602,16 @@
     "pregunta": "A production job created by an engineer who has since left the company now fails on every task with permission errors on its tables. The job definition has not changed, and the job still uses its default Run as setting. What is the recommended remediation?",
     "opciones": [
       {
+        "texto_opcion": "Repair the failed run with parameter overrides for each table",
+        "es_correcta": false,
+        "explicacion": "Parameters do not change which identity's privileges are evaluated during the run."
+      },
+      {
+        "texto_opcion": "Add a retry policy so the tasks retry until access is restored",
+        "es_correcta": false,
+        "explicacion": "Retries repeat the task with the same identity, which still lacks access."
+      },
+      {
         "texto_opcion": "Set the job's Run as to a service principal with the needed privileges",
         "es_correcta": true,
         "explicacion": "The creator is the default Run as identity, and runs use its privileges; Databricks recommends a service principal so jobs do not break when the owner leaves or loses privileges."
@@ -610,16 +620,6 @@
         "texto_opcion": "Grant the on-call group CAN MANAGE RUN on the job and re-run the failed tasks",
         "es_correcta": false,
         "explicacion": "Job permissions control who can trigger runs; the run still uses the Run as identity's data privileges."
-      },
-      {
-        "texto_opcion": "Add a retry policy so the tasks retry until access is restored",
-        "es_correcta": false,
-        "explicacion": "Retries repeat the task with the same identity, which still lacks access."
-      },
-      {
-        "texto_opcion": "Repair the failed run with parameter overrides for each table",
-        "es_correcta": false,
-        "explicacion": "Parameters do not change which identity's privileges are evaluated during the run."
       }
     ],
     "tags": [
@@ -636,9 +636,9 @@
     "pregunta": "An hourly job processes the hour given by a job parameter. The source system later reveals it sent incomplete data for all of November 18 and 19. The team must reprocess those 48 hours with the existing job as quickly as possible. What is the best approach?",
     "opciones": [
       {
-        "texto_opcion": "Run a backfill over both days with a 1-hour interval and higher maximum concurrent runs",
-        "es_correcta": true,
-        "explicacion": "A backfill triggers one run per interval with parameters for that interval, and raising maximum concurrent runs lets the runs execute in parallel."
+        "texto_opcion": "Run now once with the first hour and let the job iterate",
+        "es_correcta": false,
+        "explicacion": "The job processes one hour per run and does not iterate on its own."
       },
       {
         "texto_opcion": "Repair each of the 48 successful hourly runs with a parameter override for its hour",
@@ -651,9 +651,9 @@
         "explicacion": "With the default of one concurrent run, the 48 runs execute one after another."
       },
       {
-        "texto_opcion": "Run now once with the first hour and let the job iterate",
-        "es_correcta": false,
-        "explicacion": "The job processes one hour per run and does not iterate on its own."
+        "texto_opcion": "Run a backfill over both days with a 1-hour interval and higher maximum concurrent runs",
+        "es_correcta": true,
+        "explicacion": "A backfill triggers one run per interval with parameters for that interval, and raising maximum concurrent runs lets the runs execute in parallel."
       }
     ],
     "tags": [
@@ -668,6 +668,11 @@
     "pregunta": "A job ends with task release_lock, which must run after load finishes whether load succeeds or fails, so a table lock is always released. After a load failure, release_lock shows Upstream failed and the lock stays held. Which configuration fixes this?",
     "opciones": [
       {
+        "texto_opcion": "Set Run if dependencies on release_lock to At least one succeeded",
+        "es_correcta": false,
+        "explicacion": "With a single failed dependency, this condition is not met."
+      },
+      {
         "texto_opcion": "Set Run if dependencies on release_lock to All done",
         "es_correcta": true,
         "explicacion": "All done runs the task after all its dependencies have run, regardless of their status."
@@ -681,11 +686,6 @@
         "texto_opcion": "Add a retry policy to release_lock",
         "es_correcta": false,
         "explicacion": "The task never starts, so retries do not apply."
-      },
-      {
-        "texto_opcion": "Set Run if dependencies on release_lock to At least one succeeded",
-        "es_correcta": false,
-        "explicacion": "With a single failed dependency, this condition is not met."
       }
     ],
     "tags": [
@@ -700,14 +700,9 @@
     "pregunta": "On-call engineers must be able to trigger, cancel and restart runs of production jobs during incidents, but must not edit the job definitions. Which job permission should they receive?",
     "opciones": [
       {
-        "texto_opcion": "CAN MANAGE RUN on each production job",
-        "es_correcta": true,
-        "explicacion": "CAN MANAGE RUN allows triggering and canceling job runs; users who trigger, stop or restart runs need it."
-      },
-      {
-        "texto_opcion": "CAN MANAGE on each production job",
+        "texto_opcion": "IS OWNER of each production job",
         "es_correcta": false,
-        "explicacion": "CAN MANAGE also allows editing the job definition and permissions, which exceeds the requirement."
+        "explicacion": "Ownership grants full control and sets the default run-as identity."
       },
       {
         "texto_opcion": "CAN VIEW on each production job",
@@ -715,9 +710,14 @@
         "explicacion": "CAN VIEW only allows viewing run results and history."
       },
       {
-        "texto_opcion": "IS OWNER of each production job",
+        "texto_opcion": "CAN MANAGE on each production job",
         "es_correcta": false,
-        "explicacion": "Ownership grants full control and sets the default run-as identity."
+        "explicacion": "CAN MANAGE also allows editing the job definition and permissions, which exceeds the requirement."
+      },
+      {
+        "texto_opcion": "CAN MANAGE RUN on each production job",
+        "es_correcta": true,
+        "explicacion": "CAN MANAGE RUN allows triggering and canceling job runs; users who trigger, stop or restart runs need it."
       }
     ],
     "tags": [

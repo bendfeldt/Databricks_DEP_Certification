@@ -8,9 +8,9 @@
         "explicacion": "Correct. Data classification incrementally scans and tags sensitive columns, including new data; ABAC policies then mask any column with those tags."
       },
       {
-        "texto_opcion": "Rely on Unity Catalog lineage to propagate PII tags from source systems to every downstream table",
+        "texto_opcion": "Create a data profiling monitor on each new table, with a custom metric that counts values matching PII regexes",
         "es_correcta": false,
-        "explicacion": "Lineage records data flow between tables; it doesn't propagate or create tags, so new columns stay untagged."
+        "explicacion": "Monitors compute metrics per table and must be set up per table; they neither tag nor mask columns."
       },
       {
         "texto_opcion": "Grant `BROWSE` on `raw` to the security team so they can review new schemas in Catalog Explorer weekly",
@@ -18,9 +18,9 @@
         "explicacion": "This is a manual review process; columns stay unmasked until someone notices and acts."
       },
       {
-        "texto_opcion": "Create a data profiling monitor on each new table, with a custom metric that counts values matching PII regexes",
+        "texto_opcion": "Rely on Unity Catalog lineage to propagate PII tags from source systems to every downstream table",
         "es_correcta": false,
-        "explicacion": "Monitors compute metrics per table and must be set up per table; they neither tag nor mask columns."
+        "explicacion": "Lineage records data flow between tables; it doesn't propagate or create tags, so new columns stay untagged."
       }
     ],
     "tags": [
@@ -37,6 +37,11 @@
     "pregunta": "Free-text support messages arrive through a streaming pipeline and may contain names and phone numbers. Compliance requires that the Silver table never stores the unredacted text; analysts read Silver directly.\n\nWhich approach meets this?",
     "opciones": [
       {
+        "texto_opcion": "Enable data classification on the Silver catalog so the message column is tagged and masked by ABAC",
+        "es_correcta": false,
+        "explicacion": "Classification tags columns by detected content type, and ABAC masks at read time; raw text is still stored in Silver."
+      },
+      {
         "texto_opcion": "Add an `expect_or_drop` expectation that drops messages matching phone-number or name patterns",
         "es_correcta": false,
         "explicacion": "Dropping rows loses legitimate support data and doesn't redact names reliably; it removes records instead of masking PII."
@@ -50,11 +55,6 @@
         "texto_opcion": "Store raw text in Silver and attach a column mask that calls `ai_mask()` for non-privileged readers",
         "es_correcta": false,
         "explicacion": "A column mask is applied at query time; the unredacted text is still stored in Silver, violating the requirement."
-      },
-      {
-        "texto_opcion": "Enable data classification on the Silver catalog so the message column is tagged and masked by ABAC",
-        "es_correcta": false,
-        "explicacion": "Classification tags columns by detected content type, and ABAC masks at read time; raw text is still stored in Silver."
       }
     ],
     "tags": [
@@ -71,14 +71,14 @@
     "pregunta": "Which layered design best limits exposure of raw PII in a medallion architecture?",
     "opciones": [
       {
-        "texto_opcion": "Keep raw PII only in Gold, where dashboards and Genie spaces can apply row filters",
-        "es_correcta": false,
-        "explicacion": "Gold is the most widely consumed layer, so it is the worst place for raw PII."
-      },
-      {
         "texto_opcion": "Restrict Bronze to the pipeline's service principal, pseudonymize PII in Silver, publish Gold without direct identifiers",
         "es_correcta": true,
         "explicacion": "Minimizing PII as early as possible reduces the blast radius; masks/ABAC can cover any remaining sensitive columns."
+      },
+      {
+        "texto_opcion": "Grant analysts SELECT on Bronze for traceability back to source systems, and mask columns only in Gold",
+        "es_correcta": false,
+        "explicacion": "Exposes raw PII in Bronze."
       },
       {
         "texto_opcion": "Copy raw PII into every layer for end-to-end traceability, with column comments and tags marking which columns are sensitive",
@@ -86,9 +86,9 @@
         "explicacion": "Multiplies exposure; comments and tags alone don't protect anything."
       },
       {
-        "texto_opcion": "Grant analysts SELECT on Bronze for traceability back to source systems, and mask columns only in Gold",
+        "texto_opcion": "Keep raw PII only in Gold, where dashboards and Genie spaces can apply row filters",
         "es_correcta": false,
-        "explicacion": "Exposes raw PII in Bronze."
+        "explicacion": "Gold is the most widely consumed layer, so it is the worst place for raw PII."
       }
     ],
     "tags": [
@@ -106,14 +106,9 @@
     "pregunta": "An ABAC policy masks every column tagged `pii` for `account users`. A Lakeflow pipeline whose run-as identity\nis the service principal `sp_etl` reads those tables and maintains a streaming table and a materialized view.\nDownstream, privacy stewards say the pipeline outputs contain only masked values, even for stewards who\nare excluded from the policy.\n\nWhat is the cause and the fix?",
     "opciones": [
       {
-        "texto_opcion": "The pipeline must use classic compute with dedicated access mode so that the policy is evaluated per user at read time",
-        "es_correcta": false,
-        "explicacion": "Policies are evaluated at refresh time by the pipeline identity regardless of compute; dedicated access mode also offloads FGAC enforcement to serverless."
-      },
-      {
-        "texto_opcion": "Stewards need SELECT on the source tables; until they hold it, masked values are returned to them from the pipeline outputs",
-        "es_correcta": false,
-        "explicacion": "Reading the outputs depends on grants on the outputs; the stored values were masked at refresh time, so source grants change nothing."
+        "texto_opcion": "The refresh evaluated the policy as sp_etl, so masked values were stored; add sp_etl to the policy's EXCEPT clause",
+        "es_correcta": true,
+        "explicacion": "Pipelines evaluate policies with the owner or run-as identity; if it is subject to the policy, the outputs permanently hold masked data. Use TO to target who sees masked data."
       },
       {
         "texto_opcion": "Streaming tables and materialized views do not support ABAC policies; replace them with table-level masks set by ALTER TABLE",
@@ -121,9 +116,14 @@
         "explicacion": "Pipeline datasets can be governed by ABAC; the issue is which identity the refresh runs as, not missing support."
       },
       {
-        "texto_opcion": "The refresh evaluated the policy as sp_etl, so masked values were stored; add sp_etl to the policy's EXCEPT clause",
-        "es_correcta": true,
-        "explicacion": "Pipelines evaluate policies with the owner or run-as identity; if it is subject to the policy, the outputs permanently hold masked data. Use TO to target who sees masked data."
+        "texto_opcion": "Stewards need SELECT on the source tables; until they hold it, masked values are returned to them from the pipeline outputs",
+        "es_correcta": false,
+        "explicacion": "Reading the outputs depends on grants on the outputs; the stored values were masked at refresh time, so source grants change nothing."
+      },
+      {
+        "texto_opcion": "The pipeline must use classic compute with dedicated access mode so that the policy is evaluated per user at read time",
+        "es_correcta": false,
+        "explicacion": "Policies are evaluated at refresh time by the pipeline identity regardless of compute; dedicated access mode also offloads FGAC enforcement to serverless."
       }
     ],
     "tags": [
@@ -151,14 +151,14 @@
         "explicacion": "This works per table but needs configuration for every new table, which the requirement rules out."
       },
       {
-        "texto_opcion": "Mask the emails only in the Gold materialized view, because streaming tables cannot be masked",
-        "es_correcta": false,
-        "explicacion": "Streaming tables can be masked; leaving Silver unmasked exposes the emails."
-      },
-      {
         "texto_opcion": "Ask analysts to query only views that exclude email columns",
         "es_correcta": false,
         "explicacion": "Relying on analysts' choices does not enforce masking on the underlying tables."
+      },
+      {
+        "texto_opcion": "Mask the emails only in the Gold materialized view, because streaming tables cannot be masked",
+        "es_correcta": false,
+        "explicacion": "Streaming tables can be masked; leaving Silver unmasked exposes the emails."
       }
     ],
     "tags": [
@@ -180,6 +180,11 @@
         "explicacion": "An expectation with FAIL UPDATE stops the flow when a record violates the constraint, so raw emails are never written."
       },
       {
+        "texto_opcion": "A weekly job that searches the table for `@` and deletes matching rows",
+        "es_correcta": false,
+        "explicacion": "Raw emails would be stored until the job runs; the requirement is to stop before writing."
+      },
+      {
         "texto_opcion": "An expectation with no violation action, so the records are kept and the metric is logged",
         "es_correcta": false,
         "explicacion": "The default (warn) action keeps invalid records in the table, which would store the raw email."
@@ -188,11 +193,6 @@
         "texto_opcion": "A column mask on `email_hash` that returns NULL for analysts",
         "es_correcta": false,
         "explicacion": "A mask hides the value at query time but the raw email would still be stored."
-      },
-      {
-        "texto_opcion": "A weekly job that searches the table for `@` and deletes matching rows",
-        "es_correcta": false,
-        "explicacion": "Raw emails would be stored until the job runs; the requirement is to stop before writing."
       }
     ],
     "tags": [
@@ -208,6 +208,16 @@
     "pregunta": "A streaming pipeline reads customer events from Kafka. The Kafka password is currently written in plain text in the pipeline's source code, which a compliance audit flagged.\n\nWhat should the engineer do?",
     "opciones": [
       {
+        "texto_opcion": "Encrypt the password with `sha2` and put the resulting hash in the source code",
+        "es_correcta": false,
+        "explicacion": "sha2 is a one-way hash; the pipeline could not recover the password to authenticate."
+      },
+      {
+        "texto_opcion": "Keep the password in code but restrict the pipeline to CAN VIEW for all other users",
+        "es_correcta": false,
+        "explicacion": "Anyone who can view the source code still sees the password."
+      },
+      {
         "texto_opcion": "Read the password from a Databricks secret at runtime, with access only for the pipeline's identity",
         "es_correcta": true,
         "explicacion": "Secrets keep credentials out of code and configuration, and access to them can be restricted to the identity that needs them."
@@ -216,16 +226,6 @@
         "texto_opcion": "Move the password to a table comment on the Bronze table",
         "es_correcta": false,
         "explicacion": "Comments are readable metadata, not secure storage."
-      },
-      {
-        "texto_opcion": "Keep the password in code but restrict the pipeline to CAN VIEW for all other users",
-        "es_correcta": false,
-        "explicacion": "Anyone who can view the source code still sees the password."
-      },
-      {
-        "texto_opcion": "Encrypt the password with `sha2` and put the resulting hash in the source code",
-        "es_correcta": false,
-        "explicacion": "sha2 is a one-way hash; the pipeline could not recover the password to authenticate."
       }
     ],
     "tags": [
@@ -247,6 +247,11 @@
         "explicacion": "The documented quarantine pattern uses expectations to separate valid and invalid records into different processing paths for later review."
       },
       {
+        "texto_opcion": "An expectation with `ON VIOLATION FAIL UPDATE`, so stewards can review and rerun the update",
+        "es_correcta": false,
+        "explicacion": "Failing stops the whole flow for valid records too and does not keep the invalid ones for review."
+      },
+      {
         "texto_opcion": "An expectation with `ON VIOLATION DROP ROW` on the Silver table to exclude bad records",
         "es_correcta": false,
         "explicacion": "Dropped records are removed and not kept anywhere for review."
@@ -255,11 +260,6 @@
         "texto_opcion": "An expectation with no violation action on the Silver table",
         "es_correcta": false,
         "explicacion": "Invalid records would be written to Silver along with the untokenized data."
-      },
-      {
-        "texto_opcion": "An expectation with `ON VIOLATION FAIL UPDATE`, so stewards can review and rerun the update",
-        "es_correcta": false,
-        "explicacion": "Failing stops the whole flow for valid records too and does not keep the invalid ones for review."
       }
     ],
     "tags": [
@@ -317,14 +317,14 @@
         "explicacion": "Row filters and column masks on pipeline tables are defined in the dataset definition: masks in the schema DDL with `MASK ... USING COLUMNS`, and the filter in the `row_filter` clause. They are then evaluated at query time."
       },
       {
-        "texto_opcion": "`@dp.table(table_properties={\"row_filter\": \"cat.sec.us_filter\", \"column_mask.ssn\": \"cat.sec.ssn_mask\"})`",
-        "es_correcta": false,
-        "explicacion": "Table properties do not define row filters or column masks; the decorator's `schema` and `row_filter` arguments are the documented mechanism."
-      },
-      {
         "texto_opcion": "`@dp.table()` returning `df.withColumn(\"ssn\", expr(\"cat.sec.ssn_mask(ssn, region)\")).filter(\"region = 'US'\")`",
         "es_correcta": false,
         "explicacion": "This writes masked and filtered data physically, so even authorized users would never see full SSNs or non-US rows; the controls are not evaluated per user."
+      },
+      {
+        "texto_opcion": "`@dp.table(table_properties={\"row_filter\": \"cat.sec.us_filter\", \"column_mask.ssn\": \"cat.sec.ssn_mask\"})`",
+        "es_correcta": false,
+        "explicacion": "Table properties do not define row filters or column masks; the decorator's `schema` and `row_filter` arguments are the documented mechanism."
       },
       {
         "texto_opcion": "Define `@dp.table()` without controls and run `ALTER TABLE ... SET ROW FILTER` and `ALTER COLUMN ssn SET MASK` after every pipeline update",
@@ -348,11 +348,6 @@
     "pregunta": "An engineer builds a materialized view in a pipeline owned by `sp_etl` and adds `WHERE is_account_group_member('emea_team')` to the view's defining query, expecting EMEA members to see rows and others to see none. After the refresh the view is empty for everyone. Which change gives per-user filtering?",
     "opciones": [
       {
-        "texto_opcion": "Add `sp_etl` to the `emea_team` group so that the refresh retains EMEA rows for all users",
-        "es_correcta": false,
-        "explicacion": "The view would then contain rows for everyone, because the predicate was evaluated once during refresh; no per-user filtering would occur."
-      },
-      {
         "texto_opcion": "Replace `is_account_group_member` with `current_user()` in the query, because `current_user()` is evaluated at query time in materialized views",
         "es_correcta": false,
         "explicacion": "Any user-context function inside the defining query is evaluated during refresh with the owner's context; per-user logic belongs in a row filter."
@@ -366,6 +361,11 @@
         "texto_opcion": "Move the check into a row filter on the materialized view, which evaluates user-context functions for the querying user",
         "es_correcta": true,
         "explicacion": "When a pipeline refreshes a materialized view, filter and mask functions run with the pipeline owner's rights. When the view is queried, user-context functions in its row filter are evaluated with the invoker's context."
+      },
+      {
+        "texto_opcion": "Add `sp_etl` to the `emea_team` group so that the refresh retains EMEA rows for all users",
+        "es_correcta": false,
+        "explicacion": "The view would then contain rows for everyone, because the predicate was evaluated once during refresh; no per-user filtering would occur."
       }
     ],
     "tags": [
@@ -392,14 +392,14 @@
         "explicacion": "Pipelines do not support creating functions inside the pipeline; the documented path is to call an existing Unity Catalog UDF."
       },
       {
-        "texto_opcion": "Move the pipeline to the legacy Hive metastore publishing mode, which allows creating functions in pipeline code",
-        "es_correcta": false,
-        "explicacion": "Unity Catalog pipelines cannot publish to the Hive metastore, and moving away from Unity Catalog would lose governance controls."
-      },
-      {
         "texto_opcion": "Replace the SQL function with a session-scoped Python UDF registered with `spark.udf.register` in a notebook attached to the pipeline cluster",
         "es_correcta": false,
         "explicacion": "A function registered in an interactive session is not available to the pipeline update and is not governed in Unity Catalog."
+      },
+      {
+        "texto_opcion": "Move the pipeline to the legacy Hive metastore publishing mode, which allows creating functions in pipeline code",
+        "es_correcta": false,
+        "explicacion": "Unity Catalog pipelines cannot publish to the Hive metastore, and moving away from Unity Catalog would lose governance controls."
       }
     ],
     "tags": [
@@ -416,16 +416,6 @@
     "pregunta": "A Unity Catalog-enabled Lakeflow pipeline occasionally prints sample records containing PII to its driver logs during debugging. Several analysts have CAN VIEW on the pipeline. Who can read the driver logs from the pipeline's compute by default?",
     "opciones": [
       {
-        "texto_opcion": "Any user with `SELECT` on the pipeline's target tables, because logs inherit the tables' Unity Catalog grants",
-        "es_correcta": false,
-        "explicacion": "Driver log access is not governed by table privileges."
-      },
-      {
-        "texto_opcion": "No one, because Unity Catalog pipelines redact all record values from driver logs automatically",
-        "es_correcta": false,
-        "explicacion": "No automatic redaction of record values is documented; restricting who can read logs is the control."
-      },
-      {
         "texto_opcion": "Only the pipeline owner and workspace admins, unless access is explicitly extended",
         "es_correcta": true,
         "explicacion": "For Unity Catalog-enabled pipelines, by default only the pipeline owner and workspace admins can view the driver logs from the compute that runs the pipeline."
@@ -434,6 +424,16 @@
         "texto_opcion": "Every user with CAN VIEW or higher on the pipeline, because pipeline permissions include driver logs",
         "es_correcta": false,
         "explicacion": "The general pipeline ACL table lists driver logs for CAN VIEW, but for Unity Catalog-enabled pipelines the documented default restricts driver logs to the owner and admins."
+      },
+      {
+        "texto_opcion": "Any user with `SELECT` on the pipeline's target tables, because logs inherit the tables' Unity Catalog grants",
+        "es_correcta": false,
+        "explicacion": "Driver log access is not governed by table privileges."
+      },
+      {
+        "texto_opcion": "No one, because Unity Catalog pipelines redact all record values from driver logs automatically",
+        "es_correcta": false,
+        "explicacion": "No automatic redaction of record values is documented; restricting who can read logs is the control."
       }
     ],
     "tags": [
@@ -456,6 +456,11 @@
         "explicacion": "Governed tag and ABAC policy operations are logged in the audit log system table; tag assignment and deletion events appear with `service_name = 'unityCatalog'` and actions such as `createEntityTagAssignment` and `deleteEntityTagAssignment`."
       },
       {
+        "texto_opcion": "`system.information_schema.column_tags`",
+        "es_correcta": false,
+        "explicacion": "Information schema views describe current metadata such as existing tags; they do not record who added or removed assignments over time."
+      },
+      {
         "texto_opcion": "`system.access.table_lineage`",
         "es_correcta": false,
         "explicacion": "Lineage tables record data flows between tables, not governance actions on tags."
@@ -464,11 +469,6 @@
         "texto_opcion": "`system.data_classification.results`",
         "es_correcta": false,
         "explicacion": "This table stores classification detections and sample values, not the history of who changed tag assignments."
-      },
-      {
-        "texto_opcion": "`system.information_schema.column_tags`",
-        "es_correcta": false,
-        "explicacion": "Information schema views describe current metadata such as existing tags; they do not record who added or removed assignments over time."
       }
     ],
     "tags": [
@@ -487,14 +487,14 @@
     "pregunta": "A team's Lakeflow pipelines publish many new streaming tables and materialized views each month. Security asks whether Data Classification will detect sensitive columns in these pipeline outputs.\n\nWhat is correct?",
     "opciones": [
       {
+        "texto_opcion": "Only after the pipeline tables are converted to external tables",
+        "es_correcta": false,
+        "explicacion": "Classification does not require external tables."
+      },
+      {
         "texto_opcion": "Yes: by default it scans tables, streaming tables and materialized views in enabled catalogs",
         "es_correcta": true,
         "explicacion": "By default, Data Classification scans tables, streaming tables and materialized views, and scans incrementally so new data is classified."
-      },
-      {
-        "texto_opcion": "No: only managed Delta tables written by jobs are scanned, not pipeline outputs",
-        "es_correcta": false,
-        "explicacion": "Streaming tables and materialized views are scanned by default."
       },
       {
         "texto_opcion": "Only if each pipeline runs a classification step that calls `ai_mask()` on its outputs",
@@ -502,9 +502,9 @@
         "explicacion": "Data Classification runs as a background service; ai_mask is a function for redacting free text, not for classifying tables."
       },
       {
-        "texto_opcion": "Only after the pipeline tables are converted to external tables",
+        "texto_opcion": "No: only managed Delta tables written by jobs are scanned, not pipeline outputs",
         "es_correcta": false,
-        "explicacion": "Classification does not require external tables."
+        "explicacion": "Streaming tables and materialized views are scanned by default."
       }
     ],
     "tags": [
@@ -520,14 +520,14 @@
     "pregunta": "Customer emails must be pseudonymized the same way by a nightly batch job and by a streaming pipeline that loads Silver tables. The team wants one governed definition of the logic.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "Create a Unity Catalog SQL function, such as `gov.sec.pseudo_email`, and call it from both",
-        "es_correcta": true,
-        "explicacion": "Unity Catalog functions are governed, reusable objects that both batch and streaming code can call, so the logic is defined once."
-      },
-      {
         "texto_opcion": "Copy the hashing expression into each notebook and pipeline file",
         "es_correcta": false,
         "explicacion": "Copies drift over time, producing inconsistent pseudonyms."
+      },
+      {
+        "texto_opcion": "Create a Unity Catalog SQL function, such as `gov.sec.pseudo_email`, and call it from both",
+        "es_correcta": true,
+        "explicacion": "Unity Catalog functions are governed, reusable objects that both batch and streaming code can call, so the logic is defined once."
       },
       {
         "texto_opcion": "Register a session-scoped Python UDF in each notebook with `spark.udf.register`",
@@ -554,6 +554,11 @@
     "pregunta": "A catalog-level ABAC policy masks PII for `account users`. The team is deciding which principals to put in its `EXCEPT` clause.\n\nWhich choice follows Databricks guidance?",
     "opciones": [
       {
+        "texto_opcion": "Exempt no one, not even the service principal that runs the pipeline",
+        "es_correcta": false,
+        "explicacion": "Pipelines whose identity is masked store masked data in their outputs; the run-as identity usually needs to be exempt."
+      },
+      {
         "texto_opcion": "Exempt only trusted identities, such as the service principals that run ETL pipelines",
         "es_correcta": true,
         "explicacion": "Exempted principals see unfiltered, unmasked data, so only trusted identities like ETL service principals should be exempt."
@@ -567,11 +572,6 @@
         "texto_opcion": "Exempt `account users` and list only the analysts in the `TO` clause",
         "es_correcta": false,
         "explicacion": "Exempting all users would remove the masking for everyone."
-      },
-      {
-        "texto_opcion": "Exempt no one, not even the service principal that runs the pipeline",
-        "es_correcta": false,
-        "explicacion": "Pipelines whose identity is masked store masked data in their outputs; the run-as identity usually needs to be exempt."
       }
     ],
     "tags": [
@@ -592,11 +592,6 @@
         "explicacion": "Individual incorrect detections can be excluded from the review panel, leaving the other detections and their policies in place."
       },
       {
-        "texto_opcion": "Disable Data Classification for the whole catalog until the scan is fixed",
-        "es_correcta": false,
-        "explicacion": "This stops classification of all new data in the catalog, weakening detection everywhere."
-      },
-      {
         "texto_opcion": "Delete the `class.email_address` governed tag from the account",
         "es_correcta": false,
         "explicacion": "Deleting the tag would break the policies that mask the correct detections."
@@ -605,6 +600,11 @@
         "texto_opcion": "Add all analysts to the masking policy's `EXCEPT` clause",
         "es_correcta": false,
         "explicacion": "This unmasks every email column for analysts, not just the shared mailbox."
+      },
+      {
+        "texto_opcion": "Disable Data Classification for the whole catalog until the scan is fixed",
+        "es_correcta": false,
+        "explicacion": "This stops classification of all new data in the catalog, weakening detection everywhere."
       }
     ],
     "tags": [
@@ -619,16 +619,6 @@
     "pregunta": "A legacy nightly batch job on serverless compute reads Bronze data by storage path:\n\n```python\ndf = spark.read.format(\"delta\").load(\"s3://lake/bronze/customers\")\n```\n\nThe path is the location of the Unity Catalog external table `lake.bronze.customers`. After the governance team added a column mask to its `ssn` column, the job fails. The job must keep running and must only ever see masked SSNs. Which change is correct?",
     "opciones": [
       {
-        "texto_opcion": "Use the SQL form ``delta.`s3://lake/bronze/customers` `` because it resolves the path through Unity Catalog",
-        "es_correcta": false,
-        "explicacion": "This is still path-based access to the table's files, which is not supported for tables with row filters or column masks."
-      },
-      {
-        "texto_opcion": "Drop the mask, expose a dynamic view over the table, and keep the existing path-based read",
-        "es_correcta": false,
-        "explicacion": "The job would still read the raw files by path and see clear SSNs, violating the requirement."
-      },
-      {
         "texto_opcion": "Read the table by name, for example `spark.read.table(\"lake.bronze.customers\")`",
         "es_correcta": true,
         "explicacion": "Path-based access is not supported for files in tables that have row filters or column masks. Reading through the Unity Catalog table name lets the mask be evaluated for the job's identity."
@@ -637,6 +627,16 @@
         "texto_opcion": "Grant `READ FILES` on the external location to the job's principal so path reads evaluate the mask",
         "es_correcta": false,
         "explicacion": "Path-based access to files in tables with row filters or column masks is not supported; granting a file-level privilege on the location does not make path reads evaluate the mask."
+      },
+      {
+        "texto_opcion": "Use the SQL form ``delta.`s3://lake/bronze/customers` `` because it resolves the path through Unity Catalog",
+        "es_correcta": false,
+        "explicacion": "This is still path-based access to the table's files, which is not supported for tables with row filters or column masks."
+      },
+      {
+        "texto_opcion": "Drop the mask, expose a dynamic view over the table, and keep the existing path-based read",
+        "es_correcta": false,
+        "explicacion": "The job would still read the raw files by path and see clear SSNs, violating the requirement."
       }
     ],
     "tags": [
@@ -653,24 +653,24 @@
     "pregunta": "After an incident, the privacy team must list every column, in any catalog, that jobs, notebooks or Lakeflow pipelines populated from `crm.bronze.customers.email` during the last 90 days, so that each derived column can be checked for tags and masks. An engineer drafts:\n\n```sql\nSELECT DISTINCT target_table_full_name, target_column_name\nFROM ____\nWHERE source_table_full_name = 'crm.bronze.customers'\n  AND source_column_name = 'email'\n  AND event_date >= current_date() - INTERVAL 90 DAYS;\n```\n\nWhich table completes the query?",
     "opciones": [
       {
-        "texto_opcion": "`system.access.table_lineage`",
-        "es_correcta": false,
-        "explicacion": "Table lineage records only table-level events; the source and target column names exist in the column lineage table."
-      },
-      {
         "texto_opcion": "`system.access.audit`",
         "es_correcta": false,
         "explicacion": "The audit log records actions and request parameters, not a lineage graph with source and target column names."
       },
       {
-        "texto_opcion": "`system.access.column_lineage`",
-        "es_correcta": true,
-        "explicacion": "The column lineage system table records column-level read and write events, with `source_column_name` and `target_column_name`, for entities such as notebooks, jobs and pipelines."
-      },
-      {
         "texto_opcion": "`system.data_classification.results`",
         "es_correcta": false,
         "explicacion": "Classification results report detected classes in columns, not which columns were derived from a given source column."
+      },
+      {
+        "texto_opcion": "`system.access.table_lineage`",
+        "es_correcta": false,
+        "explicacion": "Table lineage records only table-level events; the source and target column names exist in the column lineage table."
+      },
+      {
+        "texto_opcion": "`system.access.column_lineage`",
+        "es_correcta": true,
+        "explicacion": "The column lineage system table records column-level read and write events, with `source_column_name` and `target_column_name`, for entities such as notebooks, jobs and pipelines."
       }
     ],
     "tags": [
@@ -692,14 +692,14 @@
         "explicacion": "With `include_columns`, the pipeline automatically excludes columns added to the source later, so new custom fields never land unless someone adds them to the list."
       },
       {
-        "texto_opcion": "No column selection, plus an ABAC mask policy on the Bronze table",
-        "es_correcta": false,
-        "explicacion": "By default managed connectors ingest all current and future columns, so personal data would land; masking hides it at query time but does not stop it being stored."
-      },
-      {
         "texto_opcion": "`exclude_columns` listing the personal fields that exist today",
         "es_correcta": false,
         "explicacion": "With `exclude_columns`, the pipeline automatically includes columns added later, so new personal fields would land in Bronze."
+      },
+      {
+        "texto_opcion": "No column selection, plus an ABAC mask policy on the Bronze table",
+        "es_correcta": false,
+        "explicacion": "By default managed connectors ingest all current and future columns, so personal data would land; masking hides it at query time but does not stop it being stored."
       },
       {
         "texto_opcion": "`exclude_columns`, updated after Data Classification detects new personal fields",
@@ -727,11 +727,6 @@
         "explicacion": "Expectations track metrics such as the number of records that pass or fail, which are available in the pipeline UI and event log."
       },
       {
-        "texto_opcion": "The Spark UI stages and task metrics for the pipeline's cluster",
-        "es_correcta": false,
-        "explicacion": "The Spark UI shows execution details, not per-expectation pass/fail counts."
-      },
-      {
         "texto_opcion": "`DESCRIBE HISTORY` on the Silver streaming table and its operation metrics",
         "es_correcta": false,
         "explicacion": "Table history lists commits and operation metrics, not expectation violation counts."
@@ -740,6 +735,11 @@
         "texto_opcion": "The `system.billing.usage` table filtered to the pipeline",
         "es_correcta": false,
         "explicacion": "Billing usage records cost, not data quality results."
+      },
+      {
+        "texto_opcion": "The Spark UI stages and task metrics for the pipeline's cluster",
+        "es_correcta": false,
+        "explicacion": "The Spark UI shows execution details, not per-expectation pass/fail counts."
       }
     ],
     "tags": [

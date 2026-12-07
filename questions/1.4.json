@@ -3,9 +3,9 @@
     "pregunta": "Which Python definition creates a streaming table in a Lakeflow pipeline that incrementally ingests JSON files with Auto Loader?",
     "opciones": [
       {
-        "texto_opcion": "```python\n(spark.readStream.format(\"cloudFiles\")\n    .option(\"cloudFiles.format\", \"json\")\n    .load(\"/Volumes/sales/landing/orders\")\n    .writeStream.option(\"checkpointLocation\", \"/Volumes/sales/chk/orders\")\n    .toTable(\"raw_orders\"))\n```\nat the top level of the pipeline file",
+        "texto_opcion": "```python\nfrom pyspark import pipelines as dp\n\n@dp.table\ndef raw_orders():\n    return (spark.read.format(\"cloudFiles\")\n            .option(\"cloudFiles.format\", \"json\")\n            .load(\"/Volumes/sales/landing/orders\"))\n```",
         "es_correcta": false,
-        "explicacion": "Pipelines define datasets declaratively via decorated functions or `CREATE` statements; starting your own `writeStream` is not how pipeline datasets are defined."
+        "explicacion": "Auto Loader (`cloudFiles`) only works with `readStream`, not batch `read`."
       },
       {
         "texto_opcion": "```python\nfrom pyspark import pipelines as dp\n\n@dp.materialized_view\ndef raw_orders():\n    return spark.read.json(\"/Volumes/sales/landing/orders\")\n```",
@@ -13,14 +13,14 @@
         "explicacion": "This is a batch read into a materialized view; it re-reads files instead of incrementally ingesting new ones."
       },
       {
+        "texto_opcion": "```python\n(spark.readStream.format(\"cloudFiles\")\n    .option(\"cloudFiles.format\", \"json\")\n    .load(\"/Volumes/sales/landing/orders\")\n    .writeStream.option(\"checkpointLocation\", \"/Volumes/sales/chk/orders\")\n    .toTable(\"raw_orders\"))\n```\nat the top level of the pipeline file",
+        "es_correcta": false,
+        "explicacion": "Pipelines define datasets declaratively via decorated functions or `CREATE` statements; starting your own `writeStream` is not how pipeline datasets are defined."
+      },
+      {
         "texto_opcion": "```python\nfrom pyspark import pipelines as dp\n\n@dp.table\ndef raw_orders():\n    return (spark.readStream.format(\"cloudFiles\")\n            .option(\"cloudFiles.format\", \"json\")\n            .load(\"/Volumes/sales/landing/orders\"))\n```",
         "es_correcta": true,
         "explicacion": "Returning a streaming DataFrame (`readStream`) from a `@dp.table` function creates a streaming table. Pipelines manage the checkpoint and schema location automatically."
-      },
-      {
-        "texto_opcion": "```python\nfrom pyspark import pipelines as dp\n\n@dp.table\ndef raw_orders():\n    return (spark.read.format(\"cloudFiles\")\n            .option(\"cloudFiles.format\", \"json\")\n            .load(\"/Volumes/sales/landing/orders\"))\n```",
-        "es_correcta": false,
-        "explicacion": "Auto Loader (`cloudFiles`) only works with `readStream`, not batch `read`."
       }
     ],
     "tags": [
@@ -37,9 +37,9 @@
     "pregunta": "A Lakeflow pipeline must deliver new records to a Silver table within seconds, 24/7. Which execution approach do the Databricks docs recommend?",
     "opciones": [
       {
-        "texto_opcion": "Enable development mode in the pipeline settings so that each update reuses the already running compute",
+        "texto_opcion": "Keep triggered mode and add a scheduled job that starts a new pipeline update every single minute",
         "es_correcta": false,
-        "explicacion": "Development mode reuses compute and disables retries to speed up iteration; it does not make the pipeline process data continuously as it arrives."
+        "explicacion": "Triggered updates process the data available at start and then stop; the docs position triggered mode for updates every 10 minutes, hourly or daily, not seconds-level latency."
       },
       {
         "texto_opcion": "Run a full refresh on every update so that every table in the pipeline is recomputed from its sources",
@@ -52,9 +52,9 @@
         "explicacion": "Continuous execution processes data as it arrives (freshness of about 10 seconds to a few minutes) at higher cost. Databricks recommends running continuous pipelines with a continuous job instead of setting Pipeline mode to continuous."
       },
       {
-        "texto_opcion": "Keep triggered mode and add a scheduled job that starts a new pipeline update every single minute",
+        "texto_opcion": "Enable development mode in the pipeline settings so that each update reuses the already running compute",
         "es_correcta": false,
-        "explicacion": "Triggered updates process the data available at start and then stop; the docs position triggered mode for updates every 10 minutes, hourly or daily, not seconds-level latency."
+        "explicacion": "Development mode reuses compute and disables retries to speed up iteration; it does not make the pipeline process data continuously as it arrives."
       }
     ],
     "tags": [
@@ -70,14 +70,14 @@
     "pregunta": "A Bronze streaming table ingests from a Kafka topic with 7-day retention. A colleague accidentally triggers a full refresh, wiping a year of history that cannot be re-read. How can this be prevented in the future?",
     "opciones": [
       {
-        "texto_opcion": "Enable deletion vectors with `delta.enableDeletionVectors = true` on the table",
-        "es_correcta": false,
-        "explicacion": "Deletion vectors optimize deletes/updates; they do not block full refresh."
-      },
-      {
         "texto_opcion": "Set table property `pipelines.reset.allowed = false` on the Bronze table",
         "es_correcta": true,
         "explicacion": "This property prevents full refresh from clearing the table; new data still flows in incrementally."
+      },
+      {
+        "texto_opcion": "Redefine the Bronze dataset as a materialized view instead of a streaming table",
+        "es_correcta": false,
+        "explicacion": "A materialized view would recompute from the source, which also lacks the history."
       },
       {
         "texto_opcion": "Set `cloudFiles.maxFilesPerTrigger = 1` on the Bronze table's source",
@@ -85,9 +85,9 @@
         "explicacion": "That is an Auto Loader rate limit, irrelevant to Kafka and full refresh."
       },
       {
-        "texto_opcion": "Redefine the Bronze dataset as a materialized view instead of a streaming table",
+        "texto_opcion": "Enable deletion vectors with `delta.enableDeletionVectors = true` on the table",
         "es_correcta": false,
-        "explicacion": "A materialized view would recompute from the source, which also lacks the history."
+        "explicacion": "Deletion vectors optimize deletes/updates; they do not block full refresh."
       }
     ],
     "tags": [
@@ -109,6 +109,11 @@
         "explicacion": "Updates started from Jobs or the API retry recoverable errors and restart the cluster when needed; editor runs of triggered pipelines use fast-start, debugging-focused behavior."
       },
       {
+        "texto_opcion": "Run a full refresh each morning so that any failed update is rebuilt automatically on the next run",
+        "es_correcta": false,
+        "explicacion": "A full refresh reprocesses all data and does not add retries."
+      },
+      {
         "texto_opcion": "From the editor again, but with serverless compute enabled, which always retries failed updates",
         "es_correcta": false,
         "explicacion": "Retry behavior depends on how the update is started, not on whether compute is serverless."
@@ -117,11 +122,6 @@
         "texto_opcion": "Switch the pipeline to continuous mode so it never needs to be started",
         "es_correcta": false,
         "explicacion": "The pipeline must stay triggered; continuous mode keeps compute running all the time."
-      },
-      {
-        "texto_opcion": "Run a full refresh each morning so that any failed update is rebuilt automatically on the next run",
-        "es_correcta": false,
-        "explicacion": "A full refresh reprocesses all data and does not add retries."
       }
     ],
     "tags": [
@@ -138,9 +138,9 @@
     "pregunta": "An Auto Loader stream sometimes receives files with new columns. The business wants the stream to keep running, capture the new columns automatically, and never lose data that does not match the schema. Which configuration matches?",
     "opciones": [
       {
-        "texto_opcion": "`cloudFiles.schemaEvolutionMode = addNewColumns` (default with no schema) plus `_rescued_data`",
-        "es_correcta": true,
-        "explicacion": "In `addNewColumns`, the stream stops once when a new column appears, updates the schema location, and continues after restart (jobs/pipelines restart automatically). Type-mismatched or malformed values are kept in `_rescued_data`."
+        "texto_opcion": "`cloudFiles.inferColumnTypes = false` with a fixed schema passed to `.schema()`",
+        "es_correcta": false,
+        "explicacion": "When a schema is supplied, the default evolution mode is `none`, so new columns are ignored; `inferColumnTypes` only controls type inference and does not handle evolution."
       },
       {
         "texto_opcion": "`cloudFiles.schemaEvolutionMode = failOnNewColumns` with a `cloudFiles.schemaLocation` path set",
@@ -148,14 +148,14 @@
         "explicacion": "The stream fails and stays failed until the schema is updated manually."
       },
       {
-        "texto_opcion": "`cloudFiles.inferColumnTypes = false` with a fixed schema passed to `.schema()`",
-        "es_correcta": false,
-        "explicacion": "When a schema is supplied, the default evolution mode is `none`, so new columns are ignored; `inferColumnTypes` only controls type inference and does not handle evolution."
-      },
-      {
         "texto_opcion": "`cloudFiles.schemaEvolutionMode = none`, without any rescued data column",
         "es_correcta": false,
         "explicacion": "New columns are silently ignored and unmatched data is lost."
+      },
+      {
+        "texto_opcion": "`cloudFiles.schemaEvolutionMode = addNewColumns` (default with no schema) plus `_rescued_data`",
+        "es_correcta": true,
+        "explicacion": "In `addNewColumns`, the stream stops once when a new column appears, updates the schema location, and continues after restart (jobs/pipelines restart automatically). Type-mismatched or malformed values are kept in `_rescued_data`."
       }
     ],
     "tags": [
@@ -176,6 +176,11 @@
         "explicacion": "Multiple append flows can write to one streaming table, and a flow can be added later without a full refresh of the target."
       },
       {
+        "texto_opcion": "A separate pipeline per region, each writing its topic into the same `events` table",
+        "es_correcta": false,
+        "explicacion": "A table is managed by a single pipeline; multiple flows in one pipeline are the documented way to combine sources."
+      },
+      {
         "texto_opcion": "A single `@dp.table` whose query unions all topics, editing the union whenever a region is added",
         "es_correcta": false,
         "explicacion": "Changing the query of a single streaming flow can require a full refresh, which would lose data beyond Kafka's retention."
@@ -184,11 +189,6 @@
         "texto_opcion": "A materialized view that unions all of the regional Kafka topics",
         "es_correcta": false,
         "explicacion": "A materialized view recomputes from its sources, which cannot work when Kafka keeps only 7 days."
-      },
-      {
-        "texto_opcion": "A separate pipeline per region, each writing its topic into the same `events` table",
-        "es_correcta": false,
-        "explicacion": "A table is managed by a single pipeline; multiple flows in one pipeline are the documented way to combine sources."
       }
     ],
     "tags": [
@@ -205,6 +205,16 @@
     "pregunta": "An Auto Loader stream reads from a cloud storage path under a Unity Catalog external location using directory listing. The directory now holds tens of millions of files, and each update spends most of its time discovering files. What does Databricks recommend?",
     "opciones": [
       {
+        "texto_opcion": "Run a full refresh every week to reset the file list",
+        "es_correcta": false,
+        "explicacion": "A full refresh reprocesses everything and does not reduce listing cost for new files."
+      },
+      {
+        "texto_opcion": "Switch the stream to `spark.read` batch reads of the whole directory",
+        "es_correcta": false,
+        "explicacion": "A batch read reprocesses all files and loses incremental tracking."
+      },
+      {
         "texto_opcion": "Enable file events on the external location and set `cloudFiles.useManagedFileEvents` on the stream",
         "es_correcta": true,
         "explicacion": "Databricks recommends migrating directory-listing streams to file notification mode with file events, which avoids repeatedly listing the directory."
@@ -213,16 +223,6 @@
         "texto_opcion": "Increase `cloudFiles.maxFilesPerTrigger` so each update lists more files at once",
         "es_correcta": false,
         "explicacion": "This changes batch size, not the cost of discovering files by listing."
-      },
-      {
-        "texto_opcion": "Switch the stream to `spark.read` batch reads of the whole directory",
-        "es_correcta": false,
-        "explicacion": "A batch read reprocesses all files and loses incremental tracking."
-      },
-      {
-        "texto_opcion": "Run a full refresh every week to reset the file list",
-        "es_correcta": false,
-        "explicacion": "A full refresh reprocesses everything and does not reduce listing cost for new files."
       }
     ],
     "tags": [
@@ -239,16 +239,6 @@
     "pregunta": "In a Lakeflow pipeline, `silver_events` is a streaming table that reads `bronze_events` (another streaming table) with `spark.readStream.table(\"bronze_events\")`. To honour erasure requests, a compliance job now runs `DELETE FROM bronze_events WHERE user_id IN (...)` every night. The next pipeline update fails on the `silver_events` flow because its source is no longer append-only. Downstream erasure is handled separately. What should the engineer change?",
     "opciones": [
       {
-        "texto_opcion": "Set `pipelines.reset.allowed = false` on `bronze_events` so that the delete does not reset the downstream checkpoint",
-        "es_correcta": false,
-        "explicacion": "That property only prevents full refreshes of the table; it does not let a downstream stream read non-append commits."
-      },
-      {
-        "texto_opcion": "Add `.option(\"ignoreDeletes\", \"true\")` to the Auto Loader options of `bronze_events` so deletes are not propagated",
-        "es_correcta": false,
-        "explicacion": "Auto Loader options apply to file ingestion into bronze; the failing read is the downstream stream over the bronze table, which needs `skipChangeCommits`."
-      },
-      {
         "texto_opcion": "Read the source with `.option(\"skipChangeCommits\", \"true\")` so the stream ignores commits that update or delete existing rows",
         "es_correcta": true,
         "explicacion": "Streaming tables require append-only sources by default; for sources that receive updates or deletes, such as GDPR processing, the docs recommend the `skipChangeCommits` flag on `spark.readStream`."
@@ -257,6 +247,16 @@
         "texto_opcion": "Convert `silver_events` to a materialized view so that it can read a source that receives deletes without failing",
         "es_correcta": false,
         "explicacion": "A materialized view would recompute from the source rather than process rows incrementally once, changing the table's semantics and cost for a high-volume stream."
+      },
+      {
+        "texto_opcion": "Set `pipelines.reset.allowed = false` on `bronze_events` so that the delete does not reset the downstream checkpoint",
+        "es_correcta": false,
+        "explicacion": "That property only prevents full refreshes of the table; it does not let a downstream stream read non-append commits."
+      },
+      {
+        "texto_opcion": "Add `.option(\"ignoreDeletes\", \"true\")` to the Auto Loader options of `bronze_events` so deletes are not propagated",
+        "es_correcta": false,
+        "explicacion": "Auto Loader options apply to file ingestion into bronze; the failing read is the downstream stream over the bronze table, which needs `skipChangeCommits`."
       }
     ],
     "tags": [
@@ -273,14 +273,14 @@
     "pregunta": "A streaming table `silver_orders` reads from a Kafka topic with 7-day retention. An engineer changes its query from `lower(country)` to `upper(country)` and runs a normal update. Analysts notice that older rows are still lowercase. The engineer proposes running a full refresh of `silver_orders` to fix them. What is the correct assessment?",
     "opciones": [
       {
-        "texto_opcion": "A normal update should already have rewritten all rows, so the old rows indicate a failed update that must be repaired first",
-        "es_correcta": false,
-        "explicacion": "Streaming tables do not re-query rows that were already appended; only rows processed after the change use the new logic."
-      },
-      {
         "texto_opcion": "Rows already appended are never re-queried, and a full refresh would keep only the last 7 days that Kafka still retains",
         "es_correcta": true,
         "explicacion": "Streaming tables process each row once, so a query change only affects new rows; a full refresh clears the table and checkpoints and reprocesses the source, dropping records Kafka no longer holds."
+      },
+      {
+        "texto_opcion": "A normal update should already have rewritten all rows, so the old rows indicate a failed update that must be repaired first",
+        "es_correcta": false,
+        "explicacion": "Streaming tables do not re-query rows that were already appended; only rows processed after the change use the new logic."
       },
       {
         "texto_opcion": "A full refresh is safe here, because streaming tables keep a copy of all ingested source records in their checkpoint",
@@ -318,14 +318,14 @@
         "explicacion": "A materialized view computes its result from the full source; it is not an append-only incremental read."
       },
       {
-        "texto_opcion": "With `spark.read.table` and a filter on `ingest_time > current_date()` to keep only new rows",
-        "es_correcta": false,
-        "explicacion": "A time filter is fragile: it can miss or duplicate rows and still scans the table."
-      },
-      {
         "texto_opcion": "With Auto Loader pointed at the storage location of the `bronze_orders` table",
         "es_correcta": false,
         "explicacion": "Auto Loader ingests files from cloud storage; Delta tables should be read as streaming sources directly."
+      },
+      {
+        "texto_opcion": "With `spark.read.table` and a filter on `ingest_time > current_date()` to keep only new rows",
+        "es_correcta": false,
+        "explicacion": "A time filter is fragile: it can miss or duplicate rows and still scans the table."
       }
     ],
     "tags": [
@@ -343,6 +343,11 @@
     "pregunta": "An Auto Loader stream normally receives a few hundred files per hour, but after an outage 300,000 files land at once and the first micro-batch is very large and slow. The team wants each micro-batch to stay a predictable size. Which option should they set?",
     "opciones": [
       {
+        "texto_opcion": "`cloudFiles.inferColumnTypes = false` to speed up each micro-batch",
+        "es_correcta": false,
+        "explicacion": "Type inference does not control how many files a micro-batch takes."
+      },
+      {
         "texto_opcion": "`cloudFiles.maxFilesPerTrigger` (optionally with `cloudFiles.maxBytesPerTrigger`)",
         "es_correcta": true,
         "explicacion": "These options limit the number of files or bytes per micro-batch; the file limit is a hard limit."
@@ -351,11 +356,6 @@
         "texto_opcion": "`cloudFiles.schemaEvolutionMode = none` to reduce the work done per batch",
         "es_correcta": false,
         "explicacion": "Schema evolution mode controls schema changes, not batch size."
-      },
-      {
-        "texto_opcion": "`cloudFiles.inferColumnTypes = false` to speed up each micro-batch",
-        "es_correcta": false,
-        "explicacion": "Type inference does not control how many files a micro-batch takes."
       },
       {
         "texto_opcion": "A larger `checkpointLocation` volume for the stream",
@@ -387,14 +387,14 @@
         "explicacion": "`maxFileAge` limits tracked file events; it does not protect checkpoint files that the lifecycle policy deletes."
       },
       {
-        "texto_opcion": "Run `cloud_files_state` on the old checkpoint path to regenerate the missing state files before restarting",
-        "es_correcta": false,
-        "explicacion": "`cloud_files_state` reads metadata about discovered files from a checkpoint; it does not repair a corrupted checkpoint."
-      },
-      {
         "texto_opcion": "Move the checkpoint inside the source directory so that Auto Loader can rebuild it by listing the files",
         "es_correcta": false,
         "explicacion": "Checkpoints should not be placed in the source path, and listing files does not restore offsets and state that were deleted."
+      },
+      {
+        "texto_opcion": "Run `cloud_files_state` on the old checkpoint path to regenerate the missing state files before restarting",
+        "es_correcta": false,
+        "explicacion": "`cloud_files_state` reads metadata about discovered files from a checkpoint; it does not repair a corrupted checkpoint."
       }
     ],
     "tags": [
@@ -411,6 +411,16 @@
     "pregunta": "A serverless Lakeflow pipeline runs in continuous mode, but the business only needs its tables refreshed once an hour. Finance asks to reduce cost. What should the engineer change?",
     "opciones": [
       {
+        "texto_opcion": "Convert all streaming tables to materialized views while staying continuous",
+        "es_correcta": false,
+        "explicacion": "Changing table types does not stop the always-running compute of a continuous pipeline."
+      },
+      {
+        "texto_opcion": "Keep continuous mode and run a full refresh every hour",
+        "es_correcta": false,
+        "explicacion": "A full refresh reprocesses all data and adds cost."
+      },
+      {
         "texto_opcion": "Switch the pipeline to triggered mode and schedule it hourly with a Lakeflow job",
         "es_correcta": true,
         "explicacion": "Triggered pipelines process available data and stop, so compute runs only during updates; docs recommend triggered mode for hourly or daily freshness."
@@ -419,16 +429,6 @@
         "texto_opcion": "Keep continuous mode and reduce the number of tables in the pipeline",
         "es_correcta": false,
         "explicacion": "Continuous mode keeps compute always running regardless of table count."
-      },
-      {
-        "texto_opcion": "Keep continuous mode and run a full refresh every hour",
-        "es_correcta": false,
-        "explicacion": "A full refresh reprocesses all data and adds cost."
-      },
-      {
-        "texto_opcion": "Convert all streaming tables to materialized views while staying continuous",
-        "es_correcta": false,
-        "explicacion": "Changing table types does not stop the always-running compute of a continuous pipeline."
       }
     ],
     "tags": [
@@ -446,11 +446,6 @@
     "pregunta": "An Auto Loader stream fails midway through a batch and is restarted with the same checkpoint location. What happens to the files it already ingested?",
     "opciones": [
       {
-        "texto_opcion": "They are not ingested again, because Auto Loader tracks processed files in its checkpoint",
-        "es_correcta": true,
-        "explicacion": "Auto Loader persists file metadata in RocksDB in the checkpoint location, so after a failure it resumes where it left off without reprocessing committed files."
-      },
-      {
         "texto_opcion": "All files in the directory are reprocessed, so the target table must be deduplicated afterwards",
         "es_correcta": false,
         "explicacion": "Auto Loader tracks processed files in the checkpoint, so committed files are not reprocessed."
@@ -464,6 +459,11 @@
         "texto_opcion": "The engineer must manually list processed files in a control table to avoid duplicates",
         "es_correcta": false,
         "explicacion": "No manual state management is needed; the checkpoint provides it."
+      },
+      {
+        "texto_opcion": "They are not ingested again, because Auto Loader tracks processed files in its checkpoint",
+        "es_correcta": true,
+        "explicacion": "Auto Loader persists file metadata in RocksDB in the checkpoint location, so after a failure it resumes where it left off without reprocessing committed files."
       }
     ],
     "tags": [
@@ -481,9 +481,9 @@
     "pregunta": "A pipeline joins two streams: ad impressions and ad clicks. A click counts only if it happens within 3 minutes of the impression. The current flow joins on `userId` and ad ID only and defines no watermarks, and state keeps growing until updates fail with memory pressure. Which change is required?",
     "opciones": [
       {
-        "texto_opcion": "Increase `spark.sql.shuffle.partitions` so that join state is spread across more tasks and fits in memory",
+        "texto_opcion": "Convert the target to a materialized view so that the join is recomputed in batch and no streaming state is kept",
         "es_correcta": false,
-        "explicacion": "More partitions spread state but do not bound it; without watermarks and a time constraint, state grows indefinitely."
+        "explicacion": "That would recompute the join over all history on refresh instead of fixing the unbounded state of the streaming join."
       },
       {
         "texto_opcion": "Define a watermark on the clicks stream only, because the engine derives the impressions threshold from the join keys",
@@ -491,14 +491,14 @@
         "explicacion": "Both sides of a stream-stream join need watermarks and a time interval clause; the engine keeps one global watermark based on the slowest stream."
       },
       {
+        "texto_opcion": "Increase `spark.sql.shuffle.partitions` so that join state is spread across more tasks and fits in memory",
+        "es_correcta": false,
+        "explicacion": "More partitions spread state but do not bound it; without watermarks and a time constraint, state grows indefinitely."
+      },
+      {
         "texto_opcion": "Watermark both streams and add a time-range join condition such as `clickTs <= impTs + INTERVAL 3 MINUTES`",
         "es_correcta": true,
         "explicacion": "For stream-stream joins, a watermark is required on both sides plus a time interval clause on the watermarked fields, so the engine knows when unmatched state can be dropped."
-      },
-      {
-        "texto_opcion": "Convert the target to a materialized view so that the join is recomputed in batch and no streaming state is kept",
-        "es_correcta": false,
-        "explicacion": "That would recompute the join over all history on refresh instead of fixing the unbounded state of the streaming join."
       }
     ],
     "tags": [
@@ -515,6 +515,11 @@
     "pregunta": "A streaming table in a pipeline computes 5-minute tumbling-window sums of sensor readings:\n\n```sql\nCREATE OR REFRESH STREAMING TABLE gold.sensor_5m AS\nSELECT sensor_id, window(event_ts, '5 minutes') AS w, sum(value) AS total\nFROM STREAM(silver.readings)\nGROUP BY sensor_id, window(event_ts, '5 minutes');\n```\n\nEach update gets slower and memory usage keeps rising. Late readings up to 10 minutes are acceptable; later ones may be dropped. What should be added?",
     "opciones": [
       {
+        "texto_opcion": "A `WHERE event_ts > current_timestamp() - INTERVAL 10 MINUTES` filter so that only recent readings reach the aggregation",
+        "es_correcta": false,
+        "explicacion": "A filter on processing time does not tell the engine when a window is complete, so window state is still not released."
+      },
+      {
         "texto_opcion": "`GROUP BY ALL` instead of listing the grouping expressions, so the engine can prune expired windows automatically",
         "es_correcta": false,
         "explicacion": "`GROUP BY ALL` is shorthand for listing grouping columns; it does not define a lateness threshold."
@@ -528,11 +533,6 @@
         "texto_opcion": "`TBLPROPERTIES ('pipelines.reset.allowed' = 'false')` so that the aggregation state is not reprocessed on each update",
         "es_correcta": false,
         "explicacion": "That property blocks full refreshes; it does not bound the aggregation state that grows with every new window."
-      },
-      {
-        "texto_opcion": "A `WHERE event_ts > current_timestamp() - INTERVAL 10 MINUTES` filter so that only recent readings reach the aggregation",
-        "es_correcta": false,
-        "explicacion": "A filter on processing time does not tell the engine when a window is complete, so window state is still not released."
       }
     ],
     "tags": [
@@ -550,6 +550,11 @@
     "pregunta": "A fraud team wants a Python Lakeflow pipeline to publish scored transactions to a Kafka topic for an external consumer, in addition to storing them in a streaming table. Which implementation is supported?",
     "opciones": [
       {
+        "texto_opcion": "Use `create_auto_cdc_flow` with the Kafka topic as its target",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC flows write to streaming tables, not to Kafka."
+      },
+      {
         "texto_opcion": "A Kafka sink from `dp.create_sink(...)`, written to by an `@dp.append_flow(target=...)`",
         "es_correcta": true,
         "explicacion": "Pipeline sinks write to external targets such as Kafka; a sink is created with `create_sink()` and fed by an append flow."
@@ -558,11 +563,6 @@
         "texto_opcion": "Call `df.write.format(\"kafka\")` inside the `@dp.table` function that scores transactions",
         "es_correcta": false,
         "explicacion": "Dataset functions must return a DataFrame; side-effect writes inside them are not supported."
-      },
-      {
-        "texto_opcion": "Use `create_auto_cdc_flow` with the Kafka topic as its target",
-        "es_correcta": false,
-        "explicacion": "AUTO CDC flows write to streaming tables, not to Kafka."
       },
       {
         "texto_opcion": "Define a materialized view with `format=\"kafka\"` and the topic name",
@@ -584,11 +584,6 @@
     "pregunta": "A pipeline ingests JSON with Auto Loader and no schema. Every column in the bronze streaming table, including `amount` and nested `device.battery`, is typed `STRING`. Downstream SQL relies on numeric types, and the team wants Auto Loader to keep handling new columns automatically. What should they configure?",
     "opciones": [
       {
-        "texto_opcion": "Provide a full schema with `.schema(...)` and keep `cloudFiles.schemaEvolutionMode` at `addNewColumns`",
-        "es_correcta": false,
-        "explicacion": "`addNewColumns` is not allowed when the stream's schema is provided; supplying the types as schema hints is the documented way to combine both."
-      },
-      {
         "texto_opcion": "Switch the source format to `cloudFiles.format = parquet`, which makes Auto Loader read typed values from JSON files",
         "es_correcta": false,
         "explicacion": "The format must match the files; types are only encoded in Parquet and Avro files, not in JSON files read as Parquet."
@@ -597,6 +592,11 @@
         "texto_opcion": "Set `cloudFiles.inferColumnTypes` to `true`, optionally with `cloudFiles.schemaHints` for columns that need a specific type",
         "es_correcta": true,
         "explicacion": "For JSON, CSV and XML, Auto Loader infers all columns as strings by default; `inferColumnTypes` enables type inference and schema hints can force specific types while evolution continues."
+      },
+      {
+        "texto_opcion": "Provide a full schema with `.schema(...)` and keep `cloudFiles.schemaEvolutionMode` at `addNewColumns`",
+        "es_correcta": false,
+        "explicacion": "`addNewColumns` is not allowed when the stream's schema is provided; supplying the types as schema hints is the documented way to combine both."
       },
       {
         "texto_opcion": "Set `cloudFiles.schemaEvolutionMode = rescue`, which casts every string column to its detected type on each micro-batch",
@@ -618,6 +618,16 @@
     "pregunta": "An engineer ingests CSV with Auto Loader in a pipeline:\n\n```python\n(spark.readStream.format(\"cloudFiles\")\n   .option(\"cloudFiles.format\", \"csv\")\n   .option(\"cloudFiles.schemaEvolutionMode\", \"addNewColumns\")\n   .schema(\"id BIGINT, ts TIMESTAMP, amount DECIMAL(12,2)\")\n   .load(\"/Volumes/raw/sales/landing/\"))\n```\n\nThe pipeline fails to start because of the evolution setting. The team needs these three columns typed as shown, and new columns to be added automatically. What is the fix?",
     "opciones": [
       {
+        "texto_opcion": "Keep `.schema(...)` and change the mode to `none`, which still appends new columns but stops the stream from failing",
+        "es_correcta": false,
+        "explicacion": "With `none` the schema does not evolve and new columns are ignored, which does not meet the requirement."
+      },
+      {
+        "texto_opcion": "Remove `.schema(...)` and pass the three typed columns through `cloudFiles.schemaHints`, keeping `addNewColumns`",
+        "es_correcta": true,
+        "explicacion": "`addNewColumns` is not allowed when the stream's schema is provided, but it works when the schema is given as schema hints."
+      },
+      {
         "texto_opcion": "Keep `.schema(...)` and change the mode to `failOnNewColumns`, then rely on the job to restart and merge the new columns",
         "es_correcta": false,
         "explicacion": "In `failOnNewColumns` mode the stream fails and the schema is not evolved; it requires manual schema updates."
@@ -626,16 +636,6 @@
         "texto_opcion": "Keep `.schema(...)` and add `cloudFiles.inferColumnTypes = true` so that columns outside the schema are inferred and added",
         "es_correcta": false,
         "explicacion": "When a schema is provided, schema hints and inference are not used, and `addNewColumns` remains disallowed."
-      },
-      {
-        "texto_opcion": "Remove `.schema(...)` and pass the three typed columns through `cloudFiles.schemaHints`, keeping `addNewColumns`",
-        "es_correcta": true,
-        "explicacion": "`addNewColumns` is not allowed when the stream's schema is provided, but it works when the schema is given as schema hints."
-      },
-      {
-        "texto_opcion": "Keep `.schema(...)` and change the mode to `none`, which still appends new columns but stops the stream from failing",
-        "es_correcta": false,
-        "explicacion": "With `none` the schema does not evolve and new columns are ignored, which does not meet the requirement."
       }
     ],
     "tags": [
@@ -652,16 +652,6 @@
     "pregunta": "A streaming table enriches each order with the customer's segment by joining a stream of orders with a `customers` dimension table. When a customer's segment changes, the business expects reports on all past orders of that customer to reflect the new segment. Today, past orders keep the old segment. What is the right design choice?",
     "opciones": [
       {
-        "texto_opcion": "Read `customers` with `spark.readStream` so that the join becomes a stream-stream join that updates history",
-        "es_correcta": false,
-        "explicacion": "A stream-stream join emits new matches as data arrives; it does not rewrite rows that the streaming table has already appended."
-      },
-      {
-        "texto_opcion": "Set `pipelines.trigger.interval` lower on the streaming table so dimension changes are picked up for existing rows sooner",
-        "es_correcta": false,
-        "explicacion": "A shorter interval only processes new input more often; rows already in a streaming table are not re-queried."
-      },
-      {
         "texto_opcion": "Use a materialized view, because streaming-table joins do not recompute when dimension rows later change",
         "es_correcta": true,
         "explicacion": "The docs note that streaming table joins do not recompute when dimensions change; materialized views recompute joins when dimensions change and stay correct."
@@ -670,6 +660,16 @@
         "texto_opcion": "Add a watermark on the orders stream so that the join is re-evaluated when the dimension table changes",
         "es_correcta": false,
         "explicacion": "Watermarks bound state over event time; they do not cause previously emitted joined rows to be recomputed."
+      },
+      {
+        "texto_opcion": "Read `customers` with `spark.readStream` so that the join becomes a stream-stream join that updates history",
+        "es_correcta": false,
+        "explicacion": "A stream-stream join emits new matches as data arrives; it does not rewrite rows that the streaming table has already appended."
+      },
+      {
+        "texto_opcion": "Set `pipelines.trigger.interval` lower on the streaming table so dimension changes are picked up for existing rows sooner",
+        "es_correcta": false,
+        "explicacion": "A shorter interval only processes new input more often; rows already in a streaming table are not re-queried."
       }
     ],
     "tags": [
@@ -686,9 +686,9 @@
     "pregunta": "Partner files land in cloud storage a few times a day at unpredictable times. The team wants them ingested with Auto Loader soon after they arrive, without paying for always-running compute. What should they configure?",
     "opciones": [
       {
-        "texto_opcion": "A job with a file arrival trigger that runs Auto Loader in triggered (AvailableNow) mode",
-        "es_correcta": true,
-        "explicacion": "Scheduling Auto Loader as a triggered job keeps cost down, and file arrival triggers lower the latency between file arrival and processing."
+        "texto_opcion": "A materialized view over the storage path refreshed nightly",
+        "es_correcta": false,
+        "explicacion": "Nightly refresh does not process files soon after arrival."
       },
       {
         "texto_opcion": "A continuous Auto Loader stream with the default processing-time trigger",
@@ -696,14 +696,14 @@
         "explicacion": "A continuous stream keeps compute running all day, which the team wants to avoid."
       },
       {
+        "texto_opcion": "A job with a file arrival trigger that runs Auto Loader in triggered (AvailableNow) mode",
+        "es_correcta": true,
+        "explicacion": "Scheduling Auto Loader as a triggered job keeps cost down, and file arrival triggers lower the latency between file arrival and processing."
+      },
+      {
         "texto_opcion": "A job scheduled every minute that does a full `spark.read` of the landing directory",
         "es_correcta": false,
         "explicacion": "Batch reads reprocess all files and lose incremental tracking."
-      },
-      {
-        "texto_opcion": "A materialized view over the storage path refreshed nightly",
-        "es_correcta": false,
-        "explicacion": "Nightly refresh does not process files soon after arrival."
       }
     ],
     "tags": [
@@ -722,9 +722,9 @@
     "pregunta": "An ingestion workload only needs hourly freshness, and the team wants to minimize compute cost. They schedule this Auto Loader job hourly:\n\n```python\n(df.writeStream\n   .option(\"checkpointLocation\", chk)\n   .trigger(availableNow=True)\n   .toTable(\"raw.events\"))\n```\n\nWhat does each run do?",
     "opciones": [
       {
-        "texto_opcion": "Processes all files that arrived since the last run, in one or more micro-batches, and then stops",
-        "es_correcta": true,
-        "explicacion": "`availableNow` processes the data available when the query starts and then stops, so compute runs only as long as needed."
+        "texto_opcion": "Requires file notification mode, because directory listing cannot be used with `availableNow`",
+        "es_correcta": false,
+        "explicacion": "`availableNow` works with directory listing or file notification mode."
       },
       {
         "texto_opcion": "Keeps running after the backlog and waits for new files until the job times out",
@@ -732,14 +732,14 @@
         "explicacion": "That is the behavior of a continuous trigger, not `availableNow`."
       },
       {
+        "texto_opcion": "Processes all files that arrived since the last run, in one or more micro-batches, and then stops",
+        "es_correcta": true,
+        "explicacion": "`availableNow` processes the data available when the query starts and then stops, so compute runs only as long as needed."
+      },
+      {
         "texto_opcion": "Reprocesses every file in the directory on each run",
         "es_correcta": false,
         "explicacion": "The checkpoint tracks processed files, so only new files are read."
-      },
-      {
-        "texto_opcion": "Requires file notification mode, because directory listing cannot be used with `availableNow`",
-        "es_correcta": false,
-        "explicacion": "`availableNow` works with directory listing or file notification mode."
       }
     ],
     "tags": [

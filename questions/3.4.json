@@ -3,14 +3,14 @@
     "pregunta": "Match the expectation to its behaviour: rows violating `CONSTRAINT valid_id EXPECT (id IS NOT NULL) ON VIOLATION DROP ROW`.",
     "opciones": [
       {
-        "texto_opcion": "They are dropped from the target, and violation counts are recorded in the event log",
-        "es_correcta": true,
-        "explicacion": "`DROP ROW` (Python `@dp.expect_or_drop`) discards invalid rows and tracks metrics."
-      },
-      {
         "texto_opcion": "They are routed automatically to a `<table>_quarantine` table created by the pipeline",
         "es_correcta": false,
         "explicacion": "There is no automatic quarantine; it must be implemented explicitly."
+      },
+      {
+        "texto_opcion": "They are written to the target, flagged as invalid and counted in the data quality metrics",
+        "es_correcta": false,
+        "explicacion": "That is the default (warn/retain) behaviour without an ON VIOLATION clause."
       },
       {
         "texto_opcion": "The update fails and the transaction rolls back, so no data is written to the target",
@@ -18,9 +18,9 @@
         "explicacion": "That is `ON VIOLATION FAIL UPDATE` (`@dp.expect_or_fail`)."
       },
       {
-        "texto_opcion": "They are written to the target, flagged as invalid and counted in the data quality metrics",
-        "es_correcta": false,
-        "explicacion": "That is the default (warn/retain) behaviour without an ON VIOLATION clause."
+        "texto_opcion": "They are dropped from the target, and violation counts are recorded in the event log",
+        "es_correcta": true,
+        "explicacion": "`DROP ROW` (Python `@dp.expect_or_drop`) discards invalid rows and tracks metrics."
       }
     ],
     "tags": [
@@ -36,9 +36,9 @@
     "pregunta": "Invalid rows must not reach Silver, yet must be kept for review. Which design implements a quarantine?",
     "opciones": [
       {
-        "texto_opcion": "```python\nrules = {\"valid_id\": \"id IS NOT NULL\", \"valid_amt\": \"amount >= 0\"}\n\n@dp.table\n@dp.expect_all(rules)\ndef silver_orders():\n    return spark.readStream.table(\"bronze_orders\")\n```",
+        "texto_opcion": "Schedule a nightly job running `DELETE FROM bronze_orders WHERE id IS NULL OR amount < 0` before the pipeline update",
         "es_correcta": false,
-        "explicacion": "Warn-only expectations still write the invalid rows to Silver, and nothing keeps them separately for review."
+        "explicacion": "Loses the raw data needed for review, and rows arriving between runs still reach Silver."
       },
       {
         "texto_opcion": "```python\nrules = {\"valid_id\": \"id IS NOT NULL\", \"valid_amt\": \"amount >= 0\"}\nquarantine_rule = \"NOT({0})\".format(\" AND \".join(rules.values()))\n\n@dp.table\n@dp.expect_all_or_fail(rules)\ndef silver_orders():\n    return spark.readStream.table(\"bronze_orders\")\n\n@dp.table\ndef quarantine_orders():\n    return spark.readStream.table(\"bronze_orders\").filter(quarantine_rule)\n```",
@@ -46,14 +46,14 @@
         "explicacion": "`expect_all_or_fail` fails the whole update when an invalid row appears instead of isolating bad rows; adding a quarantine table does not change that."
       },
       {
-        "texto_opcion": "Schedule a nightly job running `DELETE FROM bronze_orders WHERE id IS NULL OR amount < 0` before the pipeline update",
-        "es_correcta": false,
-        "explicacion": "Loses the raw data needed for review, and rows arriving between runs still reach Silver."
-      },
-      {
         "texto_opcion": "```python\nrules = {\"valid_id\": \"id IS NOT NULL\", \"valid_amt\": \"amount >= 0\"}\nquarantine_rule = \"NOT({0})\".format(\" AND \".join(rules.values()))\n\n@dp.table\n@dp.expect_all_or_drop(rules)\ndef silver_orders():\n    return spark.readStream.table(\"bronze_orders\")\n\n@dp.table\ndef quarantine_orders():\n    return spark.readStream.table(\"bronze_orders\").filter(quarantine_rule)\n```",
         "es_correcta": true,
         "explicacion": "Valid rows go to Silver via `expect_all_or_drop`; the inverse condition routes failing rows to a quarantine table."
+      },
+      {
+        "texto_opcion": "```python\nrules = {\"valid_id\": \"id IS NOT NULL\", \"valid_amt\": \"amount >= 0\"}\n\n@dp.table\n@dp.expect_all(rules)\ndef silver_orders():\n    return spark.readStream.table(\"bronze_orders\")\n```",
+        "es_correcta": false,
+        "explicacion": "Warn-only expectations still write the invalid rows to Silver, and nothing keeps them separately for review."
       }
     ],
     "tags": [
@@ -70,9 +70,9 @@
     "pregunta": "Financial reconciliation requires that the pipeline stop if any record has a negative balance. Which expectation is correct?",
     "opciones": [
       {
-        "texto_opcion": "`@dp.expect_or_fail('non_negative', 'balance >= 0')`",
-        "es_correcta": true,
-        "explicacion": "A violation fails the flow, preventing invalid data from being committed and forcing investigation."
+        "texto_opcion": "`ALTER TABLE t ADD CONSTRAINT ... CHECK` on a source view",
+        "es_correcta": false,
+        "explicacion": "Views don't support CHECK constraints."
       },
       {
         "texto_opcion": "`@dp.expect_or_drop('non_negative', 'balance >= 0')`",
@@ -80,14 +80,14 @@
         "explicacion": "Silently drops records, which hides the problem."
       },
       {
-        "texto_opcion": "`ALTER TABLE t ADD CONSTRAINT ... CHECK` on a source view",
-        "es_correcta": false,
-        "explicacion": "Views don't support CHECK constraints."
-      },
-      {
         "texto_opcion": "`@dp.expect('non_negative', 'balance >= 0')`",
         "es_correcta": false,
         "explicacion": "Only warns."
+      },
+      {
+        "texto_opcion": "`@dp.expect_or_fail('non_negative', 'balance >= 0')`",
+        "es_correcta": true,
+        "explicacion": "A violation fails the flow, preventing invalid data from being committed and forcing investigation."
       }
     ],
     "tags": [
@@ -103,11 +103,6 @@
     "pregunta": "Dozens of tables share the same quality rules, which the data governance team maintains. What is a maintainable approach?",
     "opciones": [
       {
-        "texto_opcion": "Load the rules from a central Delta table or module into a dict and pass it to `@dp.expect_all*`",
-        "es_correcta": true,
-        "explicacion": "Expectations accept dicts of rules, so they can be generated from a central source."
-      },
-      {
         "texto_opcion": "Record each rule as a column comment or table property (e.g. `TBLPROPERTIES ('quality.rule' = ...)`)",
         "es_correcta": false,
         "explicacion": "Comments and custom properties are metadata and are not enforced."
@@ -121,6 +116,11 @@
         "texto_opcion": "Copy the rules into every table's `@dp.expect` decorators and review them in each pull request",
         "es_correcta": false,
         "explicacion": "Duplication leads to inconsistent rules."
+      },
+      {
+        "texto_opcion": "Load the rules from a central Delta table or module into a dict and pass it to `@dp.expect_all*`",
+        "es_correcta": true,
+        "explicacion": "Expectations accept dicts of rules, so they can be generated from a central source."
       }
     ],
     "tags": [
@@ -136,9 +136,9 @@
     "pregunta": "An engineer wants an expectation on `silver.orders` that rejects any order whose `customer_id` does not exist in `silver.customers`. They write:\n\n```sql\nCREATE OR REFRESH MATERIALIZED VIEW silver.orders_checked (\n  CONSTRAINT known_customer EXPECT (\n    customer_id IN (SELECT customer_id FROM silver.customers))\n  ON VIOLATION DROP ROW\n) AS SELECT * FROM silver.orders;\n```\n\nThe pipeline fails validation. What is the documented way to implement this check?",
     "opciones": [
       {
-        "texto_opcion": "Declare a FOREIGN KEY constraint on `silver.orders` referencing `silver.customers` so the pipeline drops orphan rows",
-        "es_correcta": false,
-        "explicacion": "Unity Catalog primary and foreign key constraints are informational and are not enforced; they do not drop or reject rows and are unrelated to expectation actions."
+        "texto_opcion": "Left join customers in the dataset query, then set an expectation that the joined customer key is NOT NULL",
+        "es_correcta": true,
+        "explicacion": "Expectation constraints cannot contain subqueries that reference other tables. The documented missing-record pattern performs the join in the query and then expects the joined key (for example `r_key IS NOT NULL`) to be present."
       },
       {
         "texto_opcion": "Rewrite the constraint with `EXISTS (SELECT 1 FROM silver.customers c WHERE c.customer_id = customer_id)`",
@@ -151,9 +151,9 @@
         "explicacion": "Custom Python functions are explicitly not allowed inside expectation constraints, and calling another table from a UDF would also be an external lookup per row."
       },
       {
-        "texto_opcion": "Left join customers in the dataset query, then set an expectation that the joined customer key is NOT NULL",
-        "es_correcta": true,
-        "explicacion": "Expectation constraints cannot contain subqueries that reference other tables. The documented missing-record pattern performs the join in the query and then expects the joined key (for example `r_key IS NOT NULL`) to be present."
+        "texto_opcion": "Declare a FOREIGN KEY constraint on `silver.orders` referencing `silver.customers` so the pipeline drops orphan rows",
+        "es_correcta": false,
+        "explicacion": "Unity Catalog primary and foreign key constraints are informational and are not enforced; they do not drop or reject rows and are unrelated to expectation actions."
       }
     ],
     "tags": [
@@ -171,24 +171,24 @@
     "pregunta": "A triggered Lakeflow pipeline updates three independent streaming tables in parallel: `orders`, `payments` and `refunds`. Only `payments` has an expectation defined with `ON VIOLATION FAIL UPDATE`. During today's update, one payment row violates it. Assuming no other errors, what is the documented outcome for this update?",
     "opciones": [
       {
-        "texto_opcion": "All three tables are rolled back because a fail expectation aborts the entire pipeline update as one atomic transaction",
-        "es_correcta": false,
-        "explicacion": "Pipeline updates are not one transaction across datasets. The docs state that in a triggered pipeline the failure of a single flow does not cause other parallel flows to fail."
-      },
-      {
         "texto_opcion": "Only the `payments` flow fails and its update is rolled back; `orders` and `refunds` complete their updates",
         "es_correcta": true,
         "explicacion": "In a triggered pipeline, a failed expectation fails and rolls back only the offending flow's update; other flows in the same pipeline continue to update independently."
       },
       {
-        "texto_opcion": "The `payments` flow stops, and the pipeline then stops all other flows and emits a message explaining why it stopped",
+        "texto_opcion": "All three tables are rolled back because a fail expectation aborts the entire pipeline update as one atomic transaction",
         "es_correcta": false,
-        "explicacion": "Stopping the flow and its dependent flows describes a continuous pipeline; even then only dependent flows stop, and these three flows are independent."
+        "explicacion": "Pipeline updates are not one transaction across datasets. The docs state that in a triggered pipeline the failure of a single flow does not cause other parallel flows to fail."
       },
       {
         "texto_opcion": "The violating payment row is written to the target and the update succeeds with a warning recorded in the data quality metrics",
         "es_correcta": false,
         "explicacion": "That is the behavior of the default warn action (`EXPECT` without `ON VIOLATION`), not of `FAIL UPDATE`, which prevents the update from succeeding."
+      },
+      {
+        "texto_opcion": "The `payments` flow stops, and the pipeline then stops all other flows and emits a message explaining why it stopped",
+        "es_correcta": false,
+        "explicacion": "Stopping the flow and its dependent flows describes a continuous pipeline; even then only dependent flows stop, and these three flows are independent."
       }
     ],
     "tags": [
@@ -211,9 +211,9 @@
         "explicacion": "A validation table does not gate downstream tables, even when they read it. Because a pipeline task fails when its update fails, a job dependency between two pipelines prevents the downstream task from running."
       },
       {
-        "texto_opcion": "Set the table property `pipelines.reset.allowed` to `false` on `gold.report_summary` so it is skipped after a failed check",
+        "texto_opcion": "Change `pk_check` to a streaming table so that its failure propagates to every downstream dataset in the same pipeline graph",
         "es_correcta": false,
-        "explicacion": "`pipelines.reset.allowed` only controls whether a full refresh may reset the table; it does not make the table wait for or depend on the outcome of a validation dataset, which by design does not gate downstream tables."
+        "explicacion": "The dataset type does not change the documented behavior: expectations control which records reach a target, not whether other datasets in the pipeline run."
       },
       {
         "texto_opcion": "Add `@dp.expect_or_fail` on `gold.report_summary` that references `pk_check.num_entries` through a subquery",
@@ -221,9 +221,9 @@
         "explicacion": "Expectation constraints cannot contain subqueries that reference other tables, and even a valid expectation there would only evaluate gold's own rows."
       },
       {
-        "texto_opcion": "Change `pk_check` to a streaming table so that its failure propagates to every downstream dataset in the same pipeline graph",
+        "texto_opcion": "Set the table property `pipelines.reset.allowed` to `false` on `gold.report_summary` so it is skipped after a failed check",
         "es_correcta": false,
-        "explicacion": "The dataset type does not change the documented behavior: expectations control which records reach a target, not whether other datasets in the pipeline run."
+        "explicacion": "`pipelines.reset.allowed` only controls whether a full refresh may reset the table; it does not make the table wait for or depend on the outcome of a validation dataset, which by design does not gate downstream tables."
       }
     ],
     "tags": [
@@ -240,6 +240,16 @@
     "pregunta": "A team is converting this Python definition to a SQL source file in the same pipeline:\n\n```python\nchecks = {\"valid_count\": \"count > 0\",\n          \"valid_page\": \"current_page_id IS NOT NULL\"}\n\n@dp.table\n@dp.expect_all_or_drop(checks)\ndef prepared_data():\n    return spark.readStream.table(\"raw_data\")\n```\n\nWhich SQL definition preserves the behavior?",
     "opciones": [
       {
+        "texto_opcion": "`CREATE OR REFRESH STREAMING TABLE prepared_data (CONSTRAINT checks EXPECT ALL (count > 0, current_page_id IS NOT NULL) ON VIOLATION DROP ROW) AS SELECT * FROM STREAM(raw_data)`",
+        "es_correcta": false,
+        "explicacion": "There is no `EXPECT ALL` syntax; only Python can group expectations and specify a collective action."
+      },
+      {
+        "texto_opcion": "`CREATE OR REFRESH STREAMING TABLE prepared_data (CONSTRAINT valid_count EXPECT (count > 0) ON VIOLATION DROP ROW, CONSTRAINT valid_page EXPECT (current_page_id IS NOT NULL) ON VIOLATION DROP ROW) AS SELECT * FROM STREAM(raw_data)`",
+        "es_correcta": true,
+        "explicacion": "SQL has no grouped `expect_all` operator; multiple expectations are written as separate CONSTRAINT clauses separated by commas, each with its own action, which reproduces drop-on-any-violation with per-rule metrics."
+      },
+      {
         "texto_opcion": "`CREATE OR REFRESH STREAMING TABLE prepared_data (CONSTRAINT valid_count EXPECT (count > 0) AND CONSTRAINT valid_page EXPECT (current_page_id IS NOT NULL) ON VIOLATION DROP ROW) AS SELECT * FROM STREAM(raw_data)`",
         "es_correcta": false,
         "explicacion": "Multiple constraints must be separated by commas, not AND, and each constraint carries its own ON VIOLATION clause."
@@ -248,16 +258,6 @@
         "texto_opcion": "`CREATE OR REFRESH STREAMING TABLE prepared_data (CONSTRAINT valid_count EXPECT (count > 0), CONSTRAINT valid_page EXPECT (current_page_id IS NOT NULL)) AS SELECT * FROM STREAM(raw_data)`",
         "es_correcta": false,
         "explicacion": "Without `ON VIOLATION DROP ROW`, both constraints use the default warn action, so invalid rows would be written to the target instead of dropped."
-      },
-      {
-        "texto_opcion": "`CREATE OR REFRESH STREAMING TABLE prepared_data (CONSTRAINT valid_count EXPECT (count > 0) ON VIOLATION DROP ROW, CONSTRAINT valid_page EXPECT (current_page_id IS NOT NULL) ON VIOLATION DROP ROW) AS SELECT * FROM STREAM(raw_data)`",
-        "es_correcta": true,
-        "explicacion": "SQL has no grouped `expect_all` operator; multiple expectations are written as separate CONSTRAINT clauses separated by commas, each with its own action, which reproduces drop-on-any-violation with per-rule metrics."
-      },
-      {
-        "texto_opcion": "`CREATE OR REFRESH STREAMING TABLE prepared_data (CONSTRAINT checks EXPECT ALL (count > 0, current_page_id IS NOT NULL) ON VIOLATION DROP ROW) AS SELECT * FROM STREAM(raw_data)`",
-        "es_correcta": false,
-        "explicacion": "There is no `EXPECT ALL` syntax; only Python can group expectations and specify a collective action."
       }
     ],
     "tags": [
@@ -274,14 +274,14 @@
     "pregunta": "A nightly update fails with:\n\n```\n[EXPECTATION_VIOLATION.VERBOSITY_ALL] Flow 'sensor-pipeline' failed to meet the expectation.\nViolated expectations: 'temperature_in_valid_range'.\nInput data: '{\"id\":\"TEMP_001\",\"temperature\":-500,...}'\n```\n\nThe on-call engineer opens the Data quality tab expecting failed-record counts for this expectation, but finds none. Which explanation and next step are correct?",
     "opciones": [
       {
-        "texto_opcion": "Metrics are written only after the update completes; rerun the same update unchanged and the counts will appear in the tab",
-        "es_correcta": false,
-        "explicacion": "Fail metrics are never recorded, and rerunning without a code or data fix will hit the same violation and fail again."
-      },
-      {
         "texto_opcion": "Fail expectations record metrics in the event log under `details:flow_progress.data_quality`; query that path for the counts",
         "es_correcta": false,
         "explicacion": "The `data_quality` metrics are produced for warn and drop actions; because fail stops the update, no metrics are recorded for it."
+      },
+      {
+        "texto_opcion": "Fail actions record no metrics; use the input record printed in the error, fix the pipeline code, then rerun",
+        "es_correcta": true,
+        "explicacion": "Because fail stops the update when an invalid record is detected, metrics are not recorded. Fail expectations modify the query plan so the error reports the violating input record, and the code must be fixed before re-running."
       },
       {
         "texto_opcion": "The Data quality tab only shows metrics for Python decorators; query `system.access.audit` for SQL-defined expectations",
@@ -289,9 +289,9 @@
         "explicacion": "The tab shows warn and drop metrics regardless of language, and expectation metrics are found in the pipeline event log, not in the audit log table."
       },
       {
-        "texto_opcion": "Fail actions record no metrics; use the input record printed in the error, fix the pipeline code, then rerun",
-        "es_correcta": true,
-        "explicacion": "Because fail stops the update when an invalid record is detected, metrics are not recorded. Fail expectations modify the query plan so the error reports the violating input record, and the code must be fixed before re-running."
+        "texto_opcion": "Metrics are written only after the update completes; rerun the same update unchanged and the counts will appear in the tab",
+        "es_correcta": false,
+        "explicacion": "Fail metrics are never recorded, and rerunning without a code or data fix will hit the same violation and fail again."
       }
     ],
     "tags": [
@@ -308,11 +308,6 @@
     "pregunta": "A data quality team wants a weekly report, across several Lakeflow pipelines, of how many records passed and failed each expectation per update. They want to query the numbers with SQL rather than open each pipeline in the UI.\n\nWhich source should they use?",
     "opciones": [
       {
-        "texto_opcion": "The pipeline event log, whose `flow_progress` events hold per-expectation metrics.",
-        "es_correcta": true,
-        "explicacion": "Passed and failed record counts are stored in `details:flow_progress.data_quality.expectations` in the event log, which can be queried with SQL."
-      },
-      {
         "texto_opcion": "`DESCRIBE HISTORY` on each target table, filtered to the pipeline's write operations.",
         "es_correcta": false,
         "explicacion": "Table history shows Delta operations and their metrics, not per-expectation pass and fail counts."
@@ -321,6 +316,11 @@
         "texto_opcion": "The Spark UI of each pipeline update, which lists stage-level task metrics.",
         "es_correcta": false,
         "explicacion": "The Spark UI shows execution details for jobs and stages, not expectation results, and is not a queryable reporting source."
+      },
+      {
+        "texto_opcion": "The pipeline event log, whose `flow_progress` events hold per-expectation metrics.",
+        "es_correcta": true,
+        "explicacion": "Passed and failed record counts are stored in `details:flow_progress.data_quality.expectations` in the event log, which can be queried with SQL."
       },
       {
         "texto_opcion": "The cluster driver logs delivered to cloud storage for each update.",
@@ -343,6 +343,11 @@
     "pregunta": "A bronze table should keep every incoming record, even invalid ones, but the team wants to track how many records have a NULL `customer_id`.\n\nWhich expectation fits?",
     "opciones": [
       {
+        "texto_opcion": "A `.filter(\"customer_id IS NOT NULL\")` in the query",
+        "es_correcta": false,
+        "explicacion": "Filtering removes the records and produces no data quality metrics."
+      },
+      {
         "texto_opcion": "`@dp.expect(\"has_customer\", \"customer_id IS NOT NULL\")`",
         "es_correcta": true,
         "explicacion": "The default warn action writes invalid records to the target and records pass and fail metrics."
@@ -356,11 +361,6 @@
         "texto_opcion": "`@dp.expect_or_fail(\"has_customer\", \"customer_id IS NOT NULL\")`",
         "es_correcta": false,
         "explicacion": "fail stops the update on the first invalid record, so nothing is kept for that update."
-      },
-      {
-        "texto_opcion": "A `.filter(\"customer_id IS NOT NULL\")` in the query",
-        "es_correcta": false,
-        "explicacion": "Filtering removes the records and produces no data quality metrics."
       }
     ],
     "tags": [
@@ -381,6 +381,11 @@
         "explicacion": "The documented primary-key uniqueness pattern aggregates by key in a validation dataset and applies a fail expectation; fail expectations report the violating input record in the error."
       },
       {
+        "texto_opcion": "`CONSTRAINT unique_pk EXPECT (COUNT(pk) = COUNT(DISTINCT pk)) ON VIOLATION FAIL UPDATE` directly on `gold.report`",
+        "es_correcta": false,
+        "explicacion": "Expectations are evaluated per record with a Boolean expression; aggregate functions over the whole table are not a per-row constraint, which is why the pattern aggregates in a separate dataset."
+      },
+      {
         "texto_opcion": "`@dp.expect_or_drop(\"unique_pk\", \"num_entries = 1\")` on a view grouping by pk, so duplicates are removed",
         "es_correcta": false,
         "explicacion": "Drop would silently remove the aggregated duplicate rows from the validation view without failing the update, and it would not deduplicate `gold.report` itself."
@@ -389,11 +394,6 @@
         "texto_opcion": "A `PRIMARY KEY (pk)` constraint on `gold.report`, which makes writes fail when a duplicate key is inserted",
         "es_correcta": false,
         "explicacion": "Unity Catalog primary key constraints are informational and not enforced, so duplicates would still be written without failing the update."
-      },
-      {
-        "texto_opcion": "`CONSTRAINT unique_pk EXPECT (COUNT(pk) = COUNT(DISTINCT pk)) ON VIOLATION FAIL UPDATE` directly on `gold.report`",
-        "es_correcta": false,
-        "explicacion": "Expectations are evaluated per record with a Boolean expression; aggregate functions over the whole table are not a per-row constraint, which is why the pattern aggregates in a separate dataset."
       }
     ],
     "tags": [
@@ -410,24 +410,24 @@
     "pregunta": "A Python pipeline must drop any record that violates any of three rules (`id IS NOT NULL`, `amount >= 0`, `country IS NOT NULL`), and each rule's failures must be tracked separately.\n\nWhich definition fits?",
     "opciones": [
       {
-        "texto_opcion": "`@dp.expect_all_or_drop({\"valid_id\": \"id IS NOT NULL\", \"valid_amount\": \"amount >= 0\", \"valid_country\": \"country IS NOT NULL\"})`",
-        "es_correcta": true,
-        "explicacion": "expect_all_or_drop takes a dictionary of named constraints, applies the drop action to each, and tracks metrics per expectation name."
-      },
-      {
         "texto_opcion": "`@dp.expect_or_drop(\"all_rules\", \"id IS NOT NULL AND amount >= 0 AND country IS NOT NULL\")`",
         "es_correcta": false,
         "explicacion": "It drops the right rows, but one combined expectation cannot show which rule caused the failure."
       },
       {
-        "texto_opcion": "`@dp.expect_all({\"valid_id\": \"id IS NOT NULL\", \"valid_amount\": \"amount >= 0\", \"valid_country\": \"country IS NOT NULL\"})`",
-        "es_correcta": false,
-        "explicacion": "expect_all uses the warn action, so invalid records are still written to the target."
+        "texto_opcion": "`@dp.expect_all_or_drop({\"valid_id\": \"id IS NOT NULL\", \"valid_amount\": \"amount >= 0\", \"valid_country\": \"country IS NOT NULL\"})`",
+        "es_correcta": true,
+        "explicacion": "expect_all_or_drop takes a dictionary of named constraints, applies the drop action to each, and tracks metrics per expectation name."
       },
       {
         "texto_opcion": "`@dp.expect_all_or_fail({\"valid_id\": \"id IS NOT NULL\", \"valid_amount\": \"amount >= 0\", \"valid_country\": \"country IS NOT NULL\"})`",
         "es_correcta": false,
         "explicacion": "expect_all_or_fail stops the update instead of dropping the invalid records."
+      },
+      {
+        "texto_opcion": "`@dp.expect_all({\"valid_id\": \"id IS NOT NULL\", \"valid_amount\": \"amount >= 0\", \"valid_country\": \"country IS NOT NULL\"})`",
+        "es_correcta": false,
+        "explicacion": "expect_all uses the warn action, so invalid records are still written to the target."
       }
     ],
     "tags": [
@@ -444,6 +444,11 @@
     "pregunta": "A new engineer adds the following to a silver table and is surprised that negative prices still reach the table:\n\n```sql\nCREATE OR REFRESH STREAMING TABLE silver_items (\n  CONSTRAINT non_negative_price EXPECT (price >= 0)\n) AS SELECT * FROM STREAM(bronze_items);\n```\n\nWhat explains the behavior?",
     "opciones": [
       {
+        "texto_opcion": "Expectations on a streaming table are evaluated only during a full refresh, so incremental updates skip them",
+        "es_correcta": false,
+        "explicacion": "Expectations are applied to each record passing through the query on every update; the rows were kept because the default action is warn."
+      },
+      {
         "texto_opcion": "The constraint is written to the Delta log as a CHECK constraint that is validated asynchronously after the micro-batch commits",
         "es_correcta": false,
         "explicacion": "Pipeline expectations are not Delta CHECK constraints; they are evaluated as records flow through the query, and warn intentionally keeps invalid rows."
@@ -457,11 +462,6 @@
         "texto_opcion": "Expectations are evaluated only on materialized views, so a streaming table ignores the constraint until it is fully refreshed",
         "es_correcta": false,
         "explicacion": "Expectations apply to streaming tables, materialized views and temporary views; the constraint was evaluated and the default action kept the rows."
-      },
-      {
-        "texto_opcion": "Expectations on a streaming table are evaluated only during a full refresh, so incremental updates skip them",
-        "es_correcta": false,
-        "explicacion": "Expectations are applied to each record passing through the query on every update; the rows were kept because the default action is warn."
       }
     ],
     "tags": [
@@ -483,9 +483,9 @@
         "explicacion": "The pipeline UI shows expectation metrics for warn and drop actions in the Data quality tab of the selected dataset."
       },
       {
-        "texto_opcion": "Catalog Explorer: open the `silver_orders` table and its Lineage tab.",
+        "texto_opcion": "The Storage tab of the Spark UI for the pipeline's cluster.",
         "es_correcta": false,
-        "explicacion": "Lineage shows upstream and downstream relationships, not expectation results."
+        "explicacion": "The Storage tab shows cached data, not data quality metrics."
       },
       {
         "texto_opcion": "The SQL warehouse query history, filtered to the `silver_orders` table.",
@@ -493,9 +493,9 @@
         "explicacion": "Query history lists SQL statements run on warehouses, not pipeline expectation metrics."
       },
       {
-        "texto_opcion": "The Storage tab of the Spark UI for the pipeline's cluster.",
+        "texto_opcion": "Catalog Explorer: open the `silver_orders` table and its Lineage tab.",
         "es_correcta": false,
-        "explicacion": "The Storage tab shows cached data, not data quality metrics."
+        "explicacion": "Lineage shows upstream and downstream relationships, not expectation results."
       }
     ],
     "tags": [
@@ -512,24 +512,24 @@
     "pregunta": "For an `events` dataset, valid `status` values depend on `type`: orders may be `PENDING`, `COMPLETED` or `CANCELLED`, and refunds may be `PENDING`, `APPROVED` or `REJECTED`. Any other combination must be dropped.\n\nHow should the engineer express this?",
     "opciones": [
       {
-        "texto_opcion": "One drop expectation with `CASE WHEN type = 'ORDER' THEN status IN (...) WHEN type = 'REFUND' THEN status IN (...) ELSE false END`.",
-        "es_correcta": true,
-        "explicacion": "Expectation constraints are standard SQL Boolean expressions, and CASE statements are a documented way to express conditional rules."
-      },
-      {
-        "texto_opcion": "A Python function `is_valid_status(type, status)` that checks the combination, called from a drop expectation constraint.",
-        "es_correcta": false,
-        "explicacion": "Expectation constraints cannot contain custom Python functions."
-      },
-      {
         "texto_opcion": "A drop expectation whose constraint uses a subquery to look up allowed (`type`, `status`) pairs in a `valid_status` table.",
         "es_correcta": false,
         "explicacion": "Constraints cannot contain subqueries referencing other tables."
       },
       {
+        "texto_opcion": "One drop expectation with `CASE WHEN type = 'ORDER' THEN status IN (...) WHEN type = 'REFUND' THEN status IN (...) ELSE false END`.",
+        "es_correcta": true,
+        "explicacion": "Expectation constraints are standard SQL Boolean expressions, and CASE statements are a documented way to express conditional rules."
+      },
+      {
         "texto_opcion": "Two warn expectations, one per type, so invalid rows are removed automatically.",
         "es_correcta": false,
         "explicacion": "Warn expectations keep invalid records in the target; they do not remove anything."
+      },
+      {
+        "texto_opcion": "A Python function `is_valid_status(type, status)` that checks the combination, called from a drop expectation constraint.",
+        "es_correcta": false,
+        "explicacion": "Expectation constraints cannot contain custom Python functions."
       }
     ],
     "tags": [
@@ -581,14 +581,14 @@
     "pregunta": "An engineer wants to validate that `email` values are well formed. A colleague proposes registering a Python function `is_valid_email()` and writing `@dp.expect_or_drop(\"valid_email\", \"is_valid_email(email)\")`. Which approach is supported for the expectation?",
     "opciones": [
       {
+        "texto_opcion": "Keep the Python function and add `@dp.expect_or_drop` after `@dp.table` so the function is resolved at runtime",
+        "es_correcta": false,
+        "explicacion": "Decorator order does not change the rule: custom Python functions are not allowed inside expectation constraints."
+      },
+      {
         "texto_opcion": "Call an external email-verification REST endpoint from the constraint using the `http_request` function",
         "es_correcta": false,
         "explicacion": "External service calls are explicitly excluded from expectation constraints."
-      },
-      {
-        "texto_opcion": "Express the check with built-in SQL, for example `email RLIKE '^[^@]+@[^@]+\\\\.[^@]+$'`, in the expectation constraint",
-        "es_correcta": true,
-        "explicacion": "Constraints must use valid SQL and can use SQL functions and CASE expressions, but they cannot contain custom Python functions, external service calls or subqueries referencing other tables."
       },
       {
         "texto_opcion": "Register the Python function as a temporary view and reference it in the constraint with a scalar subquery",
@@ -596,9 +596,9 @@
         "explicacion": "Subqueries referencing other tables or views are not allowed in expectation constraints."
       },
       {
-        "texto_opcion": "Keep the Python function and add `@dp.expect_or_drop` after `@dp.table` so the function is resolved at runtime",
-        "es_correcta": false,
-        "explicacion": "Decorator order does not change the rule: custom Python functions are not allowed inside expectation constraints."
+        "texto_opcion": "Express the check with built-in SQL, for example `email RLIKE '^[^@]+@[^@]+\\\\.[^@]+$'`, in the expectation constraint",
+        "es_correcta": true,
+        "explicacion": "Constraints must use valid SQL and can use SQL functions and CASE expressions, but they cannot contain custom Python functions, external service calls or subqueries referencing other tables."
       }
     ],
     "tags": [
@@ -614,9 +614,9 @@
     "pregunta": "A refresh of the materialized view `silver_ledger`, defined with `CONSTRAINT valid_count EXPECT (count > 0) ON VIOLATION FAIL UPDATE`, processes 2 million rows and encounters one invalid row near the end. A reconciliation analyst asks whether the 1.99 million valid rows from this refresh are now visible in `silver_ledger`. What is the correct answer?",
     "opciones": [
       {
-        "texto_opcion": "Yes; all rows including the invalid one are committed, and the update is then marked failed",
+        "texto_opcion": "Partially; the rows processed before the violation remain committed, and only the later rows are rolled back",
         "es_correcta": false,
-        "explicacion": "Writing the invalid row is warn behavior; with fail the transaction is rolled back and nothing from the update is committed."
+        "explicacion": "The documentation describes an atomic rollback of the table update when a fail expectation is violated, not a partial commit of the rows processed before the violation."
       },
       {
         "texto_opcion": "Yes; the valid rows are committed and only the invalid row is withheld for manual review",
@@ -624,14 +624,14 @@
         "explicacion": "Withholding only invalid rows describes drop behavior; fail prevents the whole update from succeeding."
       },
       {
+        "texto_opcion": "Yes; all rows including the invalid one are committed, and the update is then marked failed",
+        "es_correcta": false,
+        "explicacion": "Writing the invalid row is warn behavior; with fail the transaction is rolled back and nothing from the update is committed."
+      },
+      {
         "texto_opcion": "No; the table update is rolled back atomically, so none of the update's rows are committed",
         "es_correcta": true,
         "explicacion": "The docs state that `expect_or_fail` stops execution immediately and, if the operation is a table update, the system atomically rolls back the transaction."
-      },
-      {
-        "texto_opcion": "Partially; the rows processed before the violation remain committed, and only the later rows are rolled back",
-        "es_correcta": false,
-        "explicacion": "The documentation describes an atomic rollback of the table update when a fail expectation is violated, not a partial commit of the rows processed before the violation."
       }
     ],
     "tags": [
@@ -648,9 +648,9 @@
     "pregunta": "A streaming table has two expectations:\n\n```sql\nCONSTRAINT valid_email EXPECT (email IS NOT NULL),\nCONSTRAINT valid_amount EXPECT (amount >= 0) ON VIOLATION DROP ROW\n```\n\nWhat happens to a record with a NULL `email` and `amount = 50`, and to a record with a valid email and `amount = -5`?",
     "opciones": [
       {
-        "texto_opcion": "The first is written and counted as a `valid_email` failure; the second is dropped.",
-        "es_correcta": true,
-        "explicacion": "`valid_email` has no ON VIOLATION clause so it uses the default warn action; `valid_amount` drops violating rows."
+        "texto_opcion": "The update fails, because warn and drop actions cannot be combined on one table.",
+        "es_correcta": false,
+        "explicacion": "Multiple expectations with different actions can be declared on the same dataset."
       },
       {
         "texto_opcion": "Both records are dropped, because any failed expectation drops the row.",
@@ -658,14 +658,14 @@
         "explicacion": "Each expectation applies its own action; a warn expectation keeps the record."
       },
       {
+        "texto_opcion": "The first is written and counted as a `valid_email` failure; the second is dropped.",
+        "es_correcta": true,
+        "explicacion": "`valid_email` has no ON VIOLATION clause so it uses the default warn action; `valid_amount` drops violating rows."
+      },
+      {
         "texto_opcion": "Both records are written, because the first constraint sets warn for the whole table.",
         "es_correcta": false,
         "explicacion": "Actions are set per constraint, so `valid_amount` still drops its violations."
-      },
-      {
-        "texto_opcion": "The update fails, because warn and drop actions cannot be combined on one table.",
-        "es_correcta": false,
-        "explicacion": "Multiple expectations with different actions can be declared on the same dataset."
       }
     ],
     "tags": [
@@ -683,14 +683,14 @@
     "pregunta": "Analysts want one silver table that contains every order, with invalid orders marked so that valid and invalid rows can follow separate downstream paths. Pass and fail metrics must still be recorded for each rule in the `rules` dictionary.\n\nWhich design fits?",
     "opciones": [
       {
-        "texto_opcion": "Use `@dp.expect_all(rules)` and add an `is_quarantined` column set to `NOT(<all rules>)`, filtered downstream",
-        "es_correcta": true,
-        "explicacion": "Warn expectations keep every record and record metrics; the flag column computed from the inverse of the rules lets downstream views split valid and invalid rows, as in the documented quarantine pattern."
-      },
-      {
         "texto_opcion": "Use `@dp.expect_all_or_drop(rules)` and read the dropped rows back from the pipeline event log",
         "es_correcta": false,
         "explicacion": "The event log records how many records were dropped, not the dropped rows themselves, so invalid orders would be lost."
+      },
+      {
+        "texto_opcion": "Use `@dp.expect_all(rules)` and add an `is_quarantined` column set to `NOT(<all rules>)`, filtered downstream",
+        "es_correcta": true,
+        "explicacion": "Warn expectations keep every record and record metrics; the flag column computed from the inverse of the rules lets downstream views split valid and invalid rows, as in the documented quarantine pattern."
       },
       {
         "texto_opcion": "Use `@dp.expect_all_or_fail(rules)` so that invalid rows are flagged for manual review",
@@ -718,14 +718,14 @@
     "pregunta": "A team applies the same validity rules at two layers. Bronze must keep the raw data complete for replay and auditing, while silver must contain only valid records for analysts.\n\nWhich design fits?",
     "opciones": [
       {
+        "texto_opcion": "Use no expectations on bronze and warn expectations on silver.",
+        "es_correcta": false,
+        "explicacion": "Warn writes invalid records to silver, so analysts would still see them."
+      },
+      {
         "texto_opcion": "Use warn expectations on bronze and drop expectations with the same rules on silver.",
         "es_correcta": true,
         "explicacion": "Warn keeps invalid records while recording metrics, preserving the raw data, and drop removes them before they reach silver."
-      },
-      {
-        "texto_opcion": "Use drop expectations on bronze so silver never sees invalid records.",
-        "es_correcta": false,
-        "explicacion": "Dropping at bronze loses raw records that the team needs to keep for replay and auditing."
       },
       {
         "texto_opcion": "Use fail expectations on silver so invalid records never reach analysts.",
@@ -733,9 +733,9 @@
         "explicacion": "fail stops the whole update on any invalid record, blocking valid data instead of filtering out the bad rows."
       },
       {
-        "texto_opcion": "Use no expectations on bronze and warn expectations on silver.",
+        "texto_opcion": "Use drop expectations on bronze so silver never sees invalid records.",
         "es_correcta": false,
-        "explicacion": "Warn writes invalid records to silver, so analysts would still see them."
+        "explicacion": "Dropping at bronze loses raw records that the team needs to keep for replay and auditing."
       }
     ],
     "tags": [

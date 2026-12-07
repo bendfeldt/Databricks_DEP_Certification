@@ -8,9 +8,9 @@
         "explicacion": "Databricks recommends against heavily normalized models such as 3NF for new lakehouse datasets, because standard queries need many joins."
       },
       {
-        "texto_opcion": "One wide table with every column from all source systems, rebuilt nightly",
-        "es_correcta": false,
-        "explicacion": "An unmodeled dump of all sources is hard to govern and maintain, and nightly rebuilds are costly."
+        "texto_opcion": "A star schema: a fact table of measures and keys joined to denormalized dimension tables",
+        "es_correcta": true,
+        "explicacion": "Star and snowflake schemas perform well on Databricks because standard queries need fewer joins, and dimensions hold the descriptive context analysts slice by."
       },
       {
         "texto_opcion": "Raw JSON in VARIANT columns that each dashboard parses with path expressions",
@@ -18,9 +18,9 @@
         "explicacion": "Semi-structured raw data suits Bronze and Silver flexibility, not governed BI models."
       },
       {
-        "texto_opcion": "A star schema: a fact table of measures and keys joined to denormalized dimension tables",
-        "es_correcta": true,
-        "explicacion": "Star and snowflake schemas perform well on Databricks because standard queries need fewer joins, and dimensions hold the descriptive context analysts slice by."
+        "texto_opcion": "One wide table with every column from all source systems, rebuilt nightly",
+        "es_correcta": false,
+        "explicacion": "An unmodeled dump of all sources is hard to govern and maintain, and nightly rebuilds are costly."
       }
     ],
     "tags": [
@@ -37,11 +37,6 @@
     "pregunta": "Different teams compute 'net revenue' with slightly different formulas. Which Unity Catalog capability provides a single governed, reusable definition consumed by dashboards, Genie and SQL?",
     "opciones": [
       {
-        "texto_opcion": "A materialized view per team, each computing `net_revenue` with its own formula",
-        "es_correcta": false,
-        "explicacion": "Separate team-specific formulas keep the inconsistency; materialized views store results but do not centralize the metric definition."
-      },
-      {
         "texto_opcion": "A Unity Catalog metric view defining dimensions and measures, queried with `MEASURE(net_revenue)`",
         "es_correcta": true,
         "explicacion": "Metric views define dimensions and measures once as a governed Unity Catalog object, and SQL, dashboards and Genie query the measures with MEASURE()."
@@ -50,6 +45,11 @@
         "texto_opcion": "A column comment on `revenue` documenting the agreed net revenue formula",
         "es_correcta": false,
         "explicacion": "A comment documents the formula but nothing computes it, so each team can still implement it differently."
+      },
+      {
+        "texto_opcion": "A materialized view per team, each computing `net_revenue` with its own formula",
+        "es_correcta": false,
+        "explicacion": "Separate team-specific formulas keep the inconsistency; materialized views store results but do not centralize the metric definition."
       },
       {
         "texto_opcion": "A Python UDF `net_revenue(amount, discount, tax)` registered in Unity Catalog and shared with every team",
@@ -70,14 +70,14 @@
     "pregunta": "A dashboard aggregates 10 B fact rows by day and region on every load, which is slow and expensive. The fact table receives updates and late-arriving corrections throughout the day. The team wants pre-computed results refreshed incrementally where possible, without writing custom merge logic.\n\nWhich object should back the dashboard?",
     "opciones": [
       {
-        "texto_opcion": "A streaming table that reads the fact table with `readStream` and aggregates daily totals by region",
-        "es_correcta": false,
-        "explicacion": "Streaming reads from Delta accept only appends; updates and corrections would make the stream fail or be skipped."
-      },
-      {
         "texto_opcion": "A table rebuilt nightly with `CREATE OR REPLACE TABLE ... AS SELECT` in a scheduled job",
         "es_correcta": false,
         "explicacion": "It fully recomputes 10 B rows each night and is stale for corrections made during the day."
+      },
+      {
+        "texto_opcion": "A materialized view on the daily-by-region aggregate, refreshed on a schedule or on source updates",
+        "es_correcta": true,
+        "explicacion": "Correct. Materialized views precompute results, can refresh incrementally, and reflect updates and corrections to the source automatically."
       },
       {
         "texto_opcion": "A standard view over the fact table, relying on the SQL warehouse's query result cache to keep loads fast",
@@ -85,9 +85,9 @@
         "explicacion": "The result cache is invalidated when the table changes and each new filter recomputes the full aggregate."
       },
       {
-        "texto_opcion": "A materialized view on the daily-by-region aggregate, refreshed on a schedule or on source updates",
-        "es_correcta": true,
-        "explicacion": "Correct. Materialized views precompute results, can refresh incrementally, and reflect updates and corrections to the source automatically."
+        "texto_opcion": "A streaming table that reads the fact table with `readStream` and aggregates daily totals by region",
+        "es_correcta": false,
+        "explicacion": "Streaming reads from Delta accept only appends; updates and corrections would make the stream fail or be skipped."
       }
     ],
     "tags": [
@@ -103,14 +103,9 @@
     "pregunta": "A team builds a star schema in a Lakeflow pipeline. `fact_orders` is fed from an append-only `orders_silver` table that grows continuously, and `dim_customer` must hold one current row per customer, without history.\n\nWhich dataset types should they use?",
     "opciones": [
       {
-        "texto_opcion": "`fact_orders` as a streaming table and `dim_customer` as a materialized view",
-        "es_correcta": true,
-        "explicacion": "Databricks recommends building facts as streaming tables fed incrementally from silver, and dimensions as materialized views that recompute one row per business entity as inputs change."
-      },
-      {
-        "texto_opcion": "`fact_orders` as a materialized view and `dim_customer` as a streaming table",
+        "texto_opcion": "Both as standard views over silver, so no data is stored twice",
         "es_correcta": false,
-        "explicacion": "A streaming table appends each new customer record, so the dimension would not keep one current row per customer."
+        "explicacion": "Standard views recompute their query on every read, so BI queries would repeat the work instead of reading maintained Gold tables."
       },
       {
         "texto_opcion": "Both as streaming tables, so every change is appended as it arrives",
@@ -118,9 +113,14 @@
         "explicacion": "Appending every customer change leaves several rows per customer, which breaks the one-row-per-entity dimension."
       },
       {
-        "texto_opcion": "Both as standard views over silver, so no data is stored twice",
+        "texto_opcion": "`fact_orders` as a materialized view and `dim_customer` as a streaming table",
         "es_correcta": false,
-        "explicacion": "Standard views recompute their query on every read, so BI queries would repeat the work instead of reading maintained Gold tables."
+        "explicacion": "A streaming table appends each new customer record, so the dimension would not keep one current row per customer."
+      },
+      {
+        "texto_opcion": "`fact_orders` as a streaming table and `dim_customer` as a materialized view",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends building facts as streaming tables fed incrementally from silver, and dimensions as materialized views that recompute one row per business entity as inputs change."
       }
     ],
     "tags": [
@@ -137,14 +137,14 @@
     "pregunta": "A retail team's `dim_customer` table stores each customer's current segment. Finance needs revenue reports that attribute each sale to the segment the customer had at the time of the sale, even after the customer changes segment. Changes arrive as a CDC feed into a Lakeflow pipeline.\n\nHow should the dimension be modeled?",
     "opciones": [
       {
-        "texto_opcion": "As an SCD Type 2 dimension built with AUTO CDC, with a history row per change",
-        "es_correcta": true,
-        "explicacion": "SCD Type 2 retains a history of records, and the AUTO CDC API computes SCD Type 2 targets from a CDC feed, so facts can be matched to the version valid at sale time."
-      },
-      {
         "texto_opcion": "As an SCD Type 1 dimension built with AUTO CDC, updating each customer row in place",
         "es_correcta": false,
         "explicacion": "SCD Type 1 updates records directly and does not retain history, so old sales would show the new segment."
+      },
+      {
+        "texto_opcion": "By storing the segment only in the fact table and dropping the customer dimension",
+        "es_correcta": false,
+        "explicacion": "This duplicates customer attributes in every fact row and removes the reusable dimension that other facts and reports rely on."
       },
       {
         "texto_opcion": "As a materialized view over the latest customer snapshot",
@@ -152,9 +152,9 @@
         "explicacion": "A materialized view over the current snapshot reflects only current values and loses previous segments."
       },
       {
-        "texto_opcion": "By storing the segment only in the fact table and dropping the customer dimension",
-        "es_correcta": false,
-        "explicacion": "This duplicates customer attributes in every fact row and removes the reusable dimension that other facts and reports rely on."
+        "texto_opcion": "As an SCD Type 2 dimension built with AUTO CDC, with a history row per change",
+        "es_correcta": true,
+        "explicacion": "SCD Type 2 retains a history of records, and the AUTO CDC API computes SCD Type 2 targets from a CDC feed, so facts can be matched to the version valid at sale time."
       }
     ],
     "tags": [
@@ -171,11 +171,6 @@
     "pregunta": "A metric view on `gold.fact_orders` already defines the measure `total_revenue: SUM(amount)`. Business users also need `urgent_revenue`, the revenue of orders with `priority = 'URGENT'`, available next to `total_revenue` in the same query at any grouping.\n\nHow should the measure be defined?",
     "opciones": [
       {
-        "texto_opcion": "`expr: SUM(amount) FILTER (WHERE priority = 'URGENT')`",
-        "es_correcta": true,
-        "explicacion": "Measures are aggregate expressions and can use a FILTER clause, so the filtered measure is evaluated correctly at any grouping alongside unfiltered measures."
-      },
-      {
         "texto_opcion": "Add a top-level `filter: priority = 'URGENT'` to the metric view",
         "es_correcta": false,
         "explicacion": "A top-level filter applies to all queries and measures, so `total_revenue` would also be restricted to urgent orders."
@@ -189,6 +184,11 @@
         "texto_opcion": "Create a second metric view filtered to urgent orders and join the two in every query",
         "es_correcta": false,
         "explicacion": "This duplicates definitions and requires consumers to combine results, when a filtered measure handles it in one metric view."
+      },
+      {
+        "texto_opcion": "`expr: SUM(amount) FILTER (WHERE priority = 'URGENT')`",
+        "es_correcta": true,
+        "explicacion": "Measures are aggregate expressions and can use a FILTER clause, so the filtered measure is evaluated correctly at any grouping alongside unfiltered measures."
       }
     ],
     "tags": [
@@ -204,24 +204,24 @@
     "pregunta": "A sales mart must serve both detailed order-line analysis and fast daily revenue totals by store. An engineer proposes storing only the daily totals as the fact table to save space.\n\nWhich design better fits the requirements?",
     "opciones": [
       {
-        "texto_opcion": "Keep the fact table at the order-line grain and add a materialized view for the daily totals by store",
-        "es_correcta": true,
-        "explicacion": "Each fact row should represent one occurrence of the business event (the Databricks dimensional modeling example keeps one row per order line), and a materialized view pre-computes the daily aggregate that dashboards read directly."
-      },
-      {
         "texto_opcion": "Store only the daily totals, because detailed analysis can be rebuilt from them when needed",
         "es_correcta": false,
         "explicacion": "Order-line detail cannot be recovered from daily totals, so detailed analysis would no longer be possible."
       },
       {
-        "texto_opcion": "Store order lines and daily totals in the same fact table, distinguished by a flag column",
-        "es_correcta": false,
-        "explicacion": "Mixing grains in one fact table makes aggregations error-prone, because sums can double count the pre-aggregated rows."
-      },
-      {
         "texto_opcion": "Keep only order lines and let each dashboard compute the daily totals at query time",
         "es_correcta": false,
         "explicacion": "This keeps detail but forces every dashboard to recompute large aggregations, which is what the materialized view avoids."
+      },
+      {
+        "texto_opcion": "Keep the fact table at the order-line grain and add a materialized view for the daily totals by store",
+        "es_correcta": true,
+        "explicacion": "Each fact row should represent one occurrence of the business event (the Databricks dimensional modeling example keeps one row per order line), and a materialized view pre-computes the daily aggregate that dashboards read directly."
+      },
+      {
+        "texto_opcion": "Store order lines and daily totals in the same fact table, distinguished by a flag column",
+        "es_correcta": false,
+        "explicacion": "Mixing grains in one fact table makes aggregations error-prone, because sums can double count the pre-aggregated rows."
       }
     ],
     "tags": [
@@ -240,6 +240,16 @@
     "pregunta": "A BI tool always generates queries like this against a star schema, even when no `customer` attribute is selected:\n\n```sql\nSELECT SUM(f.qty)\nFROM gold.fact_sales f\nLEFT OUTER JOIN gold.dim_customer c ON f.customer_sk = c.customer_sk;\n```\n\nThe team has verified that `customer_sk` is unique in `dim_customer` and runs queries on a serverless SQL warehouse. Which change lets Databricks skip the unnecessary join?",
     "opciones": [
       {
+        "texto_opcion": "`ALTER TABLE gold.dim_customer ADD CONSTRAINT pk CHECK (customer_sk IS NOT NULL)`",
+        "es_correcta": false,
+        "explicacion": "A CHECK constraint is enforced on writes but does not declare uniqueness, so the optimizer cannot prove the join is redundant."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE gold.dim_customer ADD PRIMARY KEY (customer_sk) RELY`",
+        "es_correcta": true,
+        "explicacion": "With RELY, Databricks may exploit the constraint to rewrite queries; the documented LEFT OUTER JOIN example shows the join removed because each fact row matches at most one dimension row. RELY optimizations need pro or serverless SQL warehouses, or serverless compute."
+      },
+      {
         "texto_opcion": "`ALTER TABLE gold.dim_customer ADD PRIMARY KEY (customer_sk)` without any option, since keys are enforced",
         "es_correcta": false,
         "explicacion": "Primary keys are informational and not enforced; without RELY, the optimizer does not use the key to rewrite the query."
@@ -248,16 +258,6 @@
         "texto_opcion": "`ALTER TABLE gold.fact_sales CLUSTER BY (customer_sk)`",
         "es_correcta": false,
         "explicacion": "Clustering speeds data skipping but the join still runs; only a key constraint with RELY lets the optimizer remove it."
-      },
-      {
-        "texto_opcion": "`ALTER TABLE gold.dim_customer ADD PRIMARY KEY (customer_sk) RELY`",
-        "es_correcta": true,
-        "explicacion": "With RELY, Databricks may exploit the constraint to rewrite queries; the documented LEFT OUTER JOIN example shows the join removed because each fact row matches at most one dimension row. RELY optimizations need pro or serverless SQL warehouses, or serverless compute."
-      },
-      {
-        "texto_opcion": "`ALTER TABLE gold.dim_customer ADD CONSTRAINT pk CHECK (customer_sk IS NOT NULL)`",
-        "es_correcta": false,
-        "explicacion": "A CHECK constraint is enforced on writes but does not declare uniqueness, so the optimizer cannot prove the join is redundant."
       }
     ],
     "tags": [
@@ -280,11 +280,6 @@
         "explicacion": "Primary key, foreign key and unique constraints are informational only and are not enforced; they can help query optimization, but data quality must be ensured by the load logic."
       },
       {
-        "texto_opcion": "The constraint was created without `ENFORCED`, so the team should recreate it with `ENFORCED`",
-        "es_correcta": false,
-        "explicacion": "Databricks does not enforce primary key constraints; there is no option that makes them reject duplicates."
-      },
-      {
         "texto_opcion": "Primary keys are enforced only on tables with an identity column, so the key column should become an identity column",
         "es_correcta": false,
         "explicacion": "Constraints are informational regardless of how the key values are generated."
@@ -293,6 +288,11 @@
         "texto_opcion": "Primary keys are enforced only for streaming writes, so the load should be rewritten as a stream",
         "es_correcta": false,
         "explicacion": "Primary keys are not enforced for any type of write."
+      },
+      {
+        "texto_opcion": "The constraint was created without `ENFORCED`, so the team should recreate it with `ENFORCED`",
+        "es_correcta": false,
+        "explicacion": "Databricks does not enforce primary key constraints; there is no option that makes them reject duplicates."
       }
     ],
     "tags": [
@@ -308,6 +308,11 @@
     "pregunta": "A `dim_product` table feeds dashboards that should always show the latest product name and category. Analysts do not need to see previous values. Changes arrive as a CDC feed into a Lakeflow pipeline.\n\nWhich approach fits?",
     "opciones": [
       {
+        "texto_opcion": "A nightly full overwrite of the dimension from a source export",
+        "es_correcta": false,
+        "explicacion": "Full overwrites are less efficient than applying the CDC feed and do not use the changes already available."
+      },
+      {
         "texto_opcion": "An SCD Type 1 target built with AUTO CDC, which updates records in place",
         "es_correcta": true,
         "explicacion": "SCD Type 1 updates records directly without retaining history, which matches a requirement for only current values; AUTO CDC handles the sequencing of the CDC events."
@@ -316,11 +321,6 @@
         "texto_opcion": "An SCD Type 2 target built with AUTO CDC, filtered to current rows in every query",
         "es_correcta": false,
         "explicacion": "SCD Type 2 keeps history that is not needed and makes every query filter for current rows."
-      },
-      {
-        "texto_opcion": "A nightly full overwrite of the dimension from a source export",
-        "es_correcta": false,
-        "explicacion": "Full overwrites are less efficient than applying the CDC feed and do not use the changes already available."
       },
       {
         "texto_opcion": "An append-only streaming table that keeps every CDC event",
@@ -341,14 +341,9 @@
     "pregunta": "A materialized view in Databricks SQL backs a finance dashboard. Users complain that new orders loaded into the source table this morning do not appear, although the materialized view's query is correct and the data is in the source.\n\nWhat is the most likely explanation?",
     "opciones": [
       {
-        "texto_opcion": "The materialized view has not been refreshed since the load",
-        "es_correcta": true,
-        "explicacion": "Materialized views store precomputed results and update them when refreshed, either on a schedule or automatically when sources change; until then, queries read the stored results."
-      },
-      {
-        "texto_opcion": "Materialized views only read data that existed when they were first created",
+        "texto_opcion": "New rows require the source to be a streaming table before a materialized view can see them",
         "es_correcta": false,
-        "explicacion": "Each refresh processes source changes, incrementally where possible; the view is not frozen at creation."
+        "explicacion": "Materialized views read standard Delta tables as sources; refreshing them picks up the new rows."
       },
       {
         "texto_opcion": "The SQL warehouse's disk cache is hiding the new rows",
@@ -356,9 +351,14 @@
         "explicacion": "Caching does not return stale results for a materialized view; the stored results change only on refresh."
       },
       {
-        "texto_opcion": "New rows require the source to be a streaming table before a materialized view can see them",
+        "texto_opcion": "Materialized views only read data that existed when they were first created",
         "es_correcta": false,
-        "explicacion": "Materialized views read standard Delta tables as sources; refreshing them picks up the new rows."
+        "explicacion": "Each refresh processes source changes, incrementally where possible; the view is not frozen at creation."
+      },
+      {
+        "texto_opcion": "The materialized view has not been refreshed since the load",
+        "es_correcta": true,
+        "explicacion": "Materialized views store precomputed results and update them when refreshed, either on a schedule or automatically when sources change; until then, queries read the stored results."
       }
     ],
     "tags": [
@@ -375,24 +375,24 @@
     "pregunta": "A team is defining its first Unity Catalog metric view for order analytics. Which elements does a metric view definition combine?",
     "opciones": [
       {
-        "texto_opcion": "A source, optional joins and filters, fields (dimensions), and measures with aggregate expressions",
-        "es_correcta": true,
-        "explicacion": "A metric view consists of a source, joins, filters, fields (also called dimensions) and measures, which are aggregate expressions evaluated at query time."
-      },
-      {
         "texto_opcion": "A fixed SELECT with a GROUP BY that determines the only grouping users can query at run time",
         "es_correcta": false,
         "explicacion": "That describes a standard view; metric views let users group by any available field at query time."
       },
       {
-        "texto_opcion": "A stored table of pre-aggregated results that is refreshed on a schedule",
-        "es_correcta": false,
-        "explicacion": "That describes a materialized view; a metric view defines metrics that are computed when queried, with optional materialization."
+        "texto_opcion": "A source, optional joins and filters, fields (dimensions), and measures with aggregate expressions",
+        "es_correcta": true,
+        "explicacion": "A metric view consists of a source, joins, filters, fields (also called dimensions) and measures, which are aggregate expressions evaluated at query time."
       },
       {
         "texto_opcion": "A Python UDF that returns the metric value for each row",
         "es_correcta": false,
         "explicacion": "Measures are defined as SQL aggregate expressions in the YAML definition, not as UDFs."
+      },
+      {
+        "texto_opcion": "A stored table of pre-aggregated results that is refreshed on a schedule",
+        "es_correcta": false,
+        "explicacion": "That describes a materialized view; a metric view defines metrics that are computed when queried, with optional materialization."
       }
     ],
     "tags": [
@@ -408,11 +408,6 @@
     "pregunta": "Analysts should compute revenue only through the governed metric view `gold.sales_metrics` and must not query the underlying fact table directly. Which grant should the analysts' group receive, in addition to usage privileges on the catalog and schema?",
     "opciones": [
       {
-        "texto_opcion": "`SELECT` on the metric view `gold.sales_metrics`, with no grant on the fact table",
-        "es_correcta": true,
-        "explicacion": "A metric view is a Unity Catalog securable that follows the same permission model as other views; SELECT on it is the minimum privilege to query it."
-      },
-      {
         "texto_opcion": "`SELECT` on the fact table only, since metric views read data with the querying user's table privileges",
         "es_correcta": false,
         "explicacion": "Granting SELECT on the fact table gives the direct access the requirement forbids."
@@ -421,6 +416,11 @@
         "texto_opcion": "`MODIFY` on the metric view, because measures are computed at query time",
         "es_correcta": false,
         "explicacion": "MODIFY is a write privilege; querying a metric view requires SELECT."
+      },
+      {
+        "texto_opcion": "`SELECT` on the metric view `gold.sales_metrics`, with no grant on the fact table",
+        "es_correcta": true,
+        "explicacion": "A metric view is a Unity Catalog securable that follows the same permission model as other views; SELECT on it is the minimum privilege to query it."
       },
       {
         "texto_opcion": "Ownership of the metric view, so each analyst can evaluate its measures",
@@ -441,9 +441,9 @@
     "pregunta": "A Gold aggregate must be refreshed whenever its upstream table changes. The upstream table is loaded by another team at unpredictable times, sometimes several times a day and sometimes not for days. Complete the statement:\n\n```sql\nCREATE OR REPLACE MATERIALIZED VIEW gold.sales_by_store\n  ________\nAS SELECT store_id, date, SUM(sales) AS total_sales\nFROM silver.sales GROUP BY store_id, date;\n```",
     "opciones": [
       {
-        "texto_opcion": "`SCHEDULE CRON '0 0 * * * ?' AT TIME ZONE 'UTC'`",
-        "es_correcta": false,
-        "explicacion": "A fixed hourly schedule wastes refreshes when nothing changed and leaves data stale between runs."
+        "texto_opcion": "`TRIGGER ON UPDATE`",
+        "es_correcta": true,
+        "explicacion": "TRIGGER ON UPDATE refreshes the materialized view automatically when upstream data changes, which Databricks recommends when upstream dependencies don't run on predictable schedules."
       },
       {
         "texto_opcion": "`TBLPROPERTIES ('pipelines.trigger.interval' = '1 minute')`",
@@ -451,14 +451,14 @@
         "explicacion": "This is not how a standalone materialized view is set to refresh when its sources change."
       },
       {
-        "texto_opcion": "`TRIGGER ON UPDATE`",
-        "es_correcta": true,
-        "explicacion": "TRIGGER ON UPDATE refreshes the materialized view automatically when upstream data changes, which Databricks recommends when upstream dependencies don't run on predictable schedules."
-      },
-      {
         "texto_opcion": "`COMMENT 'refresh on change'`",
         "es_correcta": false,
         "explicacion": "A comment only documents the object; it does not control refreshes."
+      },
+      {
+        "texto_opcion": "`SCHEDULE CRON '0 0 * * * ?' AT TIME ZONE 'UTC'`",
+        "es_correcta": false,
+        "explicacion": "A fixed hourly schedule wastes refreshes when nothing changed and leaves data stale between runs."
       }
     ],
     "tags": [
@@ -475,11 +475,6 @@
     "pregunta": "An analyst queries a metric view `gold.sales_metrics` that defines the dimension `region` and the measure `net_revenue`:\n\n```sql\nSELECT region, net_revenue\nFROM gold.sales_metrics\nGROUP BY region;\n```\n\nThe query fails. Which rewrite is correct?",
     "opciones": [
       {
-        "texto_opcion": "`SELECT region, SUM(net_revenue) FROM gold.sales_metrics GROUP BY region`",
-        "es_correcta": false,
-        "explicacion": "Measures are not plain columns to be re-aggregated; they must be evaluated with MEASURE."
-      },
-      {
         "texto_opcion": "`SELECT * FROM gold.sales_metrics WHERE region IS NOT NULL`",
         "es_correcta": false,
         "explicacion": "`SELECT *` is not supported when querying a metric view; wildcards are only allowed when defining one."
@@ -493,6 +488,11 @@
         "texto_opcion": "`SELECT region, MEASURE(net_revenue) FROM gold.sales_metrics GROUP BY region`",
         "es_correcta": true,
         "explicacion": "All measure evaluations in a metric view query must use the MEASURE aggregate function; the engine then computes the measure at the requested grain."
+      },
+      {
+        "texto_opcion": "`SELECT region, SUM(net_revenue) FROM gold.sales_metrics GROUP BY region`",
+        "es_correcta": false,
+        "explicacion": "Measures are not plain columns to be re-aggregated; they must be evaluated with MEASURE."
       }
     ],
     "tags": [
@@ -509,9 +509,9 @@
     "pregunta": "The current month's orders in `gold.fact_orders` are incomplete until month-end close, and several teams have reported misleading month-to-date revenue in dashboards built on the `orders_metrics` metric view. The data owner wants every query against the metric view, from SQL, dashboards and Genie, to exclude rows where `is_closed = false`, without relying on each consumer to add a WHERE clause. What should the metric view author do?",
     "opciones": [
       {
-        "texto_opcion": "Add a dimension `is_closed` and document that dashboards should filter on it",
-        "es_correcta": false,
-        "explicacion": "This still relies on each consumer remembering the filter, which the owner wants to avoid."
+        "texto_opcion": "Add a top-level `filter: is_closed = true` to the metric view YAML",
+        "es_correcta": true,
+        "explicacion": "A metric view filter is a SQL boolean expression that applies to all queries that reference the metric view, which is the documented way to keep users from including incomplete data."
       },
       {
         "texto_opcion": "Add `FILTER (WHERE is_closed = true)` to only the `revenue` measure",
@@ -519,9 +519,9 @@
         "explicacion": "A FILTER clause limits a single measure; other measures and dimensions would still include incomplete orders."
       },
       {
-        "texto_opcion": "Add a top-level `filter: is_closed = true` to the metric view YAML",
-        "es_correcta": true,
-        "explicacion": "A metric view filter is a SQL boolean expression that applies to all queries that reference the metric view, which is the documented way to keep users from including incomplete data."
+        "texto_opcion": "Add a dimension `is_closed` and document that dashboards should filter on it",
+        "es_correcta": false,
+        "explicacion": "This still relies on each consumer remembering the filter, which the owner wants to avoid."
       },
       {
         "texto_opcion": "Grant `SELECT` on the metric view only to users who agree to filter by `is_closed`",
@@ -544,16 +544,6 @@
     "pregunta": "A metric view already defines `total_revenue: SUM(o_totalprice)` and `order_count: COUNT(DISTINCT o_orderkey)`. The business wants an `avg_order_value` measure that stays correct at any grouping (region, month, customer segment) and stays consistent with the two existing measures if their definitions change. Which measure definition is best?",
     "opciones": [
       {
-        "texto_opcion": "`expr: SUM(o_totalprice / o_orderkey)` so the ratio is evaluated per row",
-        "es_correcta": false,
-        "explicacion": "Dividing by a key value is meaningless, and a sum of row-level ratios is not the ratio of the aggregates."
-      },
-      {
-        "texto_opcion": "A dimension `avg_order_value` defined as `o_totalprice` that consumers average in their queries",
-        "es_correcta": false,
-        "explicacion": "Dimensions must be scalar expressions used for grouping; pushing the averaging to consumers defeats a governed definition."
-      },
-      {
         "texto_opcion": "`expr: AVG(o_totalprice)`",
         "es_correcta": false,
         "explicacion": "This averages row-level prices rather than revenue per distinct order, and it does not reuse the governed measures if their definitions change."
@@ -562,6 +552,16 @@
         "texto_opcion": "`expr: MEASURE(total_revenue) / MEASURE(order_count)`",
         "es_correcta": true,
         "explicacion": "Measures can reference earlier-defined measures with MEASURE, so the ratio is computed from the two governed measures at whatever grain is queried and follows any change to them."
+      },
+      {
+        "texto_opcion": "A dimension `avg_order_value` defined as `o_totalprice` that consumers average in their queries",
+        "es_correcta": false,
+        "explicacion": "Dimensions must be scalar expressions used for grouping; pushing the averaging to consumers defeats a governed definition."
+      },
+      {
+        "texto_opcion": "`expr: SUM(o_totalprice / o_orderkey)` so the ratio is evaluated per row",
+        "es_correcta": false,
+        "explicacion": "Dividing by a key value is meaningless, and a sum of row-level ratios is not the ratio of the aggregates."
       }
     ],
     "tags": [
@@ -579,24 +579,24 @@
     "pregunta": "A team is building a metric view over a star schema with the fact table `gold.fact_orders` and the dimensions `gold.dim_customer` and `gold.dim_product`. Analysts must group order revenue by customer and product attributes.\n\nHow should the metric view be modeled?",
     "opciones": [
       {
-        "texto_opcion": "Use `gold.fact_orders` as the source with many-to-one joins to both dimensions",
-        "es_correcta": true,
-        "explicacion": "In a star schema the metric view's source is the fact table, joined to dimension tables with many-to-one joins; attributes from joined tables can be exposed as fields."
-      },
-      {
         "texto_opcion": "Use `gold.dim_customer` as the source and join the fact table and `dim_product` to it",
         "es_correcta": false,
         "explicacion": "Using a dimension as the source changes the grain to customers; measures over orders belong on the fact table as source."
       },
       {
-        "texto_opcion": "Create one metric view per table and ask analysts to join them in each query",
-        "es_correcta": false,
-        "explicacion": "This pushes join logic back to each consumer and defeats a single governed definition."
+        "texto_opcion": "Use `gold.fact_orders` as the source with many-to-one joins to both dimensions",
+        "es_correcta": true,
+        "explicacion": "In a star schema the metric view's source is the fact table, joined to dimension tables with many-to-one joins; attributes from joined tables can be exposed as fields."
       },
       {
         "texto_opcion": "Copy all dimension attributes into the fact table first, because metric views do not support joins",
         "es_correcta": false,
         "explicacion": "Metric views support joins and model star and snowflake schemas directly."
+      },
+      {
+        "texto_opcion": "Create one metric view per table and ask analysts to join them in each query",
+        "es_correcta": false,
+        "explicacion": "This pushes join logic back to each consumer and defeats a single governed definition."
       }
     ],
     "tags": [
@@ -612,11 +612,6 @@
     "pregunta": "A team is deciding between a standard view, a metric view and a materialized view. Which statement correctly describes how a metric view differs from the other two?",
     "opciones": [
       {
-        "texto_opcion": "A metric view defines measures once and computes them at query time for whatever grouping the user selects",
-        "es_correcta": true,
-        "explicacion": "Standard views lock in aggregations and groupings at creation time; with a metric view, users can group by any available field and the engine generates the correct computation."
-      },
-      {
         "texto_opcion": "A metric view stores pre-computed results that are refreshed on a schedule, like a materialized view",
         "es_correcta": false,
         "explicacion": "Storing results is what a materialized view does; metric views compute measures at query time, optionally using materializations to accelerate them."
@@ -630,6 +625,11 @@
         "texto_opcion": "A metric view can only be queried from Genie, not from SQL or dashboards",
         "es_correcta": false,
         "explicacion": "Metric views can be queried from SQL editors, notebooks, dashboards, Genie and alerts."
+      },
+      {
+        "texto_opcion": "A metric view defines measures once and computes them at query time for whatever grouping the user selects",
+        "es_correcta": true,
+        "explicacion": "Standard views lock in aggregations and groupings at creation time; with a metric view, users can group by any available field and the engine generates the correct computation."
       }
     ],
     "tags": [
@@ -646,16 +646,6 @@
     "pregunta": "Some sales facts arrive before the related customer exists in `dim_customer`, so their customer lookup returns no surrogate key. The team wants these facts loaded and still joinable, and later reports to show them under an \"Unknown\" customer.\n\nWhich dimensional modeling pattern fits?",
     "opciones": [
       {
-        "texto_opcion": "Add a missing-member row with a predetermined key, using an identity column `BY DEFAULT`",
-        "es_correcta": true,
-        "explicacion": "A missing member entry handles facts with missing or unknown dimension linkage; an identity column with BY DEFAULT permits inserting this row with a chosen key value."
-      },
-      {
-        "texto_opcion": "Drop facts with no matching customer and reload them manually later",
-        "es_correcta": false,
-        "explicacion": "Dropping facts loses data and requires manual reprocessing."
-      },
-      {
         "texto_opcion": "Store NULL as the customer key and use inner joins in reports",
         "es_correcta": false,
         "explicacion": "Inner joins would silently exclude these facts from reports."
@@ -664,6 +654,16 @@
         "texto_opcion": "Use an identity column defined `ALWAYS` and insert the Unknown row with a fixed key value",
         "es_correcta": false,
         "explicacion": "GENERATED ALWAYS prohibits inserting your own values into the identity column."
+      },
+      {
+        "texto_opcion": "Drop facts with no matching customer and reload them manually later",
+        "es_correcta": false,
+        "explicacion": "Dropping facts loses data and requires manual reprocessing."
+      },
+      {
+        "texto_opcion": "Add a missing-member row with a predetermined key, using an identity column `BY DEFAULT`",
+        "es_correcta": true,
+        "explicacion": "A missing member entry handles facts with missing or unknown dimension linkage; an identity column with BY DEFAULT permits inserting this row with a chosen key value."
       }
     ],
     "tags": [
@@ -679,14 +679,14 @@
     "pregunta": "A team creates a materialized view in a Databricks SQL warehouse to pre-aggregate a large fact table. They want refreshes to process only the changes in the source where possible.\n\nWhat should they do to support incremental refresh?",
     "opciones": [
       {
-        "texto_opcion": "Keep the source in Delta tables with row tracking enabled (and deletion vectors recommended)",
-        "es_correcta": true,
-        "explicacion": "To support incremental refresh, source data should be stored in Delta tables with row tracking enabled; Databricks also recommends deletion vectors on the source."
-      },
-      {
         "texto_opcion": "Convert the materialized view into a standard view so only changed rows are read",
         "es_correcta": false,
         "explicacion": "Standard views recompute the full query each time they are read; they do not store or incrementally maintain results."
+      },
+      {
+        "texto_opcion": "Run the refresh on a classic all-purpose cluster instead of serverless",
+        "es_correcta": false,
+        "explicacion": "Standalone materialized views are refreshed by a serverless pipeline created for them."
       },
       {
         "texto_opcion": "Refresh the materialized view with `INSERT INTO` statements from a scheduled job",
@@ -694,9 +694,9 @@
         "explicacion": "Materialized views are refreshed by their serverless pipeline, not by writing into them with DML."
       },
       {
-        "texto_opcion": "Run the refresh on a classic all-purpose cluster instead of serverless",
-        "es_correcta": false,
-        "explicacion": "Standalone materialized views are refreshed by a serverless pipeline created for them."
+        "texto_opcion": "Keep the source in Delta tables with row tracking enabled (and deletion vectors recommended)",
+        "es_correcta": true,
+        "explicacion": "To support incremental refresh, source data should be stored in Delta tables with row tracking enabled; Databricks also recommends deletion vectors on the source."
       }
     ],
     "tags": [

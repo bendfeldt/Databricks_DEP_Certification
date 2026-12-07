@@ -3,16 +3,6 @@
     "pregunta": "Analysts must join two datasets on email addresses without seeing them. Which technique allows joining while hiding the value?",
     "opciones": [
       {
-        "texto_opcion": "Deterministic keyed hashing, e.g. `sha2(concat(lower(email), <secret salt>), 256)`",
-        "es_correcta": true,
-        "explicacion": "The same input yields the same token, enabling joins, while the secret salt protects against dictionary attacks. This is pseudonymization, not anonymization."
-      },
-      {
-        "texto_opcion": "Random UUIDs generated per row with `uuid()` and stored in place of the email",
-        "es_correcta": false,
-        "explicacion": "Not deterministic: the same email gets different tokens, so joins fail."
-      },
-      {
         "texto_opcion": "Suppression: drop the email column from both datasets before sharing them",
         "es_correcta": false,
         "explicacion": "Makes joining impossible."
@@ -21,6 +11,16 @@
         "texto_opcion": "Generalization to the domain only, e.g. `substring_index(email, '@', -1)`, in both datasets",
         "es_correcta": false,
         "explicacion": "Loses uniqueness; many people share a domain, so joins become wrong."
+      },
+      {
+        "texto_opcion": "Deterministic keyed hashing, e.g. `sha2(concat(lower(email), <secret salt>), 256)`",
+        "es_correcta": true,
+        "explicacion": "The same input yields the same token, enabling joins, while the secret salt protects against dictionary attacks. This is pseudonymization, not anonymization."
+      },
+      {
+        "texto_opcion": "Random UUIDs generated per row with `uuid()` and stored in place of the email",
+        "es_correcta": false,
+        "explicacion": "Not deterministic: the same email gets different tokens, so joins fail."
       }
     ],
     "tags": [
@@ -37,6 +37,16 @@
     "pregunta": "Analysts must join three Gold tables on customer email without ever seeing it. The pseudonym must be stable across tables, and a small support team must be able to recover the real email for a customer on an approved ticket.\n\nWhich technique fits?",
     "opciones": [
       {
+        "texto_opcion": "Deterministic keyed hashing, `sha2(concat(lower(email), secret), 256)`, applied to email by an ABAC column-mask policy",
+        "es_correcta": false,
+        "explicacion": "Hashing gives a stable join key, but it is one-way, so the support team cannot recover the email from the pseudonym."
+      },
+      {
+        "texto_opcion": "Tokenization: replace email with a random token and keep the token-to-email map in a vault table only support can read",
+        "es_correcta": true,
+        "explicacion": "Correct. Tokens are stable join keys, and authorized users can re-identify via the restricted mapping; analysts never see emails."
+      },
+      {
         "texto_opcion": "Replace email with `uuid()` in each Gold table load and store the UUIDs in each table separately",
         "es_correcta": false,
         "explicacion": "A new random UUID per load and table isn't stable across tables, so analysts can't join on it."
@@ -45,16 +55,6 @@
         "texto_opcion": "The `mask(email)` function, replacing letters with X/x and digits with n before writing Gold",
         "es_correcta": false,
         "explicacion": "mask() preserves format but not uniqueness; different emails can collapse to the same value, so joins break and it's irreversible."
-      },
-      {
-        "texto_opcion": "Tokenization: replace email with a random token and keep the token-to-email map in a vault table only support can read",
-        "es_correcta": true,
-        "explicacion": "Correct. Tokens are stable join keys, and authorized users can re-identify via the restricted mapping; analysts never see emails."
-      },
-      {
-        "texto_opcion": "Deterministic keyed hashing, `sha2(concat(lower(email), secret), 256)`, applied to email by an ABAC column-mask policy",
-        "es_correcta": false,
-        "explicacion": "Hashing gives a stable join key, but it is one-way, so the support team cannot recover the email from the pseudonym."
       }
     ],
     "tags": [
@@ -107,6 +107,16 @@
     "pregunta": "Which column mask shows full `ssn` to `compliance` and only the last 4 digits to everyone else?",
     "opciones": [
       {
+        "texto_opcion": "```sql\nCREATE FUNCTION sec.mask_ssn(ssn STRING) RETURN\n  CASE WHEN current_user() = 'compliance' THEN ssn\n       ELSE concat('***-**-', right(ssn, 4)) END;\nALTER TABLE hr.people ALTER COLUMN ssn SET MASK sec.mask_ssn;\n```",
+        "es_correcta": false,
+        "explicacion": "`current_user()` returns the user's name (email), never a group name, so `compliance` members would also see the masked value; use `is_account_group_member()`."
+      },
+      {
+        "texto_opcion": "```sql\nCREATE FUNCTION sec.mask_ssn(ssn STRING) RETURN\n  CASE WHEN is_account_group_member('compliance') THEN ssn\n       ELSE concat('***-**-', right(ssn, 4)) END;\nALTER TABLE hr.people ALTER COLUMN ssn SET MASK sec.mask_ssn;\n```",
+        "es_correcta": true,
+        "explicacion": "The mask UDF returns the real value for authorized groups and a partially suppressed value otherwise."
+      },
+      {
         "texto_opcion": "```sql\nGRANT SELECT(ssn) ON TABLE hr.people TO compliance;\nGRANT SELECT ON TABLE hr.people TO `account users`;\n```",
         "es_correcta": false,
         "explicacion": "Column-level GRANTs aren't Unity Catalog syntax, and nothing here masks the value for others."
@@ -115,16 +125,6 @@
         "texto_opcion": "```sql\nUPDATE hr.people SET ssn = concat('***-**-', right(ssn, 4))\nWHERE NOT is_account_group_member('compliance');\n```",
         "es_correcta": false,
         "explicacion": "Permanently overwrites the stored data for everyone; the group check is evaluated once, for whoever runs the UPDATE."
-      },
-      {
-        "texto_opcion": "```sql\nCREATE FUNCTION sec.mask_ssn(ssn STRING) RETURN\n  CASE WHEN is_account_group_member('compliance') THEN ssn\n       ELSE concat('***-**-', right(ssn, 4)) END;\nALTER TABLE hr.people ALTER COLUMN ssn SET MASK sec.mask_ssn;\n```",
-        "es_correcta": true,
-        "explicacion": "The mask UDF returns the real value for authorized groups and a partially suppressed value otherwise."
-      },
-      {
-        "texto_opcion": "```sql\nCREATE FUNCTION sec.mask_ssn(ssn STRING) RETURN\n  CASE WHEN current_user() = 'compliance' THEN ssn\n       ELSE concat('***-**-', right(ssn, 4)) END;\nALTER TABLE hr.people ALTER COLUMN ssn SET MASK sec.mask_ssn;\n```",
-        "es_correcta": false,
-        "explicacion": "`current_user()` returns the user's name (email), never a group name, so `compliance` members would also see the masked value; use `is_account_group_member()`."
       }
     ],
     "tags": [
@@ -141,9 +141,9 @@
     "pregunta": "A Gold table of customer orders will be published to analysts who build sales reports. The table currently includes each customer's social security number, which no report uses.\n\nWhich technique best protects the SSN?",
     "opciones": [
       {
-        "texto_opcion": "Suppression: leave the SSN column out of the Gold table entirely",
-        "es_correcta": true,
-        "explicacion": "When analysis does not need a sensitive field, suppressing it removes the data from the published dataset, the strongest protection with no impact on reports."
+        "texto_opcion": "Encryption: store `aes_encrypt(ssn, key)` and give analysts the key",
+        "es_correcta": false,
+        "explicacion": "Giving analysts the key lets them decrypt the SSN, so nothing is protected."
       },
       {
         "texto_opcion": "Hashing: replace the SSN with `sha2(ssn, 256)` so it can still be joined",
@@ -156,9 +156,9 @@
         "explicacion": "Partial SSNs are still sensitive and unnecessary for the reports."
       },
       {
-        "texto_opcion": "Encryption: store `aes_encrypt(ssn, key)` and give analysts the key",
-        "es_correcta": false,
-        "explicacion": "Giving analysts the key lets them decrypt the SSN, so nothing is protected."
+        "texto_opcion": "Suppression: leave the SSN column out of the Gold table entirely",
+        "es_correcta": true,
+        "explicacion": "When analysis does not need a sensitive field, suppressing it removes the data from the published dataset, the strongest protection with no impact on reports."
       }
     ],
     "tags": [
@@ -175,9 +175,9 @@
     "pregunta": "A Silver table will be copied to an external analytics sandbox where Unity Catalog policies from the source workspace do not apply. Customer emails must not be readable in the sandbox, but analysts must still count distinct customers.\n\nWhat should the pipeline do?",
     "opciones": [
       {
-        "texto_opcion": "Publish a hash such as `sha2(lower(email), 256)` instead of the email",
-        "es_correcta": true,
-        "explicacion": "Persisting a deterministic hash in the data that leaves the governed environment pseudonymizes it while keeping a stable key for distinct counts and joins."
+        "texto_opcion": "Keep the email and add a table comment asking analysts not to use it",
+        "es_correcta": false,
+        "explicacion": "A comment is documentation, not protection."
       },
       {
         "texto_opcion": "Attach a column mask to the email column in the source table before copying",
@@ -185,14 +185,14 @@
         "explicacion": "A column mask is applied at query time in Unity Catalog; the underlying data copied elsewhere still contains real emails."
       },
       {
+        "texto_opcion": "Publish a hash such as `sha2(lower(email), 256)` instead of the email",
+        "es_correcta": true,
+        "explicacion": "Persisting a deterministic hash in the data that leaves the governed environment pseudonymizes it while keeping a stable key for distinct counts and joins."
+      },
+      {
         "texto_opcion": "Write `uuid()` in place of each email value in the published table",
         "es_correcta": false,
         "explicacion": "A random UUID per row breaks distinct counts because the same customer gets different values."
-      },
-      {
-        "texto_opcion": "Keep the email and add a table comment asking analysts not to use it",
-        "es_correcta": false,
-        "explicacion": "A comment is documentation, not protection."
       }
     ],
     "tags": [
@@ -209,14 +209,14 @@
     "pregunta": "Card numbers must be stored encrypted in a Silver table and decrypted later only by an authorized reconciliation job. A developer's draft calls `aes_encrypt(card_number, 'my-hardcoded-key-123456')` in a notebook.\n\nWhat should change?",
     "opciones": [
       {
-        "texto_opcion": "Read the key from a secret scope with `secret(...)` and grant READ on the scope only to the job",
-        "es_correcta": true,
-        "explicacion": "aes_encrypt is reversible with the key; keeping the key in a secret scope with restricted access keeps it out of code and limits who can decrypt."
-      },
-      {
         "texto_opcion": "Replace `aes_encrypt` with `sha2`, because SHA-2 is reversible with the same key later",
         "es_correcta": false,
         "explicacion": "sha2 is a one-way hash with no key; the reconciliation job could never recover the card numbers."
+      },
+      {
+        "texto_opcion": "Use `mask(card_number)` instead, because the reconciliation job can reverse the mask",
+        "es_correcta": false,
+        "explicacion": "mask replaces characters and cannot be reversed."
       },
       {
         "texto_opcion": "Keep the key in the notebook but restrict the notebook to CAN VIEW for analysts only",
@@ -224,9 +224,9 @@
         "explicacion": "Anyone who can view the notebook can read the key and decrypt the data."
       },
       {
-        "texto_opcion": "Use `mask(card_number)` instead, because the reconciliation job can reverse the mask",
-        "es_correcta": false,
-        "explicacion": "mask replaces characters and cannot be reversed."
+        "texto_opcion": "Read the key from a secret scope with `secret(...)` and grant READ on the scope only to the job",
+        "es_correcta": true,
+        "explicacion": "aes_encrypt is reversible with the key; keeping the key in a secret scope with restricted access keeps it out of code and limits who can decrypt."
       }
     ],
     "tags": [
@@ -244,24 +244,24 @@
     "pregunta": "Researchers need customers' ages for cohort analysis, but exact birth dates are considered identifying. Members of `privacy_officers` must still see the exact date.\n\nWhich column mask on `birth_date` applies generalization?",
     "opciones": [
       {
-        "texto_opcion": "`trunc(birth_date, 'YEAR')` for everyone except `privacy_officers`, who see the exact date",
-        "es_correcta": true,
-        "explicacion": "Generalization reduces precision to what the analysis needs (year instead of exact date) and still returns a DATE, so the mask type matches the column."
-      },
-      {
         "texto_opcion": "Return NULL for everyone except `privacy_officers`, who see the exact date",
         "es_correcta": false,
         "explicacion": "That is suppression; researchers would lose the age information they need."
       },
       {
-        "texto_opcion": "Return a random date in the same birth year for everyone except `privacy_officers`",
-        "es_correcta": false,
-        "explicacion": "Random values are perturbation, not generalization, and non-deterministic masks hurt optimization."
-      },
-      {
         "texto_opcion": "Return `sha2(CAST(birth_date AS STRING), 256)` for everyone except `privacy_officers`",
         "es_correcta": false,
         "explicacion": "A hash hides the age entirely and returns a STRING that does not match the DATE column type."
+      },
+      {
+        "texto_opcion": "`trunc(birth_date, 'YEAR')` for everyone except `privacy_officers`, who see the exact date",
+        "es_correcta": true,
+        "explicacion": "Generalization reduces precision to what the analysis needs (year instead of exact date) and still returns a DATE, so the mask type matches the column."
+      },
+      {
+        "texto_opcion": "Return a random date in the same birth year for everyone except `privacy_officers`",
+        "es_correcta": false,
+        "explicacion": "Random values are perturbation, not generalization, and non-deterministic masks hurt optimization."
       }
     ],
     "tags": [
@@ -278,9 +278,9 @@
     "pregunta": "Support agents must see the format of customer phone numbers (letters, digits, separators) to recognise data entry errors, but not the actual digits.\n\nWhich built-in function should the column mask use?",
     "opciones": [
       {
-        "texto_opcion": "`mask(phone)`, which by default replaces letters with X or x and digits with n",
-        "es_correcta": true,
-        "explicacion": "mask substitutes character classes while leaving other characters such as separators unmasked, preserving the format."
+        "texto_opcion": "`substring(phone, 1, 3)`, which keeps the first three characters",
+        "es_correcta": false,
+        "explicacion": "This shows real digits and discards the rest of the format."
       },
       {
         "texto_opcion": "`sha2(phone, 256)`, which preserves the length and separators of the input",
@@ -293,9 +293,9 @@
         "explicacion": "aes_encrypt returns encrypted BINARY, not a readable format-preserving value."
       },
       {
-        "texto_opcion": "`substring(phone, 1, 3)`, which keeps the first three characters",
-        "es_correcta": false,
-        "explicacion": "This shows real digits and discards the rest of the format."
+        "texto_opcion": "`mask(phone)`, which by default replaces letters with X or x and digits with n",
+        "es_correcta": true,
+        "explicacion": "mask substitutes character classes while leaving other characters such as separators unmasked, preserving the format."
       }
     ],
     "tags": [
@@ -311,9 +311,9 @@
     "pregunta": "A column mask uses `is_member('hr')` to decide who sees salaries. The `hr` group is managed in the identity provider and synced to the account, and the mask behaves inconsistently across workspaces.\n\nWhich function should the mask use?",
     "opciones": [
       {
-        "texto_opcion": "`is_account_group_member('hr')`, which checks membership in account-level groups",
-        "es_correcta": true,
-        "explicacion": "is_account_group_member tests account-level group membership and is recommended for Unity Catalog masks and dynamic views."
+        "texto_opcion": "`session_user() IN ('hr')`, which reads group membership from the session",
+        "es_correcta": false,
+        "explicacion": "session_user returns the user, not group membership."
       },
       {
         "texto_opcion": "`current_user() = 'hr'`, which matches all users in the group",
@@ -321,14 +321,14 @@
         "explicacion": "current_user returns the user's name, not their groups."
       },
       {
+        "texto_opcion": "`is_account_group_member('hr')`, which checks membership in account-level groups",
+        "es_correcta": true,
+        "explicacion": "is_account_group_member tests account-level group membership and is recommended for Unity Catalog masks and dynamic views."
+      },
+      {
         "texto_opcion": "`is_member('hr')` with a workspace-local `hr` group created in each workspace",
         "es_correcta": false,
         "explicacion": "Workspace-local groups drift between workspaces; Databricks recommends account-level groups with is_account_group_member."
-      },
-      {
-        "texto_opcion": "`session_user() IN ('hr')`, which reads group membership from the session",
-        "es_correcta": false,
-        "explicacion": "session_user returns the user, not group membership."
       }
     ],
     "tags": [
@@ -351,9 +351,9 @@
         "explicacion": "Returning only the domain lowers the precision of the value to what analysis needs, which is generalization. The documented masking example lets all users analyze email domains while only auditors see full addresses."
       },
       {
-        "texto_opcion": "Suppression: return `NULL` for non-auditors so no address information is disclosed",
+        "texto_opcion": "Pseudonymization: return `sha2(email, 256)` for non-auditors so they can still group customers by email provider",
         "es_correcta": false,
-        "explicacion": "Suppression removes all information, so analysts could not count customers by provider."
+        "explicacion": "A hash of the full address hides the domain too, so analysts could not count by email provider."
       },
       {
         "texto_opcion": "Character masking: return `mask(email)` for non-auditors, which keeps the structure of the address readable",
@@ -361,9 +361,9 @@
         "explicacion": "`mask` replaces letters and digits with `X`, `x` and `n`, so the domain becomes unreadable and cannot be grouped by provider."
       },
       {
-        "texto_opcion": "Pseudonymization: return `sha2(email, 256)` for non-auditors so they can still group customers by email provider",
+        "texto_opcion": "Suppression: return `NULL` for non-auditors so no address information is disclosed",
         "es_correcta": false,
-        "explicacion": "A hash of the full address hides the domain too, so analysts could not count by email provider."
+        "explicacion": "Suppression removes all information, so analysts could not count customers by provider."
       }
     ],
     "tags": [
@@ -381,9 +381,9 @@
     "pregunta": "Records of customers under 16 must be completely withheld from all analysts in `crm.core.customers` (no row, not just masked columns), while members of `privacy_officers` see everything. The table has a `birth_date` column. Which implementation fits?",
     "opciones": [
       {
-        "texto_opcion": "A column mask on `birth_date` that generalizes it to the birth year for users outside `privacy_officers`",
-        "es_correcta": false,
-        "explicacion": "Generalizing one column keeps the records visible, which violates the requirement to withhold them entirely."
+        "texto_opcion": "A row filter UDF returning `TRUE` for `privacy_officers` and otherwise `birth_date <= add_months(current_date(), -192)`",
+        "es_correcta": true,
+        "explicacion": "Row filters evaluate each row and exclude rows where the function returns `FALSE`, which suppresses entire records for non-privileged users while group members see all rows."
       },
       {
         "texto_opcion": "Column masks on every column that return `NULL` when the customer is under 16 and the user is not in `privacy_officers`",
@@ -391,9 +391,9 @@
         "explicacion": "The rows would still be returned with `NULL` values, revealing that the records exist, and each column needs its own mask."
       },
       {
-        "texto_opcion": "A row filter UDF returning `TRUE` for `privacy_officers` and otherwise `birth_date <= add_months(current_date(), -192)`",
-        "es_correcta": true,
-        "explicacion": "Row filters evaluate each row and exclude rows where the function returns `FALSE`, which suppresses entire records for non-privileged users while group members see all rows."
+        "texto_opcion": "A column mask on `birth_date` that generalizes it to the birth year for users outside `privacy_officers`",
+        "es_correcta": false,
+        "explicacion": "Generalizing one column keeps the records visible, which violates the requirement to withhold them entirely."
       },
       {
         "texto_opcion": "A `CHECK` constraint `birth_date <= add_months(current_date(), -192)` so that such records are hidden from queries",
@@ -415,11 +415,6 @@
     "pregunta": "A column mask on a 4-billion-row table reveals the last four SSN digits with `regexp_replace(ssn, '^.{7}', '***-**-')`. Queries on the table have become noticeably slower.\n\nWhich redesign follows Databricks guidance for masking functions?",
     "opciones": [
       {
-        "texto_opcion": "`RETURN CONCAT('***-**-', RIGHT(ssn, 4))` in a SQL UDF",
-        "es_correcta": true,
-        "explicacion": "Databricks recommends simple SQL UDFs and string operations instead of regex, which scans the whole value for every row."
-      },
-      {
         "texto_opcion": "A lookup into a mapping table of pre-masked SSNs inside the mask function",
         "es_correcta": false,
         "explicacion": "Databricks recommends simple CASE expressions over mapping tables or subqueries in masking functions."
@@ -433,6 +428,11 @@
         "texto_opcion": "Apply a separate mask to every other column too, so the optimizer treats them uniformly",
         "es_correcta": false,
         "explicacion": "Each distinct mask adds evaluation cost; masks should be applied only to truly sensitive columns."
+      },
+      {
+        "texto_opcion": "`RETURN CONCAT('***-**-', RIGHT(ssn, 4))` in a SQL UDF",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends simple SQL UDFs and string operations instead of regex, which scans the whole value for every row."
       }
     ],
     "tags": [
@@ -449,11 +449,6 @@
     "pregunta": "Analysts already hold SELECT on `crm.core.customers` and query it directly from notebooks, dashboards and BI tools. Emails must be hidden from everyone except `support` wherever the table is queried.\n\nWhich approach fits?",
     "opciones": [
       {
-        "texto_opcion": "Attach a column mask to the email column of the table",
-        "es_correcta": true,
-        "explicacion": "A column mask is enforced on the table itself at query time, so every access path through Unity Catalog sees masked values."
-      },
-      {
         "texto_opcion": "Create a dynamic view that masks the email and tell analysts to use it",
         "es_correcta": false,
         "explicacion": "Dynamic views suit users without base-table access; analysts with SELECT on the table could still read emails directly."
@@ -462,6 +457,11 @@
         "texto_opcion": "Create a masked copy of the table and keep the original",
         "es_correcta": false,
         "explicacion": "The original table remains readable by analysts, and the copy must be maintained."
+      },
+      {
+        "texto_opcion": "Attach a column mask to the email column of the table",
+        "es_correcta": true,
+        "explicacion": "A column mask is enforced on the table itself at query time, so every access path through Unity Catalog sees masked values."
       },
       {
         "texto_opcion": "Hide the email column in each dashboard's query",
@@ -483,11 +483,6 @@
     "pregunta": "An engineer created a Python UDF that tokenizes emails while keeping the domain, then tried to attach it directly as a table-level mask:\n\n```sql\nCREATE OR REPLACE FUNCTION sec.email_mask_python(email STRING)\nRETURNS STRING LANGUAGE PYTHON DETERMINISTIC\nAS $$ ... $$;\n\nALTER TABLE crm.contacts ALTER COLUMN email SET MASK sec.email_mask_python;\n```\n\nThe mask cannot be applied this way. What is the fix?",
     "opciones": [
       {
-        "texto_opcion": "Grant `EXECUTE` on the Python UDF to all users, so every querying user can resolve the function",
-        "es_correcta": false,
-        "explicacion": "Function privileges are not the problem: a Python UDF cannot be applied directly as a mask; it must be wrapped in a SQL UDF."
-      },
-      {
         "texto_opcion": "Remove `DETERMINISTIC` from the Python UDF, because deterministic Python functions cannot be used as masks",
         "es_correcta": false,
         "explicacion": "Databricks recommends marking Python UDFs `DETERMINISTIC` when applicable; the problem is applying a Python UDF directly instead of a SQL wrapper."
@@ -501,6 +496,11 @@
         "texto_opcion": "Register the function with `spark.udf.register` in the session so that the mask can resolve it at query time",
         "es_correcta": false,
         "explicacion": "Session-scoped UDFs are not Unity Catalog functions and cannot be used as table masks."
+      },
+      {
+        "texto_opcion": "Grant `EXECUTE` on the Python UDF to all users, so every querying user can resolve the function",
+        "es_correcta": false,
+        "explicacion": "Function privileges are not the problem: a Python UDF cannot be applied directly as a mask; it must be wrapped in a SQL UDF."
       }
     ],
     "tags": [
@@ -518,24 +518,24 @@
     "pregunta": "Contractors must see only rows of `hr.core.employees` whose `department` is `'support'`. The engineer created `hr.sec.support_only(dept STRING) RETURNS BOOLEAN`.\n\nWhich statement applies it as a row filter?",
     "opciones": [
       {
-        "texto_opcion": "`ALTER TABLE hr.core.employees SET ROW FILTER hr.sec.support_only ON (department)`",
-        "es_correcta": true,
-        "explicacion": "Table-level row filters are attached with ALTER TABLE ... SET ROW FILTER, passing the table columns the function needs in ON (...)."
-      },
-      {
         "texto_opcion": "`ALTER TABLE hr.core.employees ALTER COLUMN department SET MASK hr.sec.support_only`",
         "es_correcta": false,
         "explicacion": "SET MASK attaches a column mask, which replaces values instead of filtering rows."
       },
       {
-        "texto_opcion": "`GRANT SELECT ON TABLE hr.core.employees WHERE department = 'support' TO contractors`",
-        "es_correcta": false,
-        "explicacion": "GRANT has no WHERE clause; row-level security is implemented with row filters."
-      },
-      {
         "texto_opcion": "`CREATE VIEW hr.core.employees SET ROW FILTER hr.sec.support_only`",
         "es_correcta": false,
         "explicacion": "This is not valid syntax, and row filters cannot be applied to views."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE hr.core.employees SET ROW FILTER hr.sec.support_only ON (department)`",
+        "es_correcta": true,
+        "explicacion": "Table-level row filters are attached with ALTER TABLE ... SET ROW FILTER, passing the table columns the function needs in ON (...)."
+      },
+      {
+        "texto_opcion": "`GRANT SELECT ON TABLE hr.core.employees WHERE department = 'support' TO contractors`",
+        "es_correcta": false,
+        "explicacion": "GRANT has no WHERE clause; row-level security is implemented with row filters."
       }
     ],
     "tags": [
@@ -551,16 +551,6 @@
     "pregunta": "A retailer receives right-to-erasure requests. An engineer proposes replacing the customer's name and email with SHA-256 hashes in all tables instead of deleting rows, to keep purchase aggregates intact. The design uses `user_id` (a surrogate key) in fact tables and keeps identifying attributes only in `users` dimension tables. What does Databricks guidance favor?",
     "opciones": [
       {
-        "texto_opcion": "Apply a column mask on name and email for all users, because masked values are never stored and the erasure is satisfied at query time",
-        "es_correcta": false,
-        "explicacion": "A mask changes what users see; the original values remain in storage and history, so the data is not erased."
-      },
-      {
-        "texto_opcion": "Replace the values with `NULL` using `UPDATE` and rely on time travel retention to keep an audit copy for compliance",
-        "es_correcta": false,
-        "explicacion": "Old file versions keep the original data recoverable until purged and vacuumed, which contradicts erasure."
-      },
-      {
         "texto_opcion": "Delete the identifying data: full deletion is safer than obfuscation, and the surrogate `user_id` lets facts remain",
         "es_correcta": true,
         "explicacion": "The docs state that complete deletion is preferable to pseudonymization or masking. Using a non-natural key such as `user_id` can sever the link so identifying data is deleted and other data kept."
@@ -569,6 +559,16 @@
         "texto_opcion": "Hashing is sufficient, because SHA-256 output cannot be linked back to the original value and is therefore anonymous data",
         "es_correcta": false,
         "explicacion": "The guidance treats pseudonymization as obfuscation with a re-identification risk, which is why complete deletion is recommended."
+      },
+      {
+        "texto_opcion": "Apply a column mask on name and email for all users, because masked values are never stored and the erasure is satisfied at query time",
+        "es_correcta": false,
+        "explicacion": "A mask changes what users see; the original values remain in storage and history, so the data is not erased."
+      },
+      {
+        "texto_opcion": "Replace the values with `NULL` using `UPDATE` and rely on time travel retention to keep an audit copy for compliance",
+        "es_correcta": false,
+        "explicacion": "Old file versions keep the original data recoverable until purged and vacuumed, which contradicts erasure."
       }
     ],
     "tags": [
@@ -584,11 +584,6 @@
     "pregunta": "In `sales.core.customers`, EMEA analysts must see only EMEA customers, and for those rows the `phone` column must be hidden from everyone outside `support`.\n\nWhich configuration meets both requirements on the table?",
     "opciones": [
       {
-        "texto_opcion": "A row filter on the table for the region rule plus a column mask on `phone`",
-        "es_correcta": true,
-        "explicacion": "A table can have a row filter that removes rows and column masks that change values; together they enforce both rules."
-      },
-      {
         "texto_opcion": "A single column mask on `region` that returns NULL for non-EMEA rows",
         "es_correcta": false,
         "explicacion": "Masking the region value still returns the rows; it does not filter them."
@@ -597,6 +592,11 @@
         "texto_opcion": "Two row filters, one for region and one for phone",
         "es_correcta": false,
         "explicacion": "A row filter excludes rows; it cannot hide one column's values, and only one distinct row filter resolves per user and table."
+      },
+      {
+        "texto_opcion": "A row filter on the table for the region rule plus a column mask on `phone`",
+        "es_correcta": true,
+        "explicacion": "A table can have a row filter that removes rows and column masks that change values; together they enforce both rules."
       },
       {
         "texto_opcion": "A column mask on `phone` only, because masks also filter rows",
@@ -618,9 +618,9 @@
     "pregunta": "An engineer tries to protect a reporting view with `ALTER VIEW ... ALTER COLUMN ssn SET MASK ...` and the statement fails.\n\nWhat should the engineer do instead?",
     "opciones": [
       {
-        "texto_opcion": "Put the column mask on the underlying table's SSN column, or use a dynamic view",
-        "es_correcta": true,
-        "explicacion": "Table-level row filters and column masks cannot be applied to views; masks go on base tables, or the view itself can implement the logic."
+        "texto_opcion": "Create the mask function as a temporary function first, then retry the statement",
+        "es_correcta": false,
+        "explicacion": "Masks require Unity Catalog functions; a temporary function does not change the view limitation."
       },
       {
         "texto_opcion": "Recreate the view with `WITH SCHEMA BINDING` so that it accepts column masks",
@@ -633,9 +633,9 @@
         "explicacion": "MODIFY applies to table data and does not allow masks on views."
       },
       {
-        "texto_opcion": "Create the mask function as a temporary function first, then retry the statement",
-        "es_correcta": false,
-        "explicacion": "Masks require Unity Catalog functions; a temporary function does not change the view limitation."
+        "texto_opcion": "Put the column mask on the underlying table's SSN column, or use a dynamic view",
+        "es_correcta": true,
+        "explicacion": "Table-level row filters and column masks cannot be applied to views; masks go on base tables, or the view itself can implement the logic."
       }
     ],
     "tags": [
@@ -651,16 +651,6 @@
     "pregunta": "Customer addresses must be visible only to members of a per-country group (for example `US_address_viewers` sees US addresses) and shown as `REDACTED` otherwise. The engineer writes:\n\n```sql\nCREATE FUNCTION crm.sec.mask_addr(address STRING, country STRING, sfx STRING)\nRETURN IF(is_account_group_member(country || sfx), address, 'REDACTED');\n```\n\nHow should it be attached to `crm.core.customers`?",
     "opciones": [
       {
-        "texto_opcion": "`ALTER TABLE crm.core.customers SET ROW FILTER crm.sec.mask_addr ON (address, country, '_address_viewers')`",
-        "es_correcta": false,
-        "explicacion": "A row filter must return a boolean and removes rows; this function returns a string to replace a column value."
-      },
-      {
-        "texto_opcion": "`ALTER TABLE crm.core.customers ALTER COLUMN country SET MASK crm.sec.mask_addr USING COLUMNS (address, '_address_viewers')`",
-        "es_correcta": false,
-        "explicacion": "This would mask the `country` column with address values instead of masking the address column."
-      },
-      {
         "texto_opcion": "`ALTER TABLE crm.core.customers ALTER COLUMN address SET MASK crm.sec.mask_addr USING COLUMNS (country, '_address_viewers')`",
         "es_correcta": true,
         "explicacion": "The first mask parameter always maps to the masked column; `USING COLUMNS` supplies the remaining parameters as other columns of the same table or constant literals."
@@ -669,6 +659,16 @@
         "texto_opcion": "`ALTER TABLE crm.core.customers ALTER COLUMN address SET MASK crm.sec.mask_addr USING COLUMNS (address, country, '_address_viewers')`",
         "es_correcta": false,
         "explicacion": "The masked column is bound automatically to the first parameter; listing it again shifts the arguments and does not match the function signature."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE crm.core.customers SET ROW FILTER crm.sec.mask_addr ON (address, country, '_address_viewers')`",
+        "es_correcta": false,
+        "explicacion": "A row filter must return a boolean and removes rows; this function returns a string to replace a column value."
+      },
+      {
+        "texto_opcion": "`ALTER TABLE crm.core.customers ALTER COLUMN country SET MASK crm.sec.mask_addr USING COLUMNS (address, '_address_viewers')`",
+        "es_correcta": false,
+        "explicacion": "This would mask the `country` column with address values instead of masking the address column."
       }
     ],
     "tags": [
@@ -718,11 +718,6 @@
     "pregunta": "A tokenization function used in a column mask always returns the same token for the same input. The engineer wants the query optimizer to make the best use of this.\n\nWhat should be declared on the function?",
     "opciones": [
       {
-        "texto_opcion": "`DETERMINISTIC`, so the engine knows the same input always gives the same result",
-        "es_correcta": true,
-        "explicacion": "Marking masking functions DETERMINISTIC helps the engine optimize queries and, for Python UDFs, lets filters run before the mask."
-      },
-      {
         "texto_opcion": "`NOT DETERMINISTIC`, so that results are cached between queries for reuse",
         "es_correcta": false,
         "explicacion": "NOT DETERMINISTIC tells the engine results may change, which limits optimization rather than enabling caching."
@@ -731,6 +726,11 @@
         "texto_opcion": "`LANGUAGE PYTHON`, because Python functions are cached between queries",
         "es_correcta": false,
         "explicacion": "Python UDFs are less performant than SQL UDFs and are not cached between queries; the language does not declare determinism."
+      },
+      {
+        "texto_opcion": "`DETERMINISTIC`, so the engine knows the same input always gives the same result",
+        "es_correcta": true,
+        "explicacion": "Marking masking functions DETERMINISTIC helps the engine optimize queries and, for Python UDFs, lets filters run before the mask."
       },
       {
         "texto_opcion": "No declaration; the engine always infers determinism for Python UDFs",

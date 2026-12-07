@@ -42,11 +42,6 @@
         "explicacion": "`rank` gives ties the same value."
       },
       {
-        "texto_opcion": "rank: 1, 1, 2; dense_rank: 1, 1, 3",
-        "es_correcta": false,
-        "explicacion": "These are swapped."
-      },
-      {
         "texto_opcion": "Both: 1, 2, 3",
         "es_correcta": false,
         "explicacion": "That is `row_number`."
@@ -55,6 +50,11 @@
         "texto_opcion": "rank: 1, 1, 3; dense_rank: 1, 1, 2",
         "es_correcta": true,
         "explicacion": "`rank` leaves a gap after ties; `dense_rank` does not. `row_number` would be 1, 2, 3."
+      },
+      {
+        "texto_opcion": "rank: 1, 1, 2; dense_rank: 1, 1, 3",
+        "es_correcta": false,
+        "explicacion": "These are swapped."
       }
     ],
     "tags": [
@@ -71,14 +71,14 @@
     "pregunta": "Which SQL computes a 7-day rolling sum of `amount` per store, including the current day, assuming one row per store per day?",
     "opciones": [
       {
-        "texto_opcion": "`SUM(amount) OVER (PARTITION BY store_id ORDER BY sale_date ROWS BETWEEN 7 PRECEDING AND CURRENT ROW)`",
-        "es_correcta": false,
-        "explicacion": "The frame covers 8 rows (7 preceding plus the current one), i.e. 8 days."
-      },
-      {
         "texto_opcion": "`SUM(amount) OVER (PARTITION BY store_id)` with `WHERE sale_date >= current_date() - 6`",
         "es_correcta": false,
         "explicacion": "Sums the entire filtered partition for the last 7 days relative to today, not a rolling window per row."
+      },
+      {
+        "texto_opcion": "`SUM(amount) OVER (PARTITION BY store_id ORDER BY sale_date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)`",
+        "es_correcta": true,
+        "explicacion": "The frame covers the current row plus the 6 preceding rows (7 days with one row per day)."
       },
       {
         "texto_opcion": "`SUM(amount) OVER (ORDER BY sale_date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)`",
@@ -86,9 +86,9 @@
         "explicacion": "Not partitioned by store, so rows from different stores are mixed in the frame."
       },
       {
-        "texto_opcion": "`SUM(amount) OVER (PARTITION BY store_id ORDER BY sale_date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW)`",
-        "es_correcta": true,
-        "explicacion": "The frame covers the current row plus the 6 preceding rows (7 days with one row per day)."
+        "texto_opcion": "`SUM(amount) OVER (PARTITION BY store_id ORDER BY sale_date ROWS BETWEEN 7 PRECEDING AND CURRENT ROW)`",
+        "es_correcta": false,
+        "explicacion": "The frame covers 8 rows (7 preceding plus the current one), i.e. 8 days."
       }
     ],
     "tags": [
@@ -147,14 +147,14 @@
         "explicacion": "Returns an array of quarters and a single total per region, not one column per quarter."
       },
       {
-        "texto_opcion": "`df.groupBy('region').pivot('quarter', ['Q1','Q2','Q3','Q4']).sum('revenue')`",
-        "es_correcta": true,
-        "explicacion": "`pivot` turns distinct values into columns; listing the values avoids an extra job to compute them."
-      },
-      {
         "texto_opcion": "`df.groupBy('quarter').pivot('region', ['EMEA','AMER','APAC']).sum('revenue')`",
         "es_correcta": false,
         "explicacion": "That produces one row per quarter with region columns, the opposite shape."
+      },
+      {
+        "texto_opcion": "`df.groupBy('region').pivot('quarter', ['Q1','Q2','Q3','Q4']).sum('revenue')`",
+        "es_correcta": true,
+        "explicacion": "`pivot` turns distinct values into columns; listing the values avoids an extra job to compute them."
       }
     ],
     "tags": [
@@ -170,9 +170,9 @@
     "pregunta": "A finance team computes a running balance per account:\n\n```sql\nSELECT account_id, txn_ts, amount,\n       SUM(amount) OVER (PARTITION BY account_id ORDER BY txn_ts) AS balance\nFROM txns\n```\n\nAuditors notice that when two transactions share the same `txn_ts`, both rows show the same balance, already including both amounts. They want the balance to increase one transaction at a time, ordered by `txn_ts` and then `txn_id`. Which change achieves this?",
     "opciones": [
       {
-        "texto_opcion": "Replace `SUM` with `ROW_NUMBER()` ordered by `txn_ts`, and multiply it by `amount` to build the balance",
+        "texto_opcion": "Remove `ORDER BY` from the window so that Spark processes the rows in file order one at a time",
         "es_correcta": false,
-        "explicacion": "ROW_NUMBER returns a position, not a cumulative sum of amounts; the result would be meaningless as a balance."
+        "explicacion": "Without ORDER BY, the frame becomes the whole partition, so every row would show the total for the account."
       },
       {
         "texto_opcion": "Keep `ORDER BY txn_ts` and add `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` explicitly",
@@ -180,14 +180,14 @@
         "explicacion": "This is the same as the default frame; RANGE still treats rows with equal txn_ts as peers and gives them the same total."
       },
       {
-        "texto_opcion": "Remove `ORDER BY` from the window so that Spark processes the rows in file order one at a time",
-        "es_correcta": false,
-        "explicacion": "Without ORDER BY, the frame becomes the whole partition, so every row would show the total for the account."
-      },
-      {
         "texto_opcion": "Order by `txn_ts, txn_id` and add `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW` to the window",
         "es_correcta": true,
         "explicacion": "With ORDER BY and no explicit frame, the default is a growing RANGE frame, which groups rows with equal ORDER BY values; a ROWS frame with a unique tiebreaker adds one row at a time."
+      },
+      {
+        "texto_opcion": "Replace `SUM` with `ROW_NUMBER()` ordered by `txn_ts`, and multiply it by `amount` to build the balance",
+        "es_correcta": false,
+        "explicacion": "ROW_NUMBER returns a position, not a cumulative sum of amounts; the result would be meaningless as a balance."
       }
     ],
     "tags": [
@@ -205,11 +205,6 @@
     "pregunta": "A silver table receives several versions of each order. An analyst writes the following query to keep only the latest version of each `order_id` and it fails:\n\n```sql\nSELECT * FROM orders_raw\nWHERE ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC) = 1\n```\n\nWhich rewrite returns the latest row per order in a single SELECT?",
     "opciones": [
       {
-        "texto_opcion": "Move the condition to `HAVING ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC) = 1`",
-        "es_correcta": false,
-        "explicacion": "HAVING filters groups produced by GROUP BY; window functions are not allowed there and the query still fails."
-      },
-      {
         "texto_opcion": "Use `QUALIFY MAX(updated_at) OVER (PARTITION BY order_id) = updated_at AND COUNT(*) = 1`",
         "es_correcta": false,
         "explicacion": "Expressions in QUALIFY cannot contain aggregate functions, so the COUNT(*) part makes the statement invalid."
@@ -223,6 +218,11 @@
         "texto_opcion": "Move the condition to `QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC) = 1`",
         "es_correcta": true,
         "explicacion": "QUALIFY filters the results of window functions and can contain the window function itself, so it keeps exactly one row per order."
+      },
+      {
+        "texto_opcion": "Move the condition to `HAVING ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC) = 1`",
+        "es_correcta": false,
+        "explicacion": "HAVING filters groups produced by GROUP BY; window functions are not allowed there and the query still fails."
       }
     ],
     "tags": [
@@ -240,24 +240,24 @@
     "pregunta": "A marketing job must keep only the rows of `orders_df` whose `customer_id` appears in `vip_df`. The output must have only the order columns, and an order must not be repeated even if `vip_df` lists a customer twice.\n\nWhich PySpark expression meets the requirement?",
     "opciones": [
       {
-        "texto_opcion": "`orders_df.join(vip_df, \"customer_id\", \"left_semi\")`",
-        "es_correcta": true,
-        "explicacion": "A left semi join returns only left-side rows that have a match, with only the left table's columns, and each left row at most once."
-      },
-      {
-        "texto_opcion": "`orders_df.join(vip_df, \"customer_id\", \"inner\")`",
-        "es_correcta": false,
-        "explicacion": "An inner join adds the VIP columns and repeats an order once per matching VIP row, so duplicates in vip_df duplicate orders."
-      },
-      {
         "texto_opcion": "`orders_df.join(vip_df, \"customer_id\", \"left_anti\")`",
         "es_correcta": false,
         "explicacion": "A left anti join returns the orders that have no match, the opposite of what is needed."
       },
       {
+        "texto_opcion": "`orders_df.join(vip_df, \"customer_id\", \"left_semi\")`",
+        "es_correcta": true,
+        "explicacion": "A left semi join returns only left-side rows that have a match, with only the left table's columns, and each left row at most once."
+      },
+      {
         "texto_opcion": "`orders_df.join(vip_df, \"customer_id\", \"left\")`",
         "es_correcta": false,
         "explicacion": "A left outer join keeps every order, including non-VIP ones, and adds VIP columns with possible duplicates."
+      },
+      {
+        "texto_opcion": "`orders_df.join(vip_df, \"customer_id\", \"inner\")`",
+        "es_correcta": false,
+        "explicacion": "An inner join adds the VIP columns and repeats an order once per matching VIP row, so duplicates in vip_df duplicate orders."
       }
     ],
     "tags": [
@@ -275,9 +275,9 @@
     "pregunta": "IoT readings arrive every minute, but the `firmware_version` column is populated only when it changes and is NULL otherwise. Analysts need every row to carry the most recent non-null firmware version for that device, as of that row's timestamp.\n\nWhich expression produces this forward fill?",
     "opciones": [
       {
-        "texto_opcion": "`lag(firmware_version, 1) OVER (PARTITION BY device_id ORDER BY ts)` without any null-handling clause",
-        "es_correcta": false,
-        "explicacion": "lag returns the value exactly one row back, which is NULL whenever the previous row also lacked a value."
+        "texto_opcion": "`last_value(firmware_version) IGNORE NULLS OVER (PARTITION BY device_id ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)`",
+        "es_correcta": true,
+        "explicacion": "With IGNORE NULLS, last_value skips NULL inputs, and the frame up to the current row returns the latest non-null value seen so far."
       },
       {
         "texto_opcion": "`last_value(firmware_version) OVER (PARTITION BY device_id ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)`",
@@ -285,9 +285,9 @@
         "explicacion": "The default is RESPECT NULLS, so rows with NULL firmware_version would return NULL instead of the last known value."
       },
       {
-        "texto_opcion": "`last_value(firmware_version) IGNORE NULLS OVER (PARTITION BY device_id ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)`",
-        "es_correcta": true,
-        "explicacion": "With IGNORE NULLS, last_value skips NULL inputs, and the frame up to the current row returns the latest non-null value seen so far."
+        "texto_opcion": "`lag(firmware_version, 1) OVER (PARTITION BY device_id ORDER BY ts)` without any null-handling clause",
+        "es_correcta": false,
+        "explicacion": "lag returns the value exactly one row back, which is NULL whenever the previous row also lacked a value."
       },
       {
         "texto_opcion": "`first_value(firmware_version) IGNORE NULLS OVER (PARTITION BY device_id ORDER BY ts DESC)`",
@@ -311,6 +311,16 @@
     "pregunta": "A report must show each product's daily revenue and its change versus the previous day. For a product's first day, the change should be calculated against 0 rather than shown as NULL.\n\n```sql\nSELECT product_id, sale_date, revenue,\n       revenue - ______ AS delta\nFROM daily_revenue\n```\n\nWhich expression completes the query?",
     "opciones": [
       {
+        "texto_opcion": "`lead(revenue, 1, 0) OVER (PARTITION BY product_id ORDER BY sale_date)`",
+        "es_correcta": false,
+        "explicacion": "lead returns the following row's value, so the delta would compare with the next day instead of the previous day."
+      },
+      {
+        "texto_opcion": "`lag(revenue, 1, 0) OVER (PARTITION BY product_id ORDER BY sale_date)`",
+        "es_correcta": true,
+        "explicacion": "lag returns the value from the preceding row; when no row exists at the offset, the specified default (0) is used instead of NULL."
+      },
+      {
         "texto_opcion": "`first_value(revenue) OVER (PARTITION BY product_id ORDER BY sale_date)`",
         "es_correcta": false,
         "explicacion": "first_value returns the product's first-day revenue for every row, not the previous day's value."
@@ -319,16 +329,6 @@
         "texto_opcion": "`lag(revenue) OVER (PARTITION BY product_id ORDER BY sale_date ROWS 1 PRECEDING)`",
         "es_correcta": false,
         "explicacion": "lag does not need a frame, and without a default it returns NULL for the first row."
-      },
-      {
-        "texto_opcion": "`lag(revenue, 1, 0) OVER (PARTITION BY product_id ORDER BY sale_date)`",
-        "es_correcta": true,
-        "explicacion": "lag returns the value from the preceding row; when no row exists at the offset, the specified default (0) is used instead of NULL."
-      },
-      {
-        "texto_opcion": "`lead(revenue, 1, 0) OVER (PARTITION BY product_id ORDER BY sale_date)`",
-        "es_correcta": false,
-        "explicacion": "lead returns the following row's value, so the delta would compare with the next day instead of the previous day."
       }
     ],
     "tags": [
@@ -383,11 +383,6 @@
         "explicacion": "An inner join returns one output row for every matching pair, so multiple dimension versions per key multiply fact rows and inflate sums."
       },
       {
-        "texto_opcion": "The join defaulted to a broadcast join, which duplicates rows; force a sort merge join with a MERGE hint.",
-        "es_correcta": false,
-        "explicacion": "The join strategy affects performance, not results; broadcast and sort merge joins return the same rows."
-      },
-      {
         "texto_opcion": "AQE skew handling replicated partitions and double-counted them; disable spark.sql.adaptive.skewJoin.enabled.",
         "es_correcta": false,
         "explicacion": "Skew handling splits and replicates tasks without changing the query result."
@@ -396,6 +391,11 @@
         "texto_opcion": "Inner joins drop NULL keys, which inflates totals; switch to a full outer join.",
         "es_correcta": false,
         "explicacion": "Dropping unmatched rows would lower totals, not inflate them, and a full outer join would not remove the duplicate matches."
+      },
+      {
+        "texto_opcion": "The join defaulted to a broadcast join, which duplicates rows; force a sort merge join with a MERGE hint.",
+        "es_correcta": false,
+        "explicacion": "The join strategy affects performance, not results; broadcast and sort merge joins return the same rows."
       }
     ],
     "tags": [
@@ -412,14 +412,14 @@
     "pregunta": "An `order_events` table holds every status change of each order (`order_id`, `status`, `event_ts`), about 3 billion rows. A downstream job needs only the current status per order. A reviewer suggests replacing the existing window-and-filter query with a simple aggregate.\n\nWhich query returns the status of the latest event per order with a single aggregation?",
     "opciones": [
       {
-        "texto_opcion": "`SELECT order_id, max(status) FROM order_events GROUP BY order_id`",
-        "es_correcta": false,
-        "explicacion": "max(status) returns the alphabetically greatest status, not the status of the latest event."
-      },
-      {
         "texto_opcion": "`SELECT order_id, max_by(status, event_ts) FROM order_events GROUP BY order_id`",
         "es_correcta": true,
         "explicacion": "max_by returns the value of the first expression associated with the largest value of the second expression in each group."
+      },
+      {
+        "texto_opcion": "`SELECT order_id, max(status) FROM order_events GROUP BY order_id`",
+        "es_correcta": false,
+        "explicacion": "max(status) returns the alphabetically greatest status, not the status of the latest event."
       },
       {
         "texto_opcion": "`SELECT order_id, last_value(status) FROM order_events GROUP BY order_id`",
@@ -446,14 +446,14 @@
     "pregunta": "A KPI query scans a 2 TB `sessions` table three times, once per metric, using three subqueries with different WHERE clauses: total sessions, mobile sessions, and the revenue from converted sessions. The team wants the same three numbers per day from a single pass over the table.\n\nWhich SELECT list achieves this?",
     "opciones": [
       {
-        "texto_opcion": "`count(*), count(device = 'mobile'), sum(revenue) WHERE converted` with `GROUP BY day`",
-        "es_correcta": false,
-        "explicacion": "count of a boolean counts all non-null results, true or false, and a WHERE clause cannot be attached to an individual aggregate."
-      },
-      {
         "texto_opcion": "`count(*), count_if(device = 'mobile'), sum(revenue) FILTER (WHERE converted)` with `GROUP BY day`",
         "es_correcta": true,
         "explicacion": "count_if counts true values of a boolean expression, and the FILTER clause passes only matching rows to its aggregate, so all metrics come from one scan."
+      },
+      {
+        "texto_opcion": "`count(*), count(device = 'mobile'), sum(revenue) WHERE converted` with `GROUP BY day`",
+        "es_correcta": false,
+        "explicacion": "count of a boolean counts all non-null results, true or false, and a WHERE clause cannot be attached to an individual aggregate."
       },
       {
         "texto_opcion": "`count(*), count_if(device = 'mobile'), sum(revenue)` with `GROUP BY day HAVING converted`",
@@ -481,6 +481,11 @@
     "pregunta": "A data quality job must list customers in `customers_df` that have no rows in `orders_df`, joining on `customer_id`. The output must contain only the columns of `customers_df`, and customers must not be repeated once per matching order.\n\nWhich PySpark expression meets these requirements?",
     "opciones": [
       {
+        "texto_opcion": "`customers_df.join(orders_df, \"customer_id\", \"left\").filter(\"customer_id IS NULL\")`",
+        "es_correcta": false,
+        "explicacion": "Using the column-name join, customer_id comes from the left side and is never NULL for customers, so the filter removes every row."
+      },
+      {
         "texto_opcion": "`customers_df.exceptAll(orders_df.select(\"customer_id\"))`",
         "es_correcta": false,
         "explicacion": "exceptAll compares whole rows with the same column count, so the full customer rows cannot be compared with a single-column DataFrame."
@@ -494,11 +499,6 @@
         "texto_opcion": "`customers_df.join(orders_df, \"customer_id\", \"left_semi\")`",
         "es_correcta": false,
         "explicacion": "A left semi join returns left rows that do have a match, which is the opposite of the requirement."
-      },
-      {
-        "texto_opcion": "`customers_df.join(orders_df, \"customer_id\", \"left\").filter(\"customer_id IS NULL\")`",
-        "es_correcta": false,
-        "explicacion": "Using the column-name join, customer_id comes from the left side and is never NULL for customers, so the filter removes every row."
       }
     ],
     "tags": [
@@ -516,9 +516,9 @@
     "pregunta": "A query joins a large `fact_sales` table to `dim_store`. Before execution the optimizer estimates `dim_store` as large and plans a sort merge join, but a selective filter leaves only a few MB of store rows at runtime. AQE is at its default settings.\n\nWhat will Databricks do?",
     "opciones": [
       {
-        "texto_opcion": "AQE can switch the sort merge join to a broadcast hash join at runtime, using the actual size of the filtered side.",
-        "es_correcta": true,
-        "explicacion": "AQE re-optimizes at the end of each exchange with runtime statistics and dynamically changes sort merge join into broadcast hash join; it is enabled by default."
+        "texto_opcion": "The query fails until ANALYZE TABLE computes fresh statistics for `dim_store`.",
+        "es_correcta": false,
+        "explicacion": "Missing or stale statistics only affect the initial plan; AQE corrects the plan using runtime statistics, and queries do not fail for lack of statistics."
       },
       {
         "texto_opcion": "Nothing; the join strategy is fixed at planning time unless the engineer adds a BROADCAST hint.",
@@ -526,14 +526,14 @@
         "explicacion": "Join strategy is one of the things AQE changes at runtime, so a hint is not required in this case."
       },
       {
+        "texto_opcion": "AQE can switch the sort merge join to a broadcast hash join at runtime, using the actual size of the filtered side.",
+        "es_correcta": true,
+        "explicacion": "AQE re-optimizes at the end of each exchange with runtime statistics and dynamically changes sort merge join into broadcast hash join; it is enabled by default."
+      },
+      {
         "texto_opcion": "AQE will repartition `fact_sales` into more partitions but always keep the sort merge join.",
         "es_correcta": false,
         "explicacion": "AQE coalesces post-shuffle partitions, but it can also change the join strategy to a broadcast hash join."
-      },
-      {
-        "texto_opcion": "The query fails until ANALYZE TABLE computes fresh statistics for `dim_store`.",
-        "es_correcta": false,
-        "explicacion": "Missing or stale statistics only affect the initial plan; AQE corrects the plan using runtime statistics, and queries do not fail for lack of statistics."
       }
     ],
     "tags": [
@@ -550,16 +550,6 @@
     "pregunta": "A nightly inner join between `orders` and `customers` on `customer_id` is slow. In the Spark UI one task in the join stage runs for 40 minutes while the others finish in seconds, because a single customer key holds a large share of the rows.\n\nWhich Databricks capability addresses this without rewriting the query?",
     "opciones": [
       {
-        "texto_opcion": "AQE skew join handling, enabled by default, which splits the oversized partition into evenly sized tasks at runtime.",
-        "es_correcta": true,
-        "explicacion": "AQE dynamically handles skew in sort merge and shuffle hash joins by splitting (and replicating if needed) skewed tasks; it is on by default."
-      },
-      {
-        "texto_opcion": "Broadcasting the `orders` table so that every executor holds a full copy of the large side.",
-        "es_correcta": false,
-        "explicacion": "Broadcasting is meant for the small side; broadcasting a large fact table would overwhelm memory instead of fixing skew."
-      },
-      {
         "texto_opcion": "Calling `coalesce(1)` on both DataFrames before the join so the key is processed in one place.",
         "es_correcta": false,
         "explicacion": "Collapsing to one partition removes parallelism entirely and makes the job slower."
@@ -568,6 +558,16 @@
         "texto_opcion": "Raising `spark.sql.shuffle.partitions`, because more partitions always spread one hot key across tasks.",
         "es_correcta": false,
         "explicacion": "All rows with the same key still hash to the same partition, so more partitions do not split a single hot key."
+      },
+      {
+        "texto_opcion": "AQE skew join handling, enabled by default, which splits the oversized partition into evenly sized tasks at runtime.",
+        "es_correcta": true,
+        "explicacion": "AQE dynamically handles skew in sort merge and shuffle hash joins by splitting (and replicating if needed) skewed tasks; it is on by default."
+      },
+      {
+        "texto_opcion": "Broadcasting the `orders` table so that every executor holds a full copy of the large side.",
+        "es_correcta": false,
+        "explicacion": "Broadcasting is meant for the small side; broadcasting a large fact table would overwhelm memory instead of fixing skew."
       }
     ],
     "tags": [
@@ -585,24 +585,24 @@
     "pregunta": "A sales report must show every individual order with its `amount` and, on the same row, the share of that order in its region's total revenue. The detail rows must not be collapsed.\n\nWhich expression produces the share?",
     "opciones": [
       {
-        "texto_opcion": "`amount / SUM(amount) OVER (PARTITION BY region)`",
-        "es_correcta": true,
-        "explicacion": "An aggregate used as a window function computes the regional total for each row without collapsing rows, so every order keeps its detail."
-      },
-      {
-        "texto_opcion": "`amount / SUM(amount)` with `GROUP BY region`",
-        "es_correcta": false,
-        "explicacion": "GROUP BY collapses rows to one per region, and `amount` is not grouped, so the detail rows cannot be returned."
-      },
-      {
         "texto_opcion": "`amount / SUM(amount) OVER (PARTITION BY region ORDER BY order_ts)`",
         "es_correcta": false,
         "explicacion": "Adding ORDER BY makes the default frame a running total, so the divisor is the cumulative sum to date, not the regional total."
       },
       {
+        "texto_opcion": "`amount / SUM(amount) OVER (PARTITION BY region)`",
+        "es_correcta": true,
+        "explicacion": "An aggregate used as a window function computes the regional total for each row without collapsing rows, so every order keeps its detail."
+      },
+      {
         "texto_opcion": "`PERCENT_RANK() OVER (PARTITION BY region ORDER BY amount)`",
         "es_correcta": false,
         "explicacion": "PERCENT_RANK returns the relative rank position of the row, not its share of the revenue."
+      },
+      {
+        "texto_opcion": "`amount / SUM(amount)` with `GROUP BY region`",
+        "es_correcta": false,
+        "explicacion": "GROUP BY collapses rows to one per region, and `amount` is not grouped, so the detail rows cannot be returned."
       }
     ],
     "tags": [
@@ -619,14 +619,14 @@
     "pregunta": "Two regional DataFrames must be appended into one. `emea_df` has columns `(order_id, amount, currency)`; `apac_df` has `(currency, order_id, amount, channel)`. A previous attempt with `union` silently put currency codes into the `order_id` column.\n\nWhich call combines them correctly and keeps `channel`, filling it with NULL for EMEA rows?",
     "opciones": [
       {
+        "texto_opcion": "`emea_df.unionByName(apac_df)` with the default arguments",
+        "es_correcta": false,
+        "explicacion": "With allowMissingColumns=False (the default), the differing column sets cause the union to fail."
+      },
+      {
         "texto_opcion": "`emea_df.join(apac_df, \"order_id\", \"full_outer\")` so that every column from both sides is preserved",
         "es_correcta": false,
         "explicacion": "A join matches rows side by side and duplicates the common columns; it does not append rows."
-      },
-      {
-        "texto_opcion": "`emea_df.unionByName(apac_df, allowMissingColumns=True)`",
-        "es_correcta": true,
-        "explicacion": "unionByName resolves columns by name rather than position, and allowMissingColumns=True fills columns missing on one side with NULL."
       },
       {
         "texto_opcion": "`emea_df.union(apac_df.select(emea_df.columns))` to align the column order before appending",
@@ -634,9 +634,9 @@
         "explicacion": "This aligns order but drops channel, which must be kept."
       },
       {
-        "texto_opcion": "`emea_df.unionByName(apac_df)` with the default arguments",
-        "es_correcta": false,
-        "explicacion": "With allowMissingColumns=False (the default), the differing column sets cause the union to fail."
+        "texto_opcion": "`emea_df.unionByName(apac_df, allowMissingColumns=True)`",
+        "es_correcta": true,
+        "explicacion": "unionByName resolves columns by name rather than position, and allowMissingColumns=True fills columns missing on one side with NULL."
       }
     ],
     "tags": [
@@ -688,16 +688,6 @@
     "pregunta": "A silver table has one row per order with an `items` ARRAY column. Analysts need one row per item, but orders whose `items` is NULL must still appear (with a NULL item) so they are counted.\n\nWhich function should the engineer use?",
     "opciones": [
       {
-        "texto_opcion": "`explode_outer(items)`",
-        "es_correcta": true,
-        "explicacion": "explode_outer un-nests the array with outer semantics, returning a row with NULL when the collection is NULL."
-      },
-      {
-        "texto_opcion": "`explode(items)`",
-        "es_correcta": false,
-        "explicacion": "explode produces no rows when the collection is NULL, so those orders would disappear."
-      },
-      {
         "texto_opcion": "`flatten(items)`",
         "es_correcta": false,
         "explicacion": "flatten merges an array of arrays into one array; it does not produce one row per element."
@@ -706,6 +696,16 @@
         "texto_opcion": "`collect_list(items)`",
         "es_correcta": false,
         "explicacion": "collect_list is an aggregate that builds an array from rows, the opposite of un-nesting."
+      },
+      {
+        "texto_opcion": "`explode(items)`",
+        "es_correcta": false,
+        "explicacion": "explode produces no rows when the collection is NULL, so those orders would disappear."
+      },
+      {
+        "texto_opcion": "`explode_outer(items)`",
+        "es_correcta": true,
+        "explicacion": "explode_outer un-nests the array with outer semantics, returning a row with NULL when the collection is NULL."
       }
     ],
     "tags": [
@@ -722,24 +722,24 @@
     "pregunta": "Two tables are joined on a composite key `(account_id, sub_account)`. `sub_account` is NULL for top-level accounts in both tables, and those rows are missing from the join result.\n\nWhich join condition matches the NULL sub-accounts as well?",
     "opciones": [
       {
-        "texto_opcion": "`a.account_id = b.account_id AND a.sub_account <=> b.sub_account`",
-        "es_correcta": true,
-        "explicacion": "The null-safe equal operator `<=>` returns true when both operands are NULL, so the top-level accounts match."
-      },
-      {
         "texto_opcion": "`a.account_id = b.account_id AND a.sub_account = b.sub_account`",
         "es_correcta": false,
         "explicacion": "Standard `=` returns NULL when either side is NULL, so NULL keys never match; this is the current behaviour."
       },
       {
-        "texto_opcion": "`a.account_id = b.account_id AND a.sub_account IN (b.sub_account)`",
-        "es_correcta": false,
-        "explicacion": "IN uses ordinary equality semantics and also evaluates to NULL for NULL values."
-      },
-      {
         "texto_opcion": "`a.account_id = b.account_id` with a FULL OUTER JOIN",
         "es_correcta": false,
         "explicacion": "Dropping the sub_account condition matches every sub-account with every other for the same account, producing wrong pairs."
+      },
+      {
+        "texto_opcion": "`a.account_id = b.account_id AND a.sub_account <=> b.sub_account`",
+        "es_correcta": true,
+        "explicacion": "The null-safe equal operator `<=>` returns true when both operands are NULL, so the top-level accounts match."
+      },
+      {
+        "texto_opcion": "`a.account_id = b.account_id AND a.sub_account IN (b.sub_account)`",
+        "es_correcta": false,
+        "explicacion": "IN uses ordinary equality semantics and also evaluates to NULL for NULL values."
       }
     ],
     "tags": [

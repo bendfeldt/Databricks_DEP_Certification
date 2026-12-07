@@ -3,16 +3,6 @@
     "pregunta": "In the Spark UI, one stage of a nightly join has 200 tasks. Most tasks finish in about 20 seconds, but one task runs for 25 minutes and reads 40 GB of shuffle data while the others read about 200 MB. What is the most likely diagnosis?",
     "opciones": [
       {
-        "texto_opcion": "Data skew on the join key; let AQE split skewed partitions, or salt the hot key",
-        "es_correcta": true,
-        "explicacion": "When Max task duration is far above the 75th percentile, the stage has skew; the Spark UI guide recommends AQE skew handling or salting the skewed keys."
-      },
-      {
-        "texto_opcion": "The driver is out of memory and is delaying the last task of the stage",
-        "es_correcta": false,
-        "explicacion": "A driver problem does not make one executor task read 200 times more shuffle data than the others."
-      },
-      {
         "texto_opcion": "Too few executors; enable autoscaling so the slow task gets more cores",
         "es_correcta": false,
         "explicacion": "A single task runs on one core; adding executors does not shrink one oversized partition."
@@ -21,6 +11,16 @@
         "texto_opcion": "The disk cache is misconfigured, so the slow task re-reads input from cloud storage",
         "es_correcta": false,
         "explicacion": "The symptom is uneven shuffle read per task, which points to skewed keys, not caching."
+      },
+      {
+        "texto_opcion": "Data skew on the join key; let AQE split skewed partitions, or salt the hot key",
+        "es_correcta": true,
+        "explicacion": "When Max task duration is far above the 75th percentile, the stage has skew; the Spark UI guide recommends AQE skew handling or salting the skewed keys."
+      },
+      {
+        "texto_opcion": "The driver is out of memory and is delaying the last task of the stage",
+        "es_correcta": false,
+        "explicacion": "A driver problem does not make one executor task read 200 times more shuffle data than the others."
       }
     ],
     "tags": [
@@ -37,16 +37,6 @@
     "pregunta": "A notebook task in a Lakeflow Job runs on a classic job cluster. The engineer added print statements and Python logging calls to trace a failure and wants to read their output along with the exception stack trace. Where should the engineer look?",
     "opciones": [
       {
-        "texto_opcion": "The Driver logs tab of the compute (stdout, stderr and log4j)",
-        "es_correcta": true,
-        "explicacion": "Print and log statements from notebooks, jobs and libraries go to the Spark driver logs, available on the Driver logs tab of the compute details page."
-      },
-      {
-        "texto_opcion": "The compute event log, which records notebook output for each command",
-        "es_correcta": false,
-        "explicacion": "The event log records compute lifecycle events such as creation, resizing and termination, not application output."
-      },
-      {
         "texto_opcion": "The system.billing.usage table, filtered on the job run ID",
         "es_correcta": false,
         "explicacion": "Billing usage records DBU consumption, not program output or exceptions."
@@ -55,6 +45,16 @@
         "texto_opcion": "The query profile of the notebook task",
         "es_correcta": false,
         "explicacion": "A query profile shows operator metrics for a query, not print output or Python logging."
+      },
+      {
+        "texto_opcion": "The Driver logs tab of the compute (stdout, stderr and log4j)",
+        "es_correcta": true,
+        "explicacion": "Print and log statements from notebooks, jobs and libraries go to the Spark driver logs, available on the Driver logs tab of the compute details page."
+      },
+      {
+        "texto_opcion": "The compute event log, which records notebook output for each command",
+        "es_correcta": false,
+        "explicacion": "The event log records compute lifecycle events such as creation, resizing and termination, not application output."
       }
     ],
     "tags": [
@@ -75,9 +75,9 @@
         "explicacion": "The compute event log captures lifecycle events such as creation and termination with their reasons, and init script logs help debug init scripts."
       },
       {
-        "texto_opcion": "The Spark UI Executors tab for that cluster, checking failed executors",
+        "texto_opcion": "The system.billing.usage table for the job cluster",
         "es_correcta": false,
-        "explicacion": "If the cluster never starts, no Spark application runs and the Spark UI has nothing to show."
+        "explicacion": "Billing usage records consumption, not startup failure reasons."
       },
       {
         "texto_opcion": "The output of the job's first notebook task",
@@ -85,9 +85,9 @@
         "explicacion": "No task ran, so there is no task output to inspect."
       },
       {
-        "texto_opcion": "The system.billing.usage table for the job cluster",
+        "texto_opcion": "The Spark UI Executors tab for that cluster, checking failed executors",
         "es_correcta": false,
-        "explicacion": "Billing usage records consumption, not startup failure reasons."
+        "explicacion": "If the cluster never starts, no Spark application runs and the Spark UI has nothing to show."
       }
     ],
     "tags": [
@@ -102,9 +102,9 @@
     "pregunta": "A platform team wants to find which statements read the most data on their SQL warehouses yesterday, and then inspect the execution plan of the worst one. Which combination of tools fits?",
     "opciones": [
       {
-        "texto_opcion": "Query the system.query.history table, then open the query profile of the chosen statement",
-        "es_correcta": true,
-        "explicacion": "system.query.history records read_bytes and other metrics per statement across warehouses; the query profile then shows operator-level details for one query."
+        "texto_opcion": "Open the Spark UI of one all-purpose cluster and check its SQL / DataFrame tab for scans",
+        "es_correcta": false,
+        "explicacion": "One cluster's Spark UI does not cover statements across SQL warehouses."
       },
       {
         "texto_opcion": "Use the Jobs UI matrix view, then open each task's notebook output",
@@ -117,9 +117,9 @@
         "explicacion": "SQL warehouse statement metrics are exposed through query history and query profiles, not by searching driver logs."
       },
       {
-        "texto_opcion": "Open the Spark UI of one all-purpose cluster and check its SQL / DataFrame tab for scans",
-        "es_correcta": false,
-        "explicacion": "One cluster's Spark UI does not cover statements across SQL warehouses."
+        "texto_opcion": "Query the system.query.history table, then open the query profile of the chosen statement",
+        "es_correcta": true,
+        "explicacion": "system.query.history records read_bytes and other metrics per statement across warehouses; the query profile then shows operator-level details for one query."
       }
     ],
     "tags": [
@@ -142,6 +142,11 @@
         "explicacion": "For spill, the Spark UI guide recommends auto-optimized shuffle so Spark picks partition counts from the plan and data size."
       },
       {
+        "texto_opcion": "Enable cluster log delivery so the spill is written to a volume instead of local disk",
+        "es_correcta": false,
+        "explicacion": "Log delivery copies logs; it does not change where or whether Spark spills data."
+      },
+      {
         "texto_opcion": "Salt the grouping key so the largest partitions are split",
         "es_correcta": false,
         "explicacion": "Salting addresses skew; the durations are even, so the stage is not skewed."
@@ -150,11 +155,6 @@
         "texto_opcion": "Add more workers of the same type without changing shuffle settings, to spread the memory load",
         "es_correcta": false,
         "explicacion": "Spill depends on memory per task; more workers with the same partitions do not address the memory pressure that causes spill."
-      },
-      {
-        "texto_opcion": "Enable cluster log delivery so the spill is written to a volume instead of local disk",
-        "es_correcta": false,
-        "explicacion": "Log delivery copies logs; it does not change where or whether Spark spills data."
       }
     ],
     "tags": [
@@ -171,11 +171,6 @@
     "pregunta": "An analyst reports that one SQL query on a serverless SQL warehouse takes several minutes. The engineer wants to see at a glance which operator in the query consumes the most time and how many rows each step produces. What should they use?",
     "opciones": [
       {
-        "texto_opcion": "The query profile, using Top operators and per-operator time and rows",
-        "es_correcta": true,
-        "explicacion": "The query profile visualizes each operator with metrics such as time spent, rows and memory peak, and the Top operators panel lists the most expensive operators."
-      },
-      {
         "texto_opcion": "The compute event log of the SQL warehouse",
         "es_correcta": false,
         "explicacion": "The event log captures lifecycle events, not per-operator query metrics."
@@ -189,6 +184,11 @@
         "texto_opcion": "The Lakeflow Jobs matrix view for the warehouse",
         "es_correcta": false,
         "explicacion": "The matrix view shows job task runs; an ad hoc query is not a job task."
+      },
+      {
+        "texto_opcion": "The query profile, using Top operators and per-operator time and rows",
+        "es_correcta": true,
+        "explicacion": "The query profile visualizes each operator with metrics such as time spent, rows and memory peak, and the Top operators panel lists the most expensive operators."
       }
     ],
     "tags": [
@@ -203,11 +203,6 @@
     "pregunta": "A notebook adds 600 derived columns with withColumn() inside a Python loop before writing a table. The Spark UI jobs timeline shows a long gap with no Spark jobs running and idle executors before the write starts. What is the most likely cause and fix?",
     "opciones": [
       {
-        "texto_opcion": "The driver is building a very complex plan; combine the expressions with selectExpr() or SQL",
-        "es_correcta": true,
-        "explicacion": "Calling withColumn() in a loop creates an expensive plan that the driver must process, which appears as a gap; the guide recommends selectExpr() or SQL."
-      },
-      {
         "texto_opcion": "The target table has too many small files; run OPTIMIZE before the write",
         "es_correcta": false,
         "explicacion": "Small files would slow the write job itself, not create a period with no Spark jobs before it."
@@ -216,6 +211,11 @@
         "texto_opcion": "The cluster is waiting for autoscaling to add executors; raise the minimum number of workers",
         "es_correcta": false,
         "explicacion": "The executors are already present and idle; the delay is driver-side planning."
+      },
+      {
+        "texto_opcion": "The driver is building a very complex plan; combine the expressions with selectExpr() or SQL",
+        "es_correcta": true,
+        "explicacion": "Calling withColumn() in a loop creates an expensive plan that the driver must process, which appears as a gap; the guide recommends selectExpr() or SQL."
       },
       {
         "texto_opcion": "The executors are spilling to disk; set spark.sql.shuffle.partitions to auto",
@@ -236,9 +236,9 @@
     "pregunta": "A job cell loops over 40,000 customer IDs, calling a REST API with the requests library and building a pandas DataFrame. The Spark UI shows a 25-minute gap in the jobs timeline, and cluster metrics show only the driver busy. What explains this, and what does Databricks recommend?",
     "opciones": [
       {
-        "texto_opcion": "Non-Spark code runs only on the driver; rewrite it with Spark APIs or run it on serverless compute",
-        "es_correcta": true,
-        "explicacion": "Python code that does not use Spark runs on the driver while workers sit idle; the guide recommends rewriting it with Spark or using serverless compute so you do not pay for idle workers."
+        "texto_opcion": "The compute is all-purpose; switch it to a job cluster to remove idle time",
+        "es_correcta": false,
+        "explicacion": "The gap comes from driver-only code, which behaves the same on job compute."
       },
       {
         "texto_opcion": "The executors are waiting on a shuffle; set spark.sql.shuffle.partitions to auto",
@@ -246,14 +246,14 @@
         "explicacion": "No Spark job runs during the gap, so there is no shuffle to tune."
       },
       {
+        "texto_opcion": "Non-Spark code runs only on the driver; rewrite it with Spark APIs or run it on serverless compute",
+        "es_correcta": true,
+        "explicacion": "Python code that does not use Spark runs on the driver while workers sit idle; the guide recommends rewriting it with Spark or using serverless compute so you do not pay for idle workers."
+      },
+      {
         "texto_opcion": "The cluster is undersized; add more workers so the loop runs in parallel",
         "es_correcta": false,
         "explicacion": "Extra workers stay idle because plain Python code is not distributed by Spark."
-      },
-      {
-        "texto_opcion": "The compute is all-purpose; switch it to a job cluster to remove idle time",
-        "es_correcta": false,
-        "explicacion": "The gap comes from driver-only code, which behaves the same on job compute."
       }
     ],
     "tags": [
@@ -274,11 +274,6 @@
         "explicacion": "Too many concurrent operations is the most common cause of an overloaded driver; the guide recommends reducing concurrency, spreading load across clusters and increasing the driver size."
       },
       {
-        "texto_opcion": "Add more worker nodes so the micro-batches of each stream finish faster",
-        "es_correcta": false,
-        "explicacion": "The workers are already idle; the bottleneck is the driver that schedules work for them."
-      },
-      {
         "texto_opcion": "Enable cluster log delivery to free driver memory",
         "es_correcta": false,
         "explicacion": "Log delivery copies logs to storage; it does not reduce the driver's scheduling load."
@@ -287,6 +282,11 @@
         "texto_opcion": "Lower spark.sql.shuffle.partitions on every stream",
         "es_correcta": false,
         "explicacion": "Shuffle partitions affect task counts inside stages; they do not address too many concurrent streams on one driver."
+      },
+      {
+        "texto_opcion": "Add more worker nodes so the micro-batches of each stream finish faster",
+        "es_correcta": false,
+        "explicacion": "The workers are already idle; the bottleneck is the driver that schedules work for them."
       }
     ],
     "tags": [
@@ -303,14 +303,14 @@
     "pregunta": "An engineer is notified that a multi-task Lakeflow Job failed overnight. They want to quickly see which task failed and read its error message and output before looking at cluster-level logs. Where should they start?",
     "opciones": [
       {
-        "texto_opcion": "The Runs tab matrix view, then the failed task's Task run details",
-        "es_correcta": true,
-        "explicacion": "The matrix view highlights failed and skipped tasks, and clicking a failed task opens Task run details with its output, error message and metadata."
-      },
-      {
         "texto_opcion": "The compute event log of the job cluster",
         "es_correcta": false,
         "explicacion": "The event log shows compute lifecycle events, not which task failed or its error."
+      },
+      {
+        "texto_opcion": "The Runs tab matrix view, then the failed task's Task run details",
+        "es_correcta": true,
+        "explicacion": "The matrix view highlights failed and skipped tasks, and clicking a failed task opens Task run details with its output, error message and metadata."
       },
       {
         "texto_opcion": "The system.billing.usage table for the job",
@@ -336,9 +336,9 @@
     "pregunta": "A nightly job on a classic autoscaling cluster with spot workers fails intermittently. The Spark UI jobs timeline shows several executors in red as removed. What should the engineer check first to find out why the executors were lost?",
     "opciones": [
       {
-        "texto_opcion": "The compute event log, for autoscaling or spot instance losses",
-        "es_correcta": true,
-        "explicacion": "The Spark UI guide says to first check the compute's event log, which shows resizing or spot instance losses; if it has no explanation, check failed executor logs in the Executors tab."
+        "texto_opcion": "Only the driver logs, because executor removal is always caused by a driver crash",
+        "es_correcta": false,
+        "explicacion": "Executors are commonly removed by autoscaling, spot losses or memory issues, not only driver crashes."
       },
       {
         "texto_opcion": "The query profile of the job",
@@ -351,9 +351,9 @@
         "explicacion": "Billing usage records consumption, not executor loss reasons."
       },
       {
-        "texto_opcion": "Only the driver logs, because executor removal is always caused by a driver crash",
-        "es_correcta": false,
-        "explicacion": "Executors are commonly removed by autoscaling, spot losses or memory issues, not only driver crashes."
+        "texto_opcion": "The compute event log, for autoscaling or spot instance losses",
+        "es_correcta": true,
+        "explicacion": "The Spark UI guide says to first check the compute's event log, which shows resizing or spot instance losses; if it has no explanation, check failed executor logs in the Executors tab."
       }
     ],
     "tags": [
@@ -369,6 +369,16 @@
     "pregunta": "Executor logs for a failing job show ExecutorLostFailure messages. The compute event log shows no spot losses or autoscaling during the run. Workers have 4 cores and 16 GB of memory. How does Databricks suggest confirming that memory is the cause?",
     "opciones": [
       {
+        "texto_opcion": "Set spark.sql.shuffle.partitions to 1",
+        "es_correcta": false,
+        "explicacion": "A single shuffle partition concentrates data in one task and increases memory pressure."
+      },
+      {
+        "texto_opcion": "Switch to compute-optimized instances with fewer GB per core",
+        "es_correcta": false,
+        "explicacion": "Less memory per core would make a memory problem worse, not confirm it."
+      },
+      {
         "texto_opcion": "Rerun on workers with double the memory per core, such as 4 cores and 32 GB",
         "es_correcta": true,
         "explicacion": "The guide recommends verifying a suspected memory issue by doubling memory per core; if the job fails later or succeeds, memory is likely the cause."
@@ -377,16 +387,6 @@
         "texto_opcion": "Double the number of workers while keeping the same instance type",
         "es_correcta": false,
         "explicacion": "The memory-to-core ratio matters, not total cluster memory, so more of the same workers does not test the hypothesis."
-      },
-      {
-        "texto_opcion": "Switch to compute-optimized instances with fewer GB per core",
-        "es_correcta": false,
-        "explicacion": "Less memory per core would make a memory problem worse, not confirm it."
-      },
-      {
-        "texto_opcion": "Set spark.sql.shuffle.partitions to 1",
-        "es_correcta": false,
-        "explicacion": "A single shuffle partition concentrates data in one task and increases memory pressure."
       }
     ],
     "tags": [
@@ -408,9 +408,9 @@
         "explicacion": "For slow stages with little I/O, the guide lists exploding joins or explode as a cause, visible when an operator outputs far more rows than it receives."
       },
       {
-        "texto_opcion": "The stage is I/O bound; enable the disk cache for the 2 GB of input data",
+        "texto_opcion": "A Python UDF is the bottleneck; repartition before applying it",
         "es_correcta": false,
-        "explicacion": "The stage reads little data, so I/O is not the bottleneck."
+        "explicacion": "The symptom is a huge increase in output rows, which points to a join or explode, not a UDF."
       },
       {
         "texto_opcion": "The table has too many small files; run OPTIMIZE",
@@ -418,9 +418,9 @@
         "explicacion": "Small files show up as many files read in the scan, not as row multiplication in a later operator."
       },
       {
-        "texto_opcion": "A Python UDF is the bottleneck; repartition before applying it",
+        "texto_opcion": "The stage is I/O bound; enable the disk cache for the 2 GB of input data",
         "es_correcta": false,
-        "explicacion": "The symptom is a huge increase in output rows, which points to a join or explode, not a UDF."
+        "explicacion": "The stage reads little data, so I/O is not the bottleneck."
       }
     ],
     "tags": [
@@ -441,14 +441,14 @@
         "explicacion": "On serverless compute the Spark UI is not available; Databricks directs users to the query profile for Spark query information."
       },
       {
-        "texto_opcion": "Cluster log delivery, to replay the Spark event log in a history server",
-        "es_correcta": false,
-        "explicacion": "Serverless compute does not expose Spark logs or compute log configuration in this way."
-      },
-      {
         "texto_opcion": "The compute event log of the serverless compute",
         "es_correcta": false,
         "explicacion": "Serverless compute has no classic compute event log to inspect; Databricks points to the query profile for Spark query information."
+      },
+      {
+        "texto_opcion": "Cluster log delivery, to replay the Spark event log in a history server",
+        "es_correcta": false,
+        "explicacion": "Serverless compute does not expose Spark logs or compute log configuration in this way."
       },
       {
         "texto_opcion": "Set spark.ui.enabled to true in the task and rerun",
@@ -470,9 +470,9 @@
     "pregunta": "A nightly job started failing yesterday with PERMISSION_DENIED when reading a gold table, although its code did not change. The engineer suspects someone revoked a grant on the table and needs to find who changed it and when, using governed data in Unity Catalog. Which source should they query?",
     "opciones": [
       {
-        "texto_opcion": "system.access.audit, filtered on permission events for the table",
-        "es_correcta": true,
-        "explicacion": "The audit log system table records each event with user_identity, event_time, service_name, action_name and request_params, so permission changes can be traced to a user and time."
+        "texto_opcion": "The compute event log of the job cluster",
+        "es_correcta": false,
+        "explicacion": "The compute event log records cluster lifecycle events, not Unity Catalog permission changes."
       },
       {
         "texto_opcion": "system.lakeflow.job_run_timeline, filtered on the failed run and job ID",
@@ -480,9 +480,9 @@
         "explicacion": "The jobs timeline shows that and when the run failed, not who changed the table's grants."
       },
       {
-        "texto_opcion": "The compute event log of the job cluster",
-        "es_correcta": false,
-        "explicacion": "The compute event log records cluster lifecycle events, not Unity Catalog permission changes."
+        "texto_opcion": "system.access.audit, filtered on permission events for the table",
+        "es_correcta": true,
+        "explicacion": "The audit log system table records each event with user_identity, event_time, service_name, action_name and request_params, so permission changes can be traced to a user and time."
       },
       {
         "texto_opcion": "The Spark UI stage details of the failed run",
@@ -538,6 +538,11 @@
     "pregunta": "A query filtering on event_date and country against a 9 TB Delta table takes 6 minutes on a SQL warehouse. In the query profile summary, the filter icon next to the scan metrics shows that almost no data was pruned. What is the best interpretation?",
     "opciones": [
       {
+        "texto_opcion": "Photon fell back; disable Photon to enable pruning",
+        "es_correcta": false,
+        "explicacion": "Photon does not prevent file pruning."
+      },
+      {
         "texto_opcion": "Data skipping is poor; cluster the table on the filter columns",
         "es_correcta": true,
         "explicacion": "The filter icons show the percent of data pruned during scanning; little pruning means most files were read, which a layout aligned to filter columns, such as liquid clustering, improves."
@@ -546,11 +551,6 @@
         "texto_opcion": "The warehouse is too small; scale it up so more files are pruned",
         "es_correcta": false,
         "explicacion": "Pruning depends on table layout and statistics, not warehouse size."
-      },
-      {
-        "texto_opcion": "Photon fell back; disable Photon to enable pruning",
-        "es_correcta": false,
-        "explicacion": "Photon does not prevent file pruning."
       },
       {
         "texto_opcion": "Add a REPARTITION hint on country so pruning happens before the shuffle",
@@ -572,16 +572,6 @@
     "pregunta": "Classic job clusters intermittently fail with driver memory errors during the overnight window. The team wants minute-level driver memory usage across all those clusters for the past two weeks, without opening each cluster's Metrics tab. Which source fits?",
     "opciones": [
       {
-        "texto_opcion": "system.compute.node_timeline, filtered on driver = true",
-        "es_correcta": true,
-        "explicacion": "node_timeline records minute-level resource metrics such as mem_used_percent per node, with a driver flag."
-      },
-      {
-        "texto_opcion": "system.query.history, filtered on spilled bytes",
-        "es_correcta": false,
-        "explicacion": "Query history covers SQL warehouse and serverless statements, not memory of classic cluster drivers."
-      },
-      {
         "texto_opcion": "system.billing.usage, filtered on the cluster IDs",
         "es_correcta": false,
         "explicacion": "Billing records DBU usage, not memory utilization."
@@ -590,6 +580,16 @@
         "texto_opcion": "The query profile of each job run",
         "es_correcta": false,
         "explicacion": "Query profiles are per query and not available as a fleet-wide time series for classic clusters."
+      },
+      {
+        "texto_opcion": "system.query.history, filtered on spilled bytes",
+        "es_correcta": false,
+        "explicacion": "Query history covers SQL warehouse and serverless statements, not memory of classic cluster drivers."
+      },
+      {
+        "texto_opcion": "system.compute.node_timeline, filtered on driver = true",
+        "es_correcta": true,
+        "explicacion": "node_timeline records minute-level resource metrics such as mem_used_percent per node, with a driver flag."
       }
     ],
     "tags": [
@@ -605,9 +605,9 @@
     "pregunta": "An operations lead wants a monthly report of which job tasks failed most often across the workspace, with the reason each run ended, using governed data in Unity Catalog. Which source fits best?",
     "opciones": [
       {
-        "texto_opcion": "system.lakeflow.job_task_run_timeline, using result_state and termination_code",
-        "es_correcta": true,
-        "explicacion": "The jobs system tables track task runs with their result state and termination code, which can be aggregated across all jobs."
+        "texto_opcion": "The compute event log exported from each job cluster and merged into one table",
+        "es_correcta": false,
+        "explicacion": "Compute event logs describe cluster lifecycle events, not task outcomes across jobs."
       },
       {
         "texto_opcion": "The Spark UI event timeline of each job cluster",
@@ -620,9 +620,9 @@
         "explicacion": "Billing usage shows cost, not task outcomes or failure reasons."
       },
       {
-        "texto_opcion": "The compute event log exported from each job cluster and merged into one table",
-        "es_correcta": false,
-        "explicacion": "Compute event logs describe cluster lifecycle events, not task outcomes across jobs."
+        "texto_opcion": "system.lakeflow.job_task_run_timeline, using result_state and termination_code",
+        "es_correcta": true,
+        "explicacion": "The jobs system tables track task runs with their result state and termination code, which can be aggregated across all jobs."
       }
     ],
     "tags": [
@@ -638,14 +638,14 @@
     "pregunta": "A team needs driver and worker logs from classic job clusters kept after the clusters terminate, so they can investigate failures days later. The clusters use Unity Catalog with standard access mode, and the DBFS root is disabled. What should they configure?",
     "opciones": [
       {
-        "texto_opcion": "Compute log delivery to a Unity Catalog volume path",
-        "es_correcta": true,
-        "explicacion": "Compute log delivery sends driver, worker and event logs to a chosen destination every five minutes; volumes are the recommended destination for Unity Catalog compute."
-      },
-      {
         "texto_opcion": "Nothing; the Driver logs tab keeps worker logs indefinitely after termination",
         "es_correcta": false,
         "explicacion": "Worker logs are viewed through the Spark UI or delivered logs; durable retention requires configuring log delivery."
+      },
+      {
+        "texto_opcion": "Deliver logs to a DBFS path such as dbfs:/cluster-logs",
+        "es_correcta": false,
+        "explicacion": "DBFS delivery is legacy and only available when DBFS root and mounts are not disabled."
       },
       {
         "texto_opcion": "Query system.compute.node_timeline, which stores stdout and stderr of each node",
@@ -653,9 +653,9 @@
         "explicacion": "node_timeline stores resource utilization metrics, not log output."
       },
       {
-        "texto_opcion": "Deliver logs to a DBFS path such as dbfs:/cluster-logs",
-        "es_correcta": false,
-        "explicacion": "DBFS delivery is legacy and only available when DBFS root and mounts are not disabled."
+        "texto_opcion": "Compute log delivery to a Unity Catalog volume path",
+        "es_correcta": true,
+        "explicacion": "Compute log delivery sends driver, worker and event logs to a chosen destination every five minutes; volumes are the recommended destination for Unity Catalog compute."
       }
     ],
     "tags": [
@@ -672,24 +672,24 @@
     "pregunta": "Every weekday from 9:00 to 9:30, dashboards on a pro SQL warehouse configured with min 1 and max 1 cluster are slow. In system.query.history for that window, the median query spends 82 seconds in waiting_at_capacity_duration_ms and only 9 seconds executing, with no spill. What is the best action?",
     "opciones": [
       {
-        "texto_opcion": "Raise the maximum number of clusters so peak concurrency does not queue",
-        "es_correcta": true,
-        "explicacion": "Most time is spent waiting in the queue for capacity, so more clusters for concurrent queries addresses it; for pro warehouses Databricks recommends a cluster per about 10 concurrent queries."
-      },
-      {
         "texto_opcion": "Increase the cluster size, because larger clusters speed up execution",
         "es_correcta": false,
         "explicacion": "A larger size helps slow or spilling queries; here execution is short and there is no spill."
       },
       {
-        "texto_opcion": "Add liquid clustering to the dashboard tables to read fewer files",
-        "es_correcta": false,
-        "explicacion": "Layout changes reduce execution time, which is already a small part of the total."
-      },
-      {
         "texto_opcion": "Lower the auto stop setting",
         "es_correcta": false,
         "explicacion": "Auto stop affects idle shutdown, not queueing while the warehouse is running."
+      },
+      {
+        "texto_opcion": "Raise the maximum number of clusters so peak concurrency does not queue",
+        "es_correcta": true,
+        "explicacion": "Most time is spent waiting in the queue for capacity, so more clusters for concurrent queries addresses it; for pro warehouses Databricks recommends a cluster per about 10 concurrent queries."
+      },
+      {
+        "texto_opcion": "Add liquid clustering to the dashboard tables to read fewer files",
+        "es_correcta": false,
+        "explicacion": "Layout changes reduce execution time, which is already a small part of the total."
       }
     ],
     "tags": [
@@ -707,9 +707,9 @@
     "pregunta": "An Auto Loader stream feeding a bronze table is reported to be hours behind. In consecutive query progress outputs, inputRowsPerSecond is about 41,000 while processedRowsPerSecond is about 17,500, and the source metric numFilesOutstanding grows with every batch. What does this show?",
     "opciones": [
       {
-        "texto_opcion": "Data arrives faster than the stream processes it, so the file backlog keeps growing",
-        "es_correcta": true,
-        "explicacion": "numFilesOutstanding is the backlog metric for Auto Loader; a growing backlog with processing slower than input means the stream is falling behind."
+        "texto_opcion": "Schema inference is failing, so files are being skipped",
+        "es_correcta": false,
+        "explicacion": "Skipped files would not raise the processed-versus-input gap shown by the rate metrics."
       },
       {
         "texto_opcion": "The stream is healthy, because outstanding files are normal for Auto Loader",
@@ -722,9 +722,9 @@
         "explicacion": "Reprocessing would not appear as a growing count of outstanding unprocessed files."
       },
       {
-        "texto_opcion": "Schema inference is failing, so files are being skipped",
-        "es_correcta": false,
-        "explicacion": "Skipped files would not raise the processed-versus-input gap shown by the rate metrics."
+        "texto_opcion": "Data arrives faster than the stream processes it, so the file backlog keeps growing",
+        "es_correcta": true,
+        "explicacion": "numFilesOutstanding is the backlog metric for Auto Loader; a growing backlog with processing slower than input means the stream is falling behind."
       }
     ],
     "tags": [

@@ -3,6 +3,11 @@
     "pregunta": "JSON event payloads are stored as a STRING column, and dashboards extract ten fields with `get_json_object`, which is slow. Producers add fields every week. The team wants faster field access without maintaining a schema or restarting ingestion when fields change. Which approach fits best?",
     "opciones": [
       {
+        "texto_opcion": "Keep the STRING column and make `payload` a liquid clustering key so the dashboards scan fewer files",
+        "es_correcta": false,
+        "explicacion": "Clustering on a large JSON string does not avoid reparsing it in every query."
+      },
+      {
         "texto_opcion": "Flatten every field into columns with Auto Loader `schemaEvolutionMode = addNewColumns` and restart the stream on changes",
         "es_correcta": false,
         "explicacion": "The stream stops when new columns appear, which is the restart the team wants to avoid."
@@ -16,11 +21,6 @@
         "texto_opcion": "Convert it to a STRUCT with `from_json`, using a schema rebuilt every week from `schema_of_json` on a sample",
         "es_correcta": false,
         "explicacion": "STRUCT access is fast, but someone must update the schema, and fields missing from the schema are dropped."
-      },
-      {
-        "texto_opcion": "Keep the STRING column and make `payload` a liquid clustering key so the dashboards scan fewer files",
-        "es_correcta": false,
-        "explicacion": "Clustering on a large JSON string does not avoid reparsing it in every query."
       }
     ],
     "tags": [
@@ -36,9 +36,9 @@
     "pregunta": "Given a VARIANT column `v` holding `{\"user\": {\"id\": 42, \"tags\": [\"a\",\"b\"]}}`, which SQL returns `42` as INT?",
     "opciones": [
       {
-        "texto_opcion": "`CAST(v.user.id AS INT)`, using dot notation on the VARIANT",
-        "es_correcta": false,
-        "explicacion": "Dot notation is for STRUCT fields; VARIANT paths use the `:` operator."
+        "texto_opcion": "`v:user.id::int` or `variant_get(v, '$.user.id', 'int')`",
+        "es_correcta": true,
+        "explicacion": "The `:` operator extracts a VARIANT path and `::` casts the result."
       },
       {
         "texto_opcion": "`get_json_object(v, '$.user.id')` cast with `::int`",
@@ -46,14 +46,14 @@
         "explicacion": "`get_json_object` works on JSON strings, not VARIANT."
       },
       {
+        "texto_opcion": "`CAST(v.user.id AS INT)`, using dot notation on the VARIANT",
+        "es_correcta": false,
+        "explicacion": "Dot notation is for STRUCT fields; VARIANT paths use the `:` operator."
+      },
+      {
         "texto_opcion": "`schema_of_variant(v:user.id)`",
         "es_correcta": false,
         "explicacion": "Returns the schema of the value as a string (e.g. `BIGINT`), not the value itself."
-      },
-      {
-        "texto_opcion": "`v:user.id::int` or `variant_get(v, '$.user.id', 'int')`",
-        "es_correcta": true,
-        "explicacion": "The `:` operator extracts a VARIANT path and `::` casts the result."
       }
     ],
     "tags": [
@@ -71,9 +71,9 @@
     "pregunta": "Some rows store `price` as a string such as `\"N/A\"`. Which call returns NULL instead of failing the query when the cast is impossible?",
     "opciones": [
       {
-        "texto_opcion": "`CAST(v:price AS DECIMAL(10,2))`",
+        "texto_opcion": "`variant_get(v, '$.price', 'decimal(10,2)')`",
         "es_correcta": false,
-        "explicacion": "A regular cast also errors on values that cannot be converted."
+        "explicacion": "Fails when the value cannot be cast."
       },
       {
         "texto_opcion": "`try_variant_get(v, '$.price', 'decimal(10,2)')`",
@@ -81,9 +81,9 @@
         "explicacion": "The `try_` variant returns NULL for values that cannot be cast."
       },
       {
-        "texto_opcion": "`variant_get(v, '$.price', 'decimal(10,2)')`",
+        "texto_opcion": "`CAST(v:price AS DECIMAL(10,2))`",
         "es_correcta": false,
-        "explicacion": "Fails when the value cannot be cast."
+        "explicacion": "A regular cast also errors on values that cannot be converted."
       },
       {
         "texto_opcion": "`COALESCE(variant_get(v, '$.price', 'decimal(10,2)'), NULL)`",
@@ -105,24 +105,24 @@
     "pregunta": "An Auto Loader stream ingests JSON whose schema changes daily. The team wants to avoid schema-evolution restarts and store each record whole as VARIANT. Which option supports this?",
     "opciones": [
       {
-        "texto_opcion": "`cloudFiles.inferColumnTypes = true`",
-        "es_correcta": false,
-        "explicacion": "Still produces typed columns that evolve."
-      },
-      {
         "texto_opcion": "`cloudFiles.format = variant`",
         "es_correcta": false,
         "explicacion": "There is no `variant` file format."
       },
       {
-        "texto_opcion": "`cloudFiles.schemaEvolutionMode = rescue`",
-        "es_correcta": false,
-        "explicacion": "Rescue keeps the schema fixed and puts new fields into `_rescued_data`."
-      },
-      {
         "texto_opcion": "`.option('singleVariantColumn', 'data')`",
         "es_correcta": true,
         "explicacion": "Each record is ingested into one VARIANT column, so new fields require no schema change."
+      },
+      {
+        "texto_opcion": "`cloudFiles.inferColumnTypes = true`",
+        "es_correcta": false,
+        "explicacion": "Still produces typed columns that evolve."
+      },
+      {
+        "texto_opcion": "`cloudFiles.schemaEvolutionMode = rescue`",
+        "es_correcta": false,
+        "explicacion": "Rescue keeps the schema fixed and puts new fields into `_rescued_data`."
       }
     ],
     "tags": [
@@ -138,16 +138,6 @@
     "pregunta": "A VARIANT column `raw` holds partner records with top-level keys that contain special characters, such as `zip code` and `fb:testid`. An analyst needs the value of the `zip code` field in a SQL query. Which expression returns it?",
     "opciones": [
       {
-        "texto_opcion": "`raw:['zip code']`",
-        "es_correcta": true,
-        "explicacion": "Enclosing the field name in single quotes inside square brackets escapes special characters such as spaces, periods and colons; Databricks recommends this syntax for any field name with special characters."
-      },
-      {
-        "texto_opcion": "`raw:zip_code`",
-        "es_correcta": false,
-        "explicacion": "Variant paths match field names exactly, so `zip_code` refers to a different key and returns NULL."
-      },
-      {
         "texto_opcion": "`raw:zip.code`",
         "es_correcta": false,
         "explicacion": "The period navigates into a nested field, so this looks for a `code` field inside a `zip` object."
@@ -156,6 +146,16 @@
         "texto_opcion": "`get_json_object(raw, '$.zip code')`",
         "es_correcta": false,
         "explicacion": "get_json_object is the function for JSON strings; VARIANT fields are read with the `:` path syntax or variant_get."
+      },
+      {
+        "texto_opcion": "`raw:zip_code`",
+        "es_correcta": false,
+        "explicacion": "Variant paths match field names exactly, so `zip_code` refers to a different key and returns NULL."
+      },
+      {
+        "texto_opcion": "`raw:['zip code']`",
+        "es_correcta": true,
+        "explicacion": "Enclosing the field name in single quotes inside square brackets escapes special characters such as spaces, periods and colons; Databricks recommends this syntax for any field name with special characters."
       }
     ],
     "tags": [
@@ -173,6 +173,11 @@
     "pregunta": "A team migrates a bronze table from a JSON STRING column `payload` to a VARIANT column `v` created with `parse_json(payload)`. After the switch, a dashboard query `SELECT v:UserId FROM events` returns NULL for every row, although the old query `SELECT payload:UserId FROM events` returned values. The JSON documents contain the key `userId`.\n\nWhat explains the difference?",
     "opciones": [
       {
+        "texto_opcion": "The colon operator works only on STRING columns; VARIANT columns must be queried with `get_json_object`",
+        "es_correcta": false,
+        "explicacion": "The colon operator accepts VARIANT expressions as well as JSON strings."
+      },
+      {
         "texto_opcion": "`parse_json` stores top-level keys under a `$` root, so the path must be written as `v:$.UserId`",
         "es_correcta": false,
         "explicacion": "Colon-path syntax on a variant is v:field; the $ root is used in variant_get path strings, and the case mismatch would remain."
@@ -186,11 +191,6 @@
         "texto_opcion": "`parse_json` lowercases every key when it encodes the variant, so the path must be written entirely in lowercase",
         "es_correcta": false,
         "explicacion": "parse_json preserves key names; the issue is that variant matches paths case-sensitively."
-      },
-      {
-        "texto_opcion": "The colon operator works only on STRING columns; VARIANT columns must be queried with `get_json_object`",
-        "es_correcta": false,
-        "explicacion": "The colon operator accepts VARIANT expressions as well as JSON strings."
       }
     ],
     "tags": [
@@ -208,16 +208,6 @@
     "pregunta": "Order events are stored in a VARIANT column `v`. Each event has an `items` array, and analysts want the `sku` of the first item in every order.\n\nWhich expression returns it?",
     "opciones": [
       {
-        "texto_opcion": "`v:items[0].sku`",
-        "es_correcta": true,
-        "explicacion": "Variant path syntax uses `:` for the top-level field, `[n]` for 0-based array indexes, and `.` for nested fields."
-      },
-      {
-        "texto_opcion": "`v:items[1].sku`",
-        "es_correcta": false,
-        "explicacion": "Variant array indexes are 0-based, so `[1]` returns the second item."
-      },
-      {
         "texto_opcion": "`v.items[0].sku`",
         "es_correcta": false,
         "explicacion": "Dot notation directly on the column treats `v` like a STRUCT; fields inside a VARIANT start with the `:` operator."
@@ -226,6 +216,16 @@
         "texto_opcion": "`v:items[*].sku`",
         "es_correcta": false,
         "explicacion": "The `[*]` wildcard is not supported for variant paths."
+      },
+      {
+        "texto_opcion": "`v:items[1].sku`",
+        "es_correcta": false,
+        "explicacion": "Variant array indexes are 0-based, so `[1]` returns the second item."
+      },
+      {
+        "texto_opcion": "`v:items[0].sku`",
+        "es_correcta": true,
+        "explicacion": "Variant path syntax uses `:` for the top-level field, `[n]` for 0-based array indexes, and `.` for nested fields."
       }
     ],
     "tags": [
@@ -243,6 +243,11 @@
     "pregunta": "A team stores two kinds of semi-structured data. Device telemetry has a small, stable, well-known schema and is read heavily by BI. Partner webhook payloads change shape every week.\n\nWhich storage design follows Databricks guidance?",
     "opciones": [
       {
+        "texto_opcion": "STRUCT for both, evolving the webhook schema with ALTER TABLE every week.",
+        "es_correcta": false,
+        "explicacion": "Structs enforce the schema on write and are less flexible for frequent schema evolution, which creates weekly maintenance."
+      },
+      {
         "texto_opcion": "STRUCT columns for the telemetry and a VARIANT column for the webhook payloads.",
         "es_correcta": true,
         "explicacion": "Structs suit well-known schemas with validated data and give the best read performance; VARIANT suits flexible, changing schemas with optimized encoding."
@@ -251,11 +256,6 @@
         "texto_opcion": "VARIANT for both, because VARIANT always outperforms STRUCT on reads.",
         "es_correcta": false,
         "explicacion": "Databricks notes that data with well-known schemas can still benefit from structs, which give the best read performance."
-      },
-      {
-        "texto_opcion": "STRUCT for both, evolving the webhook schema with ALTER TABLE every week.",
-        "es_correcta": false,
-        "explicacion": "Structs enforce the schema on write and are less flexible for frequent schema evolution, which creates weekly maintenance."
       },
       {
         "texto_opcion": "JSON strings for both, because strings have the best read performance.",
@@ -283,14 +283,14 @@
         "explicacion": "try_parse_json returns NULL instead of raising an error when parsing fails, so bad rows can be identified and routed."
       },
       {
-        "texto_opcion": "Keep `parse_json(raw)` and wrap the job in a retry policy so the failure clears on the next attempt.",
-        "es_correcta": false,
-        "explicacion": "The same malformed record fails parse_json on every retry; retries do not change the data."
-      },
-      {
         "texto_opcion": "Use `variant_get(parse_json(raw), '$', 'string')` so invalid documents become NULL.",
         "es_correcta": false,
         "explicacion": "parse_json is still evaluated first and raises the error; variant_get does not catch parsing failures."
+      },
+      {
+        "texto_opcion": "Keep `parse_json(raw)` and wrap the job in a retry policy so the failure clears on the next attempt.",
+        "es_correcta": false,
+        "explicacion": "The same malformed record fails parse_json on every retry; retries do not change the data."
       },
       {
         "texto_opcion": "Store `raw` as STRING forever and never convert it, since VARIANT cannot represent malformed rows.",
@@ -314,24 +314,24 @@
     "pregunta": "An analyst runs the following on a table whose `v` column is VARIANT:\n\n```sql\nSELECT v:country AS country, count(*) AS n\nFROM bronze.events\nGROUP BY v:country\n```\n\nThe statement fails. Which rewrite fixes it while keeping one row per country?",
     "opciones": [
       {
-        "texto_opcion": "Replace `GROUP BY` with `SELECT DISTINCT v:country` and count in a separate subquery",
-        "es_correcta": false,
-        "explicacion": "DISTINCT is also not supported on variant values."
-      },
-      {
         "texto_opcion": "Cast the value to a primitive type, e.g. `GROUP BY v:country::string`, and select the same expression",
         "es_correcta": true,
         "explicacion": "The colon operator on a variant returns VARIANT, and the VARIANT type cannot be used for grouping; casting to STRING produces a groupable column."
       },
       {
-        "texto_opcion": "Use `GROUP BY ALL`, which automatically converts variant expressions to their inferred schema types",
+        "texto_opcion": "Replace `GROUP BY` with `SELECT DISTINCT v:country` and count in a separate subquery",
         "es_correcta": false,
-        "explicacion": "GROUP BY ALL only expands the grouping expressions; the expression is still VARIANT and cannot be grouped."
+        "explicacion": "DISTINCT is also not supported on variant values."
       },
       {
         "texto_opcion": "Add `ORDER BY v:country` so that Spark sorts the variant values before grouping them",
         "es_correcta": false,
         "explicacion": "Ordering is also unsupported for the VARIANT type."
+      },
+      {
+        "texto_opcion": "Use `GROUP BY ALL`, which automatically converts variant expressions to their inferred schema types",
+        "es_correcta": false,
+        "explicacion": "GROUP BY ALL only expands the grouping expressions; the expression is still VARIANT and cannot be grouped."
       }
     ],
     "tags": [
@@ -349,9 +349,9 @@
     "pregunta": "A 20 TB table stores each event as a single VARIANT column `v`. Almost every query filters on `v:tenant_id` and `v:event_date`, and scans are slow. The team wants to apply liquid clustering on those fields while keeping the full payload flexible.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "Run `ALTER TABLE ... CLUSTER BY (v:tenant_id, v:event_date)` to cluster directly on the variant paths",
+        "texto_opcion": "Partition the table by `v`, because partitioning by semi-structured columns gives the same benefit as clustering",
         "es_correcta": false,
-        "explicacion": "Clustering keys must be columns; variant fields cannot serve as clustering keys without being extracted."
+        "explicacion": "VARIANT columns cannot be used for partitions either."
       },
       {
         "texto_opcion": "Run `ALTER TABLE ... CLUSTER BY (v)` so that liquid clustering indexes every field inside the variant",
@@ -359,14 +359,14 @@
         "explicacion": "A VARIANT column cannot be used as a clustering key."
       },
       {
-        "texto_opcion": "Partition the table by `v`, because partitioning by semi-structured columns gives the same benefit as clustering",
-        "es_correcta": false,
-        "explicacion": "VARIANT columns cannot be used for partitions either."
-      },
-      {
         "texto_opcion": "Extract `tenant_id` and `event_date` into typed columns, keep `v` as is, and cluster by the new columns",
         "es_correcta": true,
         "explicacion": "Databricks recommends extracting frequently queried fields into non-variant columns, and VARIANT columns cannot be clustering keys."
+      },
+      {
+        "texto_opcion": "Run `ALTER TABLE ... CLUSTER BY (v:tenant_id, v:event_date)` to cluster directly on the variant paths",
+        "es_correcta": false,
+        "explicacion": "Clustering keys must be columns; variant fields cannot serve as clustering keys without being extracted."
       }
     ],
     "tags": [
@@ -389,9 +389,9 @@
         "explicacion": "schema_of_variant_agg returns the combined schema of all variants in a group, merging the fields seen across rows."
       },
       {
-        "texto_opcion": "`SELECT schema_of_variant(v) FROM bronze.devices`",
+        "texto_opcion": "`SELECT schema_of_json(v) FROM bronze.devices`",
         "es_correcta": false,
-        "explicacion": "schema_of_variant returns one schema per row, so the engineer would have to merge thousands of results manually."
+        "explicacion": "schema_of_json infers the schema of a JSON string literal, not the combined schema of a VARIANT column."
       },
       {
         "texto_opcion": "`DESCRIBE TABLE bronze.devices`",
@@ -399,9 +399,9 @@
         "explicacion": "DESCRIBE only shows that `v` is of type VARIANT; it does not show the fields inside it."
       },
       {
-        "texto_opcion": "`SELECT schema_of_json(v) FROM bronze.devices`",
+        "texto_opcion": "`SELECT schema_of_variant(v) FROM bronze.devices`",
         "es_correcta": false,
-        "explicacion": "schema_of_json infers the schema of a JSON string literal, not the combined schema of a VARIANT column."
+        "explicacion": "schema_of_variant returns one schema per row, so the engineer would have to merge thousands of results manually."
       }
     ],
     "tags": [
@@ -424,11 +424,6 @@
         "explicacion": "Schema hints can declare a single field as VARIANT while Auto Loader infers the remaining columns with standard rules."
       },
       {
-        "texto_opcion": "Set `singleVariantColumn` so the whole record, including the stable fields, lands in one VARIANT column.",
-        "es_correcta": false,
-        "explicacion": "That stores everything as VARIANT, losing the typed columns the team wants for the stable fields."
-      },
-      {
         "texto_opcion": "Set `cloudFiles.schemaEvolutionMode` to `none` so changes to `address` are ignored.",
         "es_correcta": false,
         "explicacion": "Ignoring new fields silently drops changes in `address` instead of storing them flexibly."
@@ -437,6 +432,11 @@
         "texto_opcion": "Convert the files to Parquet before ingestion so `address` gets a fixed schema.",
         "es_correcta": false,
         "explicacion": "A fixed schema does not handle a frequently changing object and adds a manual conversion step."
+      },
+      {
+        "texto_opcion": "Set `singleVariantColumn` so the whole record, including the stable fields, lands in one VARIANT column.",
+        "es_correcta": false,
+        "explicacion": "That stores everything as VARIANT, losing the typed columns the team wants for the stable fields."
       }
     ],
     "tags": [
@@ -453,14 +453,14 @@
     "pregunta": "A gold job must send events stored in a VARIANT column `v` to an external REST API that accepts only JSON text.\n\nWhich function converts the VARIANT value back to a JSON string?",
     "opciones": [
       {
-        "texto_opcion": "`to_json(v)`",
-        "es_correcta": true,
-        "explicacion": "to_json casts VARIANT values to JSON strings; it is the logical inverse of parse_json."
-      },
-      {
         "texto_opcion": "`parse_json(v)`",
         "es_correcta": false,
         "explicacion": "parse_json converts a JSON string into VARIANT, the opposite direction."
+      },
+      {
+        "texto_opcion": "`to_json(v)`",
+        "es_correcta": true,
+        "explicacion": "to_json casts VARIANT values to JSON strings; it is the logical inverse of parse_json."
       },
       {
         "texto_opcion": "`schema_of_variant(v)`",
@@ -488,24 +488,24 @@
     "pregunta": "An existing Delta table `bronze.raw_events` has only STRING columns. The team wants to add a VARIANT column, and the table is also read by an external, non-Databricks Delta Lake client.\n\nWhat must they consider?",
     "opciones": [
       {
-        "texto_opcion": "VARIANT support must be enabled on the table, which upgrades its protocol and may affect external readers.",
-        "es_correcta": true,
-        "explicacion": "Delta tables require VARIANT support to be enabled explicitly (`delta.feature.variantType`), and enabling it upgrades the writer protocol."
-      },
-      {
         "texto_opcion": "Nothing; every Delta table accepts VARIANT columns without any protocol change, so external clients are unaffected.",
         "es_correcta": false,
         "explicacion": "For Delta Lake tables, VARIANT support must be enabled explicitly and changes the protocol."
       },
       {
-        "texto_opcion": "VARIANT columns can only be added to external tables, never to managed Unity Catalog tables.",
-        "es_correcta": false,
-        "explicacion": "Managed Delta tables support VARIANT; the requirement is enabling the table feature, not the table type."
+        "texto_opcion": "VARIANT support must be enabled on the table, which upgrades its protocol and may affect external readers.",
+        "es_correcta": true,
+        "explicacion": "Delta tables require VARIANT support to be enabled explicitly (`delta.feature.variantType`), and enabling it upgrades the writer protocol."
       },
       {
         "texto_opcion": "The table must be partitioned by the new VARIANT column first.",
         "es_correcta": false,
         "explicacion": "VARIANT columns cannot be used as partition keys."
+      },
+      {
+        "texto_opcion": "VARIANT columns can only be added to external tables, never to managed Unity Catalog tables.",
+        "es_correcta": false,
+        "explicacion": "Managed Delta tables support VARIANT; the requirement is enabling the table feature, not the table type."
       }
     ],
     "tags": [
@@ -523,6 +523,11 @@
     "pregunta": "A PySpark silver job reads a table with a VARIANT column `v` and needs `device.id` as a STRING column.\n\nWhich DataFrame expression should the engineer use?",
     "opciones": [
       {
+        "texto_opcion": "`col(\"v\").getField(\"device\").getField(\"id\")`",
+        "es_correcta": false,
+        "explicacion": "getField navigates STRUCT columns, not fields inside a VARIANT."
+      },
+      {
         "texto_opcion": "`variant_get(col(\"v\"), \"$.device.id\", \"string\")`",
         "es_correcta": true,
         "explicacion": "variant_get takes the column, a JSON path starting with `$`, and the target type, and returns the typed value."
@@ -531,11 +536,6 @@
         "texto_opcion": "`get_json_object(col(\"v\"), \"$.device.id\")`",
         "es_correcta": false,
         "explicacion": "get_json_object is the function for JSON strings; for VARIANT columns the corresponding function is variant_get."
-      },
-      {
-        "texto_opcion": "`col(\"v\").getField(\"device\").getField(\"id\")`",
-        "es_correcta": false,
-        "explicacion": "getField navigates STRUCT columns, not fields inside a VARIANT."
       },
       {
         "texto_opcion": "`from_json(col(\"v\"), \"device STRING\")`",
@@ -558,24 +558,24 @@
     "pregunta": "A streaming job reads JSON messages from Kafka. Producers add fields frequently, and the team wants the bronze table to store each message payload as VARIANT so that the stream is not affected by schema changes.\n\n```python\n(spark.readStream.format(\"kafka\")\n   .option(\"subscribe\", \"orders\").load()\n   .select(col(\"key\").cast(\"string\"), ______)\n   .writeStream.option(\"checkpointLocation\", cp).toTable(\"bronze.orders\"))\n```\n\nWhich expression completes the code?",
     "opciones": [
       {
-        "texto_opcion": "`col(\"value\").cast(\"variant\")`, which decodes the binary payload as JSON automatically",
-        "es_correcta": false,
-        "explicacion": "Casting the binary value does not parse it as JSON; parse_json is the documented way to create VARIANT from JSON text."
-      },
-      {
-        "texto_opcion": "`parse_json(col(\"value\").cast(\"string\"))`",
-        "es_correcta": true,
-        "explicacion": "The Kafka value is binary; casting it to string and calling parse_json encodes the payload as VARIANT, as in the documented Kafka example."
-      },
-      {
         "texto_opcion": "`from_json(col(\"value\").cast(\"string\"), schema_of_variant(col(\"value\")))`",
         "es_correcta": false,
         "explicacion": "schema_of_variant requires a VARIANT input and from_json with a fixed schema reintroduces the schema dependency."
       },
       {
+        "texto_opcion": "`col(\"value\").cast(\"variant\")`, which decodes the binary payload as JSON automatically",
+        "es_correcta": false,
+        "explicacion": "Casting the binary value does not parse it as JSON; parse_json is the documented way to create VARIANT from JSON text."
+      },
+      {
         "texto_opcion": "`parse_json(col(\"value\"))` without a cast, because parse_json accepts the binary Kafka value directly",
         "es_correcta": false,
         "explicacion": "parse_json takes a JSON string; the documented pattern casts the binary value to string first."
+      },
+      {
+        "texto_opcion": "`parse_json(col(\"value\").cast(\"string\"))`",
+        "es_correcta": true,
+        "explicacion": "The Kafka value is binary; casting it to string and calling parse_json encodes the payload as VARIANT, as in the documented Kafka example."
       }
     ],
     "tags": [
@@ -597,9 +597,9 @@
         "explicacion": "Variant values can be cast to complex types with cast or the :: operator, as shown in the variant casting examples."
       },
       {
-        "texto_opcion": "`variant_get(raw, 'store.bicycle', 'STRUCT')` with a generic STRUCT type argument",
+        "texto_opcion": "`from_json(raw:store.bicycle, 'price DOUBLE, color STRING')`",
         "es_correcta": false,
-        "explicacion": "The path must be a JSON path such as $.store.bicycle and the type must be a full type definition."
+        "explicacion": "from_json parses JSON strings; the documented way to convert a VARIANT to a typed struct is cast or ::."
       },
       {
         "texto_opcion": "`to_variant_object(raw:store.bicycle)` followed by `AS STRUCT<price DOUBLE, color STRING>`",
@@ -607,9 +607,9 @@
         "explicacion": "to_variant_object converts STRUCT or MAP values into VARIANT, the opposite direction."
       },
       {
-        "texto_opcion": "`from_json(raw:store.bicycle, 'price DOUBLE, color STRING')`",
+        "texto_opcion": "`variant_get(raw, 'store.bicycle', 'STRUCT')` with a generic STRUCT type argument",
         "es_correcta": false,
-        "explicacion": "from_json parses JSON strings; the documented way to convert a VARIANT to a typed struct is cast or ::."
+        "explicacion": "The path must be a JSON path such as $.store.bicycle and the type must be a full type definition."
       }
     ],
     "tags": [
@@ -661,24 +661,24 @@
     "pregunta": "Events stored in a VARIANT column `v` gained a `coupon` field last month. Older events do not have it. An analyst runs `SELECT v:coupon FROM events` over the whole history.\n\nWhat is returned for the older events?",
     "opciones": [
       {
-        "texto_opcion": "NULL, because a path that cannot be found returns NULL instead of an error.",
-        "es_correcta": true,
-        "explicacion": "Variant path extraction returns NULL when the path is not found, so schema changes over time do not break queries."
-      },
-      {
-        "texto_opcion": "The query fails because the field is not present in every row.",
-        "es_correcta": false,
-        "explicacion": "Missing paths do not raise errors; this flexibility is a main reason to use VARIANT."
-      },
-      {
         "texto_opcion": "An empty string, because VARIANT fills missing fields with defaults.",
         "es_correcta": false,
         "explicacion": "VARIANT does not fill defaults; a missing path yields NULL."
       },
       {
+        "texto_opcion": "NULL, because a path that cannot be found returns NULL instead of an error.",
+        "es_correcta": true,
+        "explicacion": "Variant path extraction returns NULL when the path is not found, so schema changes over time do not break queries."
+      },
+      {
         "texto_opcion": "The value from the nearest newer event, because VARIANT stores a shared schema.",
         "es_correcta": false,
         "explicacion": "Each VARIANT value is self-describing; values are never copied between rows."
+      },
+      {
+        "texto_opcion": "The query fails because the field is not present in every row.",
+        "es_correcta": false,
+        "explicacion": "Missing paths do not raise errors; this flexibility is a main reason to use VARIANT."
       }
     ],
     "tags": [
@@ -695,11 +695,6 @@
     "pregunta": "A VARIANT column `v` holds an `attributes` object whose keys vary by product (for example `color`, `size`, `voltage`). The team needs one row per attribute with its name and value.\n\nWhich query produces this?",
     "opciones": [
       {
-        "texto_opcion": "`SELECT p.id, a.key, a.value FROM products p, LATERAL variant_explode(p.v:attributes) AS a`",
-        "es_correcta": true,
-        "explicacion": "variant_explode flattens VARIANT objects and arrays and outputs `pos`, `key` and `value` columns; for an object, `key` holds the field name."
-      },
-      {
         "texto_opcion": "`SELECT p.id, a.key, a.value FROM products p, LATERAL explode(p.v:attributes) AS a(key, value)`",
         "es_correcta": false,
         "explicacion": "explode works on ARRAY and MAP types; VARIANT data is flattened with variant_explode."
@@ -713,6 +708,11 @@
         "texto_opcion": "`SELECT p.id, p.v:attributes.* FROM products p`",
         "es_correcta": false,
         "explicacion": "Star expansion is not a way to un-nest VARIANT object fields into rows."
+      },
+      {
+        "texto_opcion": "`SELECT p.id, a.key, a.value FROM products p, LATERAL variant_explode(p.v:attributes) AS a`",
+        "es_correcta": true,
+        "explicacion": "variant_explode flattens VARIANT objects and arrays and outputs `pos`, `key` and `value` columns; for an object, `key` holds the field name."
       }
     ],
     "tags": [
@@ -730,24 +730,24 @@
     "pregunta": "A VARIANT column `v` holds orders with a numeric `price` field. A gold query must return total revenue per day as a DECIMAL.\n\nWhich expression should the aggregation use?",
     "opciones": [
       {
-        "texto_opcion": "`SUM(v:price::DECIMAL(10,2))`",
-        "es_correcta": true,
-        "explicacion": "Path extraction returns a VARIANT value; casting it with `::` to a numeric type lets standard aggregation work."
-      },
-      {
-        "texto_opcion": "`SUM(v:price)`",
-        "es_correcta": false,
-        "explicacion": "The extracted value is VARIANT, which must be cast to a numeric type before numeric aggregation."
-      },
-      {
         "texto_opcion": "`SUM(schema_of_variant(v:price))`",
         "es_correcta": false,
         "explicacion": "schema_of_variant returns a type name string, not the price."
       },
       {
+        "texto_opcion": "`SUM(v:price::DECIMAL(10,2))`",
+        "es_correcta": true,
+        "explicacion": "Path extraction returns a VARIANT value; casting it with `::` to a numeric type lets standard aggregation work."
+      },
+      {
         "texto_opcion": "`SUM(to_json(v:price))`",
         "es_correcta": false,
         "explicacion": "to_json returns a STRING, so this does not produce a DECIMAL total."
+      },
+      {
+        "texto_opcion": "`SUM(v:price)`",
+        "es_correcta": false,
+        "explicacion": "The extracted value is VARIANT, which must be cast to a numeric type before numeric aggregation."
       }
     ],
     "tags": [

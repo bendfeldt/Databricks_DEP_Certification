@@ -8,6 +8,11 @@
         "explicacion": "AUTO CDC needs a target streaming table, KEYS, a SEQUENCE BY column for ordering, optional delete handling, and `STORED AS SCD TYPE 2` to keep history with `__START_AT`/`__END_AT` columns."
       },
       {
+        "texto_opcion": "```sql\nMERGE INTO dim_customers t USING customers_cdc s ON t.customer_id = s.customer_id\nWHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *;\n```",
+        "es_correcta": false,
+        "explicacion": "This overwrites rows (Type 1), ignores deletes and out-of-order events."
+      },
+      {
         "texto_opcion": "```sql\nCREATE OR REFRESH STREAMING TABLE dim_customers;\n\nCREATE FLOW customers_flow AS AUTO CDC INTO dim_customers\nFROM stream(customers_cdc)\nKEYS (customer_id)\nIGNORE NULL UPDATES\nAPPLY AS DELETE WHEN op = 'DELETE'\nCOLUMNS * EXCEPT (op)\nSTORED AS SCD TYPE 2;\n```",
         "es_correcta": false,
         "explicacion": "AUTO CDC requires `SEQUENCE BY` to order changes per key; without it the flow is invalid even though the other clauses are correct."
@@ -16,11 +21,6 @@
         "texto_opcion": "```sql\nCREATE MATERIALIZED VIEW dim_customers AS\nSELECT * EXCEPT (op) FROM customers_cdc\nWHERE op <> 'DELETE'\nQUALIFY row_number() OVER (PARTITION BY customer_id ORDER BY ts DESC) = 1;\n```",
         "es_correcta": false,
         "explicacion": "This keeps only the latest row per key (Type 1-like) and discards delete events; no history is kept."
-      },
-      {
-        "texto_opcion": "```sql\nMERGE INTO dim_customers t USING customers_cdc s ON t.customer_id = s.customer_id\nWHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *;\n```",
-        "es_correcta": false,
-        "explicacion": "This overwrites rows (Type 1), ignores deletes and out-of-order events."
       }
     ],
     "tags": [
@@ -42,6 +42,11 @@
         "explicacion": "AUTO CDC uses the SEQUENCE BY column to order changes per key, which handles out-of-order arrival."
       },
       {
+        "texto_opcion": "`PAID`, with a warning in the event log, because out-of-order events are applied but recorded for review",
+        "es_correcta": false,
+        "explicacion": "The older event is not applied over the newer state; there is no apply-then-warn behavior."
+      },
+      {
         "texto_opcion": "Neither; the update fails with a sequencing conflict because a lower `seq` arrived after a higher one for the key",
         "es_correcta": false,
         "explicacion": "Out-of-order arrival is expected CDC behavior and does not fail the update."
@@ -50,11 +55,6 @@
         "texto_opcion": "`PAID`, because SCD Type 1 applies events in arrival order and the last micro-batch processed for a key always wins",
         "es_correcta": false,
         "explicacion": "Arrival order is not used; the SEQUENCE BY value decides which change is the latest."
-      },
-      {
-        "texto_opcion": "`PAID`, with a warning in the event log, because out-of-order events are applied but recorded for review",
-        "es_correcta": false,
-        "explicacion": "The older event is not applied over the newer state; there is no apply-then-warn behavior."
       }
     ],
     "tags": [
@@ -70,14 +70,14 @@
     "pregunta": "A data engineer must keep only the latest state of each `id` in a Lakeflow pipeline target, applying deletes from a CDC source whose `op` column marks delete events. Which Python code meets the requirement?",
     "opciones": [
       {
-        "texto_opcion": "```python\ndp.create_streaming_table(\"target\")\ndp.create_auto_cdc_flow(\n    target=\"target\", source=\"source\", keys=[\"id\"],\n    sequence_by=col(\"ts\"),\n    apply_as_deletes=expr(\"op = 'DELETE'\"),\n    except_column_list=[\"op\"],\n    stored_as_scd_type=1)\n```",
-        "es_correcta": true,
-        "explicacion": "create_auto_cdc_flow with keys, sequence_by, apply_as_deletes and stored_as_scd_type=1 keeps only the current version of each key and removes deleted keys."
-      },
-      {
         "texto_opcion": "```python\ndp.create_streaming_table(\"target\")\ndp.create_auto_cdc_flow(\n    target=\"target\", source=\"source\", keys=[\"id\"],\n    sequence_by=col(\"ts\"),\n    apply_as_deletes=expr(\"op = 'DELETE'\"),\n    except_column_list=[\"op\"],\n    stored_as_scd_type=2)\n```",
         "es_correcta": false,
         "explicacion": "SCD Type 2 keeps every historical version of a key, so the target would not hold only the latest state."
+      },
+      {
+        "texto_opcion": "```python\ndp.create_streaming_table(\"target\")\ndp.create_auto_cdc_flow(\n    target=\"target\", source=\"source\", keys=[\"id\"],\n    sequence_by=col(\"ts\"),\n    apply_as_deletes=expr(\"op = 'DELETE'\"),\n    except_column_list=[\"op\"],\n    stored_as_scd_type=1)\n```",
+        "es_correcta": true,
+        "explicacion": "create_auto_cdc_flow with keys, sequence_by, apply_as_deletes and stored_as_scd_type=1 keeps only the current version of each key and removes deleted keys."
       },
       {
         "texto_opcion": "```python\n(spark.readStream.table(\"source\")\n  .writeStream.format(\"delta\")\n  .outputMode(\"append\")\n  .toTable(\"target\"))\n```",
@@ -105,6 +105,11 @@
     "pregunta": "In an SCD Type 2 AUTO CDC flow, updates that only change `last_login_ts` create too many history rows. The business only cares about history for `address` and `tier`. What should be configured?",
     "opciones": [
       {
+        "texto_opcion": "Set `track_history_column_list=['address', 'tier']` (SQL: `TRACK HISTORY ON address, tier`)",
+        "es_correcta": true,
+        "explicacion": "Changes to untracked columns update the current row in place instead of opening a new version."
+      },
+      {
         "texto_opcion": "Add `last_login_ts` to `KEYS` so each login is stored under its own key instead of a new version",
         "es_correcta": false,
         "explicacion": "That would make every login a new entity, worsening the problem."
@@ -113,11 +118,6 @@
         "texto_opcion": "Switch the flow to `STORED AS SCD TYPE 1` for all columns",
         "es_correcta": false,
         "explicacion": "Type 1 drops all history, including `address` and `tier`."
-      },
-      {
-        "texto_opcion": "Set `track_history_column_list=['address', 'tier']` (SQL: `TRACK HISTORY ON address, tier`)",
-        "es_correcta": true,
-        "explicacion": "Changes to untracked columns update the current row in place instead of opening a new version."
       },
       {
         "texto_opcion": "Set `track_history_except_column_list=['address', 'tier']` on the flow",
@@ -140,11 +140,6 @@
     "pregunta": "A source system cannot produce a change feed; it only delivers a full daily snapshot of a table. Which AUTO CDC capability lets you derive SCD history from it?",
     "opciones": [
       {
-        "texto_opcion": "Enable Change Data Feed with `delta.enableChangeDataFeed = true` on the incoming snapshot files",
-        "es_correcta": false,
-        "explicacion": "CDF is a Delta table feature; the source is not a Delta table producing changes."
-      },
-      {
         "texto_opcion": "AUTO CDC FROM SNAPSHOT (`create_auto_cdc_from_snapshot_flow`), diffing consecutive snapshots",
         "es_correcta": true,
         "explicacion": "Snapshot-based AUTO CDC computes the differences between snapshots and applies them as SCD Type 1 or 2."
@@ -153,6 +148,11 @@
         "texto_opcion": "`COPY INTO` the snapshots with `'mergeSchema' = 'true'` in `COPY_OPTIONS`",
         "es_correcta": false,
         "explicacion": "`COPY INTO` loads files idempotently; it does not compute changes between snapshots."
+      },
+      {
+        "texto_opcion": "Enable Change Data Feed with `delta.enableChangeDataFeed = true` on the incoming snapshot files",
+        "es_correcta": false,
+        "explicacion": "CDF is a Delta table feature; the source is not a Delta table producing changes."
       },
       {
         "texto_opcion": "A streaming table read with `outputMode('complete')` to rewrite each snapshot",
@@ -209,14 +209,14 @@
     "pregunta": "A CDC feed from an order system has an `event_ts` column with second precision. Several changes to the same `order_id` often share the same `event_ts`; the source also provides a monotonically increasing `log_position` that breaks ties. The SCD Type 1 target must always end with the latest change. Which `SEQUENCE BY` clause should the engineer use?",
     "opciones": [
       {
-        "texto_opcion": "`SEQUENCE BY event_ts, log_position`",
-        "es_correcta": false,
-        "explicacion": "SEQUENCE BY takes a single column or expression; multiple sequencing columns must be combined with a STRUCT."
-      },
-      {
         "texto_opcion": "`SEQUENCE BY STRUCT(event_ts, log_position)`",
         "es_correcta": true,
         "explicacion": "To sequence by several columns, combine them in a STRUCT; AUTO CDC orders by the first field and uses the next field to break ties."
+      },
+      {
+        "texto_opcion": "`SEQUENCE BY event_ts, log_position`",
+        "es_correcta": false,
+        "explicacion": "SEQUENCE BY takes a single column or expression; multiple sequencing columns must be combined with a STRUCT."
       },
       {
         "texto_opcion": "`SEQUENCE BY event_ts` with `KEYS (order_id, log_position)`",
@@ -243,6 +243,11 @@
     "pregunta": "A team applies CDC events to a silver table with hand-written `MERGE INTO` logic in `foreachBatch`. The code needs staging tables and window functions to handle deletes and events that arrive out of order, and it is hard to maintain. They are moving the logic into a Lakeflow pipeline. What should they use?",
     "opciones": [
       {
+        "texto_opcion": "Keep the `foreachBatch` MERGE but run it on serverless compute so ordering is guaranteed",
+        "es_correcta": false,
+        "explicacion": "Compute type does not change event ordering; the custom MERGE logic would still need its own sequencing and delete handling."
+      },
+      {
         "texto_opcion": "The AUTO CDC API (`AUTO CDC INTO` / `create_auto_cdc_flow`), declaring keys, a sequencing column and the SCD type",
         "es_correcta": true,
         "explicacion": "AUTO CDC replaces custom MERGE logic: it applies inserts, updates and deletes per key and uses SEQUENCE BY to handle out-of-order events automatically."
@@ -256,11 +261,6 @@
         "texto_opcion": "An append flow into a streaming table, because streaming tables merge rows by key automatically",
         "es_correcta": false,
         "explicacion": "Append flows only append rows; streaming tables do not upsert by key unless an AUTO CDC flow writes to them."
-      },
-      {
-        "texto_opcion": "Keep the `foreachBatch` MERGE but run it on serverless compute so ordering is guaranteed",
-        "es_correcta": false,
-        "explicacion": "Compute type does not change event ordering; the custom MERGE logic would still need its own sequencing and delete handling."
       }
     ],
     "tags": [
@@ -277,16 +277,6 @@
     "pregunta": "Finance reports must show each order with the customer tier that was valid on the order date, even if the customer's tier has changed since. Customer changes arrive as a CDC feed into a Lakeflow pipeline. How should the customer dimension be stored?",
     "opciones": [
       {
-        "texto_opcion": "As an AUTO CDC target with SCD Type 2, so each tier change creates a new version with `__START_AT` and `__END_AT`",
-        "es_correcta": true,
-        "explicacion": "SCD Type 2 keeps every version with its validity period, which supports point-in-time reporting."
-      },
-      {
-        "texto_opcion": "As an AUTO CDC target with SCD Type 1, because it always holds the current tier for every customer",
-        "es_correcta": false,
-        "explicacion": "SCD Type 1 overwrites old values, so the tier at the time of an older order is lost."
-      },
-      {
         "texto_opcion": "As an AUTO CDC target with SCD Type 1, and use Delta time travel to read old tiers when needed",
         "es_correcta": false,
         "explicacion": "Time travel is limited by retention and VACUUM and is not a modelling approach for point-in-time joins; SCD Type 2 is the documented choice."
@@ -295,6 +285,16 @@
         "texto_opcion": "As a materialized view over the CDC feed that keeps only the latest record per customer",
         "es_correcta": false,
         "explicacion": "Keeping only the latest record discards previous tiers, just like SCD Type 1."
+      },
+      {
+        "texto_opcion": "As an AUTO CDC target with SCD Type 2, so each tier change creates a new version with `__START_AT` and `__END_AT`",
+        "es_correcta": true,
+        "explicacion": "SCD Type 2 keeps every version with its validity period, which supports point-in-time reporting."
+      },
+      {
+        "texto_opcion": "As an AUTO CDC target with SCD Type 1, because it always holds the current tier for every customer",
+        "es_correcta": false,
+        "explicacion": "SCD Type 1 overwrites old values, so the tier at the time of an older order is lost."
       }
     ],
     "tags": [
@@ -321,14 +321,14 @@
         "explicacion": "skipChangeCommits ignores transactions that modify or delete rows; the downstream would miss exactly the changes it needs."
       },
       {
-        "texto_opcion": "Convert the target to SCD Type 2 so that it becomes an append-only table",
-        "es_correcta": false,
-        "explicacion": "SCD Type 2 targets also update existing rows (closing versions), so they are not append-only either."
-      },
-      {
         "texto_opcion": "Define a materialized view on the table and read it as a stream",
         "es_correcta": false,
         "explicacion": "Materialized views are not streaming sources of row-level changes; a plain streaming read requires an append-only source."
+      },
+      {
+        "texto_opcion": "Convert the target to SCD Type 2 so that it becomes an append-only table",
+        "es_correcta": false,
+        "explicacion": "SCD Type 2 targets also update existing rows (closing versions), so they are not append-only either."
       }
     ],
     "tags": [
@@ -345,9 +345,9 @@
     "pregunta": "An AUTO CDC flow reads a CDC source whose `op` column contains `INSERT`, `UPDATE` or `DELETE`. After a run, keys that were deleted at the source still exist in the target, and their non-key columns contain NULLs. The flow defines `KEYS`, `SEQUENCE BY` and `COLUMNS * EXCEPT (op)`. What is missing?",
     "opciones": [
       {
-        "texto_opcion": "`APPLY AS DELETE WHEN op = 'DELETE'` (Python: `apply_as_deletes`)",
-        "es_correcta": true,
-        "explicacion": "Without APPLY AS DELETE WHEN, every event is treated as an upsert, so a delete record is applied as an update with NULL values."
+        "texto_opcion": "`TRACK HISTORY ON op`, so that each delete operation is recorded",
+        "es_correcta": false,
+        "explicacion": "TRACK HISTORY ON applies to SCD Type 2 history columns and does not turn events into deletes."
       },
       {
         "texto_opcion": "`IGNORE NULL UPDATES`, so that the NULL columns of delete events are skipped",
@@ -355,14 +355,14 @@
         "explicacion": "That keeps old values instead of NULLs, but the deleted keys would still remain in the target."
       },
       {
+        "texto_opcion": "`APPLY AS DELETE WHEN op = 'DELETE'` (Python: `apply_as_deletes`)",
+        "es_correcta": true,
+        "explicacion": "Without APPLY AS DELETE WHEN, every event is treated as an upsert, so a delete record is applied as an update with NULL values."
+      },
+      {
         "texto_opcion": "`STORED AS SCD TYPE 2`, because SCD Type 1 targets do not support deletes",
         "es_correcta": false,
         "explicacion": "SCD Type 1 supports deletes; the flow must still be told which events are deletes."
-      },
-      {
-        "texto_opcion": "`TRACK HISTORY ON op`, so that each delete operation is recorded",
-        "es_correcta": false,
-        "explicacion": "TRACK HISTORY ON applies to SCD Type 2 history columns and does not turn events into deletes."
       }
     ],
     "tags": [
@@ -379,24 +379,24 @@
     "pregunta": "The CDC source for an AUTO CDC flow contains the business columns plus two technical columns, `operation` and `sequenceNum`. The team does not want the technical columns to appear in the target table. What should be added to the flow?",
     "opciones": [
       {
-        "texto_opcion": "`COLUMNS * EXCEPT (operation, sequenceNum)` (Python: `except_column_list`)",
-        "es_correcta": true,
-        "explicacion": "The COLUMNS clause selects the target columns; EXCEPT excludes the listed columns, as in the documented examples."
-      },
-      {
         "texto_opcion": "`TRACK HISTORY ON * EXCEPT (operation, sequenceNum)`",
         "es_correcta": false,
         "explicacion": "TRACK HISTORY ON only controls which columns create new SCD Type 2 versions; the columns still appear in the target."
       },
       {
-        "texto_opcion": "`IGNORE NULL UPDATES` on the two columns",
-        "es_correcta": false,
-        "explicacion": "IGNORE NULL UPDATES controls how NULL values are applied, not which columns exist in the target."
-      },
-      {
         "texto_opcion": "Nothing; AUTO CDC drops the columns used in `SEQUENCE BY` and `APPLY AS DELETE WHEN` automatically",
         "es_correcta": false,
         "explicacion": "By default all source columns are included in the target unless COLUMNS limits them."
+      },
+      {
+        "texto_opcion": "`COLUMNS * EXCEPT (operation, sequenceNum)` (Python: `except_column_list`)",
+        "es_correcta": true,
+        "explicacion": "The COLUMNS clause selects the target columns; EXCEPT excludes the listed columns, as in the documented examples."
+      },
+      {
+        "texto_opcion": "`IGNORE NULL UPDATES` on the two columns",
+        "es_correcta": false,
+        "explicacion": "IGNORE NULL UPDATES controls how NULL values are applied, not which columns exist in the target."
       }
     ],
     "tags": [
@@ -418,11 +418,6 @@
         "explicacion": "In SCD Type 2 targets each version has `__START_AT` and `__END_AT`; active records have `__END_AT = null`, while deleted keys get an end value."
       },
       {
-        "texto_opcion": "`SELECT * FROM hr.silver.employees_hist WHERE __END_AT = __START_AT`",
-        "es_correcta": false,
-        "explicacion": "Equal start and end values do not identify current rows; current versions have a null `__END_AT`."
-      },
-      {
         "texto_opcion": "`SELECT * FROM hr.silver.employees_hist WHERE __IS_CURRENT = true`",
         "es_correcta": false,
         "explicacion": "AUTO CDC adds `__START_AT` and `__END_AT`, not an `__IS_CURRENT` flag."
@@ -431,6 +426,11 @@
         "texto_opcion": "`SELECT * FROM hr.silver.employees_hist WHERE __START_AT = (SELECT max(__START_AT) FROM hr.silver.employees_hist)`",
         "es_correcta": false,
         "explicacion": "This returns only rows that started at the single latest sequence value across the whole table, not the current row per employee."
+      },
+      {
+        "texto_opcion": "`SELECT * FROM hr.silver.employees_hist WHERE __END_AT = __START_AT`",
+        "es_correcta": false,
+        "explicacion": "Equal start and end values do not identify current rows; current versions have a null `__END_AT`."
       }
     ],
     "tags": [
@@ -446,14 +446,14 @@
     "pregunta": "In a Lakeflow pipeline SQL file, an engineer is writing an AUTO CDC flow for a new silver table `dim_product`. Which object must be declared as the target of the flow?",
     "opciones": [
       {
-        "texto_opcion": "A streaming table created with `CREATE OR REFRESH STREAMING TABLE dim_product`",
-        "es_correcta": true,
-        "explicacion": "AUTO CDC processing writes into a streaming table: you create the streaming table and then define the AUTO CDC flow into it."
-      },
-      {
         "texto_opcion": "A materialized view created with `CREATE MATERIALIZED VIEW dim_product`",
         "es_correcta": false,
         "explicacion": "Materialized views are defined by a query and refreshed; they are not targets of AUTO CDC flows."
+      },
+      {
+        "texto_opcion": "An external Delta table created outside the pipeline with `CREATE TABLE`",
+        "es_correcta": false,
+        "explicacion": "The documented pattern is a pipeline-managed streaming table as the target, not a table created outside the pipeline."
       },
       {
         "texto_opcion": "A temporary view, because AUTO CDC stores its state in the pipeline checkpoint",
@@ -461,9 +461,9 @@
         "explicacion": "Temporary views do not persist data; AUTO CDC needs a streaming table to store the applied changes."
       },
       {
-        "texto_opcion": "An external Delta table created outside the pipeline with `CREATE TABLE`",
-        "es_correcta": false,
-        "explicacion": "The documented pattern is a pipeline-managed streaming table as the target, not a table created outside the pipeline."
+        "texto_opcion": "A streaming table created with `CREATE OR REFRESH STREAMING TABLE dim_product`",
+        "es_correcta": true,
+        "explicacion": "AUTO CDC processing writes into a streaming table: you create the streaming table and then define the AUTO CDC flow into it."
       }
     ],
     "tags": [
@@ -485,9 +485,9 @@
         "explicacion": "KEYS is the column or combination of columns that uniquely identifies a row; with only order_id, all lines of an order map to the same target row."
       },
       {
-        "texto_opcion": "Change `SEQUENCE BY` to `line_no`, so each line is applied in order",
+        "texto_opcion": "Add `IGNORE NULL UPDATES`, so one line does not overwrite another",
         "es_correcta": false,
-        "explicacion": "SEQUENCE BY orders changes of the same key; it does not make different lines separate rows."
+        "explicacion": "IGNORE NULL UPDATES only skips NULL values; lines sharing a key would still overwrite each other."
       },
       {
         "texto_opcion": "Switch to SCD Type 2, so every line is kept as a separate version",
@@ -495,9 +495,9 @@
         "explicacion": "SCD Type 2 would store the lines as successive versions of one order, which is still wrong."
       },
       {
-        "texto_opcion": "Add `IGNORE NULL UPDATES`, so one line does not overwrite another",
+        "texto_opcion": "Change `SEQUENCE BY` to `line_no`, so each line is applied in order",
         "es_correcta": false,
-        "explicacion": "IGNORE NULL UPDATES only skips NULL values; lines sharing a key would still overwrite each other."
+        "explicacion": "SEQUENCE BY orders changes of the same key; it does not make different lines separate rows."
       }
     ],
     "tags": [
@@ -514,16 +514,6 @@
     "pregunta": "An AUTO CDC flow maintains an SCD Type 2 table of employees and applies deletes with `APPLY AS DELETE WHEN op = 'DELETE'`. An employee who had two versions is deleted at the source. What does the target show for that employee afterwards?",
     "opciones": [
       {
-        "texto_opcion": "Both versions remain, and the current version gets an `__END_AT` value, so no version is active",
-        "es_correcta": true,
-        "explicacion": "In SCD Type 2, a delete ends the active version; history is kept and no row has __END_AT = NULL for that key, as in the documented example."
-      },
-      {
-        "texto_opcion": "All rows for the employee are physically removed from the target, including the closed history version",
-        "es_correcta": false,
-        "explicacion": "SCD Type 2 keeps history; the documented example shows the deleted user's versions with an end value."
-      },
-      {
         "texto_opcion": "A third version is inserted with all non-key columns set to NULL and `__END_AT` left open",
         "es_correcta": false,
         "explicacion": "Delete events are not applied as upserts when APPLY AS DELETE WHEN is set."
@@ -532,6 +522,16 @@
         "texto_opcion": "Nothing changes, because SCD Type 2 targets keep the current version active and ignore delete events",
         "es_correcta": false,
         "explicacion": "Deletes are supported for SCD Type 2; they close the active version."
+      },
+      {
+        "texto_opcion": "Both versions remain, and the current version gets an `__END_AT` value, so no version is active",
+        "es_correcta": true,
+        "explicacion": "In SCD Type 2, a delete ends the active version; history is kept and no row has __END_AT = NULL for that key, as in the documented example."
+      },
+      {
+        "texto_opcion": "All rows for the employee are physically removed from the target, including the closed history version",
+        "es_correcta": false,
+        "explicacion": "SCD Type 2 keeps history; the documented example shows the deleted user's versions with an end value."
       }
     ],
     "tags": [
@@ -557,14 +557,14 @@
         "explicacion": "APPLY CHANGES is the older name of the same API and has the same requirements; the edition is the problem."
       },
       {
-        "texto_opcion": "AUTO CDC requires the target to be a materialized view on classic compute",
-        "es_correcta": false,
-        "explicacion": "AUTO CDC always targets a streaming table, on any compute."
-      },
-      {
         "texto_opcion": "AUTO CDC is supported only in SQL on classic compute",
         "es_correcta": false,
         "explicacion": "Both SQL and Python interfaces are supported; the edition is what blocks the flow."
+      },
+      {
+        "texto_opcion": "AUTO CDC requires the target to be a materialized view on classic compute",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC always targets a streaming table, on any compute."
       }
     ],
     "tags": [
@@ -585,14 +585,14 @@
         "explicacion": "Dropping the older change is what SCD Type 1 does. SCD Type 2 keeps every version and places the late change in its sequence position."
       },
       {
-        "texto_opcion": "`Tijuana` [2, 6), `Guadalajara` [6, 5) and `Mexicali` [5, null), because versions are opened in the order the events arrive",
-        "es_correcta": false,
-        "explicacion": "Arrival order is not used; versions are ordered by the SEQUENCE BY column, so the change with sequenceNum 6 stays current."
-      },
-      {
         "texto_opcion": "`Tijuana` [2, 5), `Mexicali` [5, 6) and `Guadalajara` [6, null), ordered by `sequenceNum` regardless of arrival order",
         "es_correcta": true,
         "explicacion": "SCD Type 2 creates a version per change with `__START_AT`/`__END_AT` taken from the sequencing column; the documented example shows exactly this history for user 125, with `__END_AT = null` marking the active row."
+      },
+      {
+        "texto_opcion": "`Tijuana` [2, 6), `Guadalajara` [6, 5) and `Mexicali` [5, null), because versions are opened in the order the events arrive",
+        "es_correcta": false,
+        "explicacion": "Arrival order is not used; versions are ordered by the SEQUENCE BY column, so the change with sequenceNum 6 stays current."
       },
       {
         "texto_opcion": "Only `Guadalajara` [6, null), because SCD Type 2 history starts from the newest version present when the flow first processes the key",
@@ -614,11 +614,6 @@
     "pregunta": "After a source system upgrade, an AUTO CDC update starts failing. Investigation shows that a small share of change records now have a `NULL` value in `seq`, the column used in `SEQUENCE BY seq`; all other columns look valid. The team must decide how to restore the pipeline quickly. Which statement is correct?",
     "opciones": [
       {
-        "texto_opcion": "NULL sequence values are treated as the lowest value, so the records are silently ignored as older changes",
-        "es_correcta": false,
-        "explicacion": "The docs list NULL sequencing values as unsupported; there is no documented lowest-value treatment."
-      },
-      {
         "texto_opcion": "Setting `ignore_null_updates = True` makes AUTO CDC skip records whose sequence value is NULL",
         "es_correcta": false,
         "explicacion": "`ignore_null_updates` concerns null data columns in updates, not the sequencing column."
@@ -627,6 +622,11 @@
         "texto_opcion": "NULL sequencing values are not supported, so those records must be fixed or filtered before reaching the flow",
         "es_correcta": true,
         "explicacion": "The documented limitation is that the sequencing column must be sortable and NULL sequencing values are not supported."
+      },
+      {
+        "texto_opcion": "NULL sequence values are treated as the lowest value, so the records are silently ignored as older changes",
+        "es_correcta": false,
+        "explicacion": "The docs list NULL sequencing values as unsupported; there is no documented lowest-value treatment."
       },
       {
         "texto_opcion": "NULL sequence values are allowed only for SCD Type 1, so switching the target from Type 2 to Type 1 resolves the failure",
@@ -648,24 +648,24 @@
     "pregunta": "A CDC feed lands in cloud storage and is read with Auto Loader into an AUTO CDC flow. Each record has `ingest_time` (when the file landed) and `commit_lsn` (the source database's log sequence number of the change). Files sometimes land out of order. Which column should be used in `SEQUENCE BY`?",
     "opciones": [
       {
-        "texto_opcion": "`commit_lsn`, because SEQUENCE BY must reflect the logical order of changes in the source",
-        "es_correcta": true,
-        "explicacion": "SEQUENCE BY specifies the logical order of CDC events in the source data, which is what lets AUTO CDC handle events that arrive out of order."
-      },
-      {
         "texto_opcion": "`ingest_time`, because AUTO CDC must apply events in the order they arrive",
         "es_correcta": false,
         "explicacion": "Arrival order is exactly what is unreliable here; using it would let late, older changes overwrite newer ones."
       },
       {
-        "texto_opcion": "Neither; Auto Loader guarantees file processing order, so no sequencing column is needed",
-        "es_correcta": false,
-        "explicacion": "Auto Loader does not guarantee file processing order, and SEQUENCE BY is required."
-      },
-      {
         "texto_opcion": "`current_timestamp()` added in the source view, to give every event a unique order",
         "es_correcta": false,
         "explicacion": "Processing time does not reflect when the change happened in the source, so out-of-order events would be applied incorrectly."
+      },
+      {
+        "texto_opcion": "`commit_lsn`, because SEQUENCE BY must reflect the logical order of changes in the source",
+        "es_correcta": true,
+        "explicacion": "SEQUENCE BY specifies the logical order of CDC events in the source data, which is what lets AUTO CDC handle events that arrive out of order."
+      },
+      {
+        "texto_opcion": "Neither; Auto Loader guarantees file processing order, so no sequencing column is needed",
+        "es_correcta": false,
+        "explicacion": "Auto Loader does not guarantee file processing order, and SEQUENCE BY is required."
       }
     ],
     "tags": [
@@ -682,6 +682,16 @@
     "pregunta": "A vendor delivers one full snapshot of a product catalog per day as a file. Products missing from a snapshot have been discontinued. The team configures `create_auto_cdc_from_snapshot_flow` with `stored_as_scd_type=2` and a `source` function that returns the next file and its date as version. What happens to a product present in Monday's snapshot but absent from Tuesday's?",
     "opciones": [
       {
+        "texto_opcion": "Nothing; snapshot processing only inserts and updates keys, and deletes require an explicit `apply_as_deletes` expression",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC FROM SNAPSHOT infers deletes from missing keys and has no `apply_as_deletes` parameter."
+      },
+      {
+        "texto_opcion": "Its current version is closed with Tuesday's version as `__END_AT`, recording the delete as history",
+        "es_correcta": true,
+        "explicacion": "Rows with keys present in the target but absent from the new snapshot are deleted; with SCD Type 2 the snapshot versions populate `__START_AT` and `__END_AT`, so the row is ended."
+      },
+      {
         "texto_opcion": "The update fails, because a snapshot must contain every key already present in the target",
         "es_correcta": false,
         "explicacion": "Missing keys are the documented delete signal, not an error."
@@ -690,16 +700,6 @@
         "texto_opcion": "The row is physically removed from the target, because SCD Type 2 history applies only to updated keys",
         "es_correcta": false,
         "explicacion": "With SCD Type 2, deleted keys keep their history and are ended, as the documented example shows for deleted user 1."
-      },
-      {
-        "texto_opcion": "Its current version is closed with Tuesday's version as `__END_AT`, recording the delete as history",
-        "es_correcta": true,
-        "explicacion": "Rows with keys present in the target but absent from the new snapshot are deleted; with SCD Type 2 the snapshot versions populate `__START_AT` and `__END_AT`, so the row is ended."
-      },
-      {
-        "texto_opcion": "Nothing; snapshot processing only inserts and updates keys, and deletes require an explicit `apply_as_deletes` expression",
-        "es_correcta": false,
-        "explicacion": "AUTO CDC FROM SNAPSHOT infers deletes from missing keys and has no `apply_as_deletes` parameter."
       }
     ],
     "tags": [
@@ -717,9 +717,9 @@
     "pregunta": "An existing Lakeflow pipeline uses `APPLY CHANGES INTO` statements written several years ago. A new engineer asks whether this code must be rewritten and what new CDC flows should use. Which statement is correct?",
     "opciones": [
       {
-        "texto_opcion": "`APPLY CHANGES` still works, but AUTO CDC replaces it with the same syntax and is recommended for new code",
-        "es_correcta": true,
-        "explicacion": "The AUTO CDC APIs replace the APPLY CHANGES APIs and have the same syntax; APPLY CHANGES remains available but AUTO CDC is recommended."
+        "texto_opcion": "AUTO CDC uses a different syntax and supports only SCD Type 2, so APPLY CHANGES is still required for SCD Type 1",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC has the same syntax and supports both SCD Type 1 and Type 2."
       },
       {
         "texto_opcion": "`APPLY CHANGES` no longer runs and must be replaced by `MERGE INTO` in a notebook task",
@@ -727,9 +727,9 @@
         "explicacion": "APPLY CHANGES is still available, and MERGE INTO is not the recommended replacement."
       },
       {
-        "texto_opcion": "AUTO CDC uses a different syntax and supports only SCD Type 2, so APPLY CHANGES is still required for SCD Type 1",
-        "es_correcta": false,
-        "explicacion": "AUTO CDC has the same syntax and supports both SCD Type 1 and Type 2."
+        "texto_opcion": "`APPLY CHANGES` still works, but AUTO CDC replaces it with the same syntax and is recommended for new code",
+        "es_correcta": true,
+        "explicacion": "The AUTO CDC APIs replace the APPLY CHANGES APIs and have the same syntax; APPLY CHANGES remains available but AUTO CDC is recommended."
       },
       {
         "texto_opcion": "New flows must use AUTO CDC FROM SNAPSHOT, which replaces APPLY CHANGES for change feeds",

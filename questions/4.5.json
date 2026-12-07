@@ -3,14 +3,14 @@
     "pregunta": "A team needs to compare per-task run durations of a nightly job over the last 8 months to show a quarter-over-quarter trend, using SQL and without building their own run-history archive.\n\nWhich source supports this?",
     "opciones": [
       {
+        "texto_opcion": "The Jobs API `runs/list` with `start_time_from` set to 8 months ago and `expand_tasks=true`",
+        "es_correcta": false,
+        "explicacion": "The Jobs UI and API only keep run history for 60 days, so runs from 8 months ago are no longer returned."
+      },
+      {
         "texto_opcion": "`system.query.history`, filtered on the job's `compute.job_id` and grouped by statement and week",
         "es_correcta": false,
         "explicacion": "Query history records SQL statements on warehouses and serverless compute, not task-level runs of notebook or pipeline tasks."
-      },
-      {
-        "texto_opcion": "`system.lakeflow.job_task_run_timeline`, joined to `system.lakeflow.job_tasks` for task metadata",
-        "es_correcta": true,
-        "explicacion": "The Lakeflow jobs system tables retain job and task run records for about a year (395 days), long enough for an 8-month trend, and are queryable with SQL."
       },
       {
         "texto_opcion": "The job's runs matrix view in the Jobs UI, scrolled back to the first run eight months ago",
@@ -18,9 +18,9 @@
         "explicacion": "The UI is backed by the same 60-day run history, so older runs are not available, and it offers no SQL access."
       },
       {
-        "texto_opcion": "The Jobs API `runs/list` with `start_time_from` set to 8 months ago and `expand_tasks=true`",
-        "es_correcta": false,
-        "explicacion": "The Jobs UI and API only keep run history for 60 days, so runs from 8 months ago are no longer returned."
+        "texto_opcion": "`system.lakeflow.job_task_run_timeline`, joined to `system.lakeflow.job_tasks` for task metadata",
+        "es_correcta": true,
+        "explicacion": "The Lakeflow jobs system tables retain job and task run records for about a year (395 days), long enough for an 8-month trend, and are queryable with SQL."
       }
     ],
     "tags": [
@@ -42,14 +42,14 @@
         "explicacion": "Audit logs record actions by identities, not per-task durations across runs."
       },
       {
-        "texto_opcion": "The job's run history matrix, showing each task's status and duration across runs",
-        "es_correcta": true,
-        "explicacion": "The matrix view on the job's Runs tab shows a history of runs including each task's status and duration, so trends and repeated failures stand out."
-      },
-      {
         "texto_opcion": "The notebook revision history for each task's notebook, comparing versions used in recent runs",
         "es_correcta": false,
         "explicacion": "Notebook revisions show code versions, not run durations or failures."
+      },
+      {
+        "texto_opcion": "The job's run history matrix, showing each task's status and duration across runs",
+        "es_correcta": true,
+        "explicacion": "The matrix view on the job's Runs tab shows a history of runs including each task's status and duration, so trends and repeated failures stand out."
       },
       {
         "texto_opcion": "The cluster event log of the job cluster used by the most recent run",
@@ -70,14 +70,9 @@
     "pregunta": "A nightly job's `validate` task failed. An external incident tool already has the task run's ID and needs to fetch the error message and any value returned with `dbutils.notebook.exit`. Which Jobs API endpoint should it call?",
     "opciones": [
       {
-        "texto_opcion": "`jobs/runs/get` with the parent job run's `run_id`",
+        "texto_opcion": "`jobs/reset` with the job's `job_id`",
         "es_correcta": false,
-        "explicacion": "Returns run metadata and task states, not the task output or notebook exit value."
-      },
-      {
-        "texto_opcion": "`jobs/runs/get-output` with the task's `run_id`",
-        "es_correcta": true,
-        "explicacion": "Returns the task output, including the error, error trace, and notebook exit value."
+        "explicacion": "`jobs/reset` overwrites job settings; it does not read run output."
       },
       {
         "texto_opcion": "`jobs/runs/list` with `expand_tasks=true`",
@@ -85,9 +80,14 @@
         "explicacion": "`runs/list` lists runs and their task states, without task outputs."
       },
       {
-        "texto_opcion": "`jobs/reset` with the job's `job_id`",
+        "texto_opcion": "`jobs/runs/get-output` with the task's `run_id`",
+        "es_correcta": true,
+        "explicacion": "Returns the task output, including the error, error trace, and notebook exit value."
+      },
+      {
+        "texto_opcion": "`jobs/runs/get` with the parent job run's `run_id`",
         "es_correcta": false,
-        "explicacion": "`jobs/reset` overwrites job settings; it does not read run output."
+        "explicacion": "Returns run metadata and task states, not the task output or notebook exit value."
       }
     ],
     "tags": [
@@ -103,24 +103,24 @@
     "pregunta": "A job usually takes 20 minutes. If a run takes more than 45 minutes, on-call must be notified, but the run must be allowed to continue.\n\nWhat should the engineer configure?",
     "opciones": [
       {
-        "texto_opcion": "A 45-minute Warning value on the Run duration threshold, with a Duration warning notification",
-        "es_correcta": true,
-        "explicacion": "The Warning field sets the expected completion time; exceeding it triggers an event used for Duration warning notifications, without stopping the run."
-      },
-      {
         "texto_opcion": "A 45-minute Timeout on the job, with a Failure notification that pages the on-call engineer",
         "es_correcta": false,
         "explicacion": "A timeout stops the run and marks it Timed Out, which the requirement forbids."
       },
       {
-        "texto_opcion": "Maximum concurrent runs set to 1, with Start and Failure notifications sent to on-call",
-        "es_correcta": false,
-        "explicacion": "Concurrency limits do not detect slow runs; no failure occurs, so no notification is sent."
-      },
-      {
         "texto_opcion": "Task retries with retry on timeout enabled",
         "es_correcta": false,
         "explicacion": "Retries apply to failures or timeouts, neither of which happens here."
+      },
+      {
+        "texto_opcion": "A 45-minute Warning value on the Run duration threshold, with a Duration warning notification",
+        "es_correcta": true,
+        "explicacion": "The Warning field sets the expected completion time; exceeding it triggers an event used for Duration warning notifications, without stopping the run."
+      },
+      {
+        "texto_opcion": "Maximum concurrent runs set to 1, with Start and Failure notifications sent to on-call",
+        "es_correcta": false,
+        "explicacion": "Concurrency limits do not detect slow runs; no failure occurs, so no notification is sent."
       }
     ],
     "tags": [
@@ -138,11 +138,6 @@
     "pregunta": "A Structured Streaming job with Auto Loader is falling behind the files arriving in cloud storage. Which metric in the streaming query progress directly shows how much input is still waiting to be processed?",
     "opciones": [
       {
-        "texto_opcion": "`numFilesOutstanding` and `numBytesOutstanding` in the source metrics",
-        "es_correcta": true,
-        "explicacion": "Auto Loader reports `numFilesOutstanding` and `numBytesOutstanding` in the streaming query progress, showing how many files and bytes are still waiting in the backlog."
-      },
-      {
         "texto_opcion": "`numRowsTotal` and `memoryUsedBytes` of the state operators",
         "es_correcta": false,
         "explicacion": "These metrics describe the size of the state store for stateful operations, not input waiting to be processed."
@@ -156,6 +151,11 @@
         "texto_opcion": "`numInputRows` and `processedRowsPerSecond` of the last batch",
         "es_correcta": false,
         "explicacion": "These show how many rows the last batch processed and its throughput, not how much input remains."
+      },
+      {
+        "texto_opcion": "`numFilesOutstanding` and `numBytesOutstanding` in the source metrics",
+        "es_correcta": true,
+        "explicacion": "Auto Loader reports `numFilesOutstanding` and `numBytesOutstanding` in the streaming query progress, showing how many files and bytes are still waiting in the backlog."
       }
     ],
     "tags": [
@@ -211,14 +211,14 @@
         "explicacion": "Duration warning notifications are sent when a run exceeds the configured duration threshold, not when a task fails."
       },
       {
-        "texto_opcion": "Change Run if on `publish` to All succeeded so that the job run becomes Failed and the job-level Failure notification fires",
-        "es_correcta": false,
-        "explicacion": "This would stop `publish` from running whenever the optional task fails, changing the pipeline's behaviour just to get a message."
-      },
-      {
         "texto_opcion": "Enable Mute notifications for skipped runs on the job, which also releases notifications that were held for partially failed runs",
         "es_correcta": false,
         "explicacion": "Muting options only reduce notifications for skipped or canceled runs; they never add failure notifications."
+      },
+      {
+        "texto_opcion": "Change Run if on `publish` to All succeeded so that the job run becomes Failed and the job-level Failure notification fires",
+        "es_correcta": false,
+        "explicacion": "This would stop `publish` from running whenever the optional task fails, changing the pipeline's behaviour just to get a message."
       },
       {
         "texto_opcion": "Add a Failure notification on the `clean_b` task, because the job run counts as successful when all leaf tasks succeed",
@@ -241,16 +241,6 @@
     "pregunta": "A job scheduled every 15 minutes usually finishes in 10 minutes but now often takes 25. When the engineer hovers over the run's Duration on the job run details page, the breakdown shows Queued = 14 minutes, Waiting for resources = 1 minute, Library installation = 0, and Running = 10 minutes.\n\nWhich conclusion and action fit this breakdown?",
     "opciones": [
       {
-        "texto_opcion": "The job installs too many packages; define a workspace base environment so that the environment is cached between runs",
-        "es_correcta": false,
-        "explicacion": "Library installation time is zero in the breakdown, so environment caching would not reduce the delay."
-      },
-      {
-        "texto_opcion": "The code is slower than before; open the Spark UI event timeline to find long stages and idle gaps in recent runs",
-        "es_correcta": false,
-        "explicacion": "The Running phase is unchanged at 10 minutes; the extra time is spent in the queue, before execution starts."
-      },
-      {
         "texto_opcion": "Compute is slow to start; switch the serverless job to performance-optimized mode",
         "es_correcta": false,
         "explicacion": "Startup latency appears in the Waiting for resources phase, which is only 1 minute here."
@@ -259,6 +249,16 @@
         "texto_opcion": "Runs wait on concurrency limits such as the previous run still running; raise max concurrent runs or stagger",
         "es_correcta": true,
         "explicacion": "The Queued phase means the job or task waits to start because of concurrency limits: the job's maximum concurrent runs or the workspace concurrent run limit. The documented actions are to increase the job's max concurrent runs and to review schedules to reduce overlap."
+      },
+      {
+        "texto_opcion": "The code is slower than before; open the Spark UI event timeline to find long stages and idle gaps in recent runs",
+        "es_correcta": false,
+        "explicacion": "The Running phase is unchanged at 10 minutes; the extra time is spent in the queue, before execution starts."
+      },
+      {
+        "texto_opcion": "The job installs too many packages; define a workspace base environment so that the environment is cached between runs",
+        "es_correcta": false,
+        "explicacion": "Library installation time is zero in the breakdown, so environment caching would not reduce the delay."
       }
     ],
     "tags": [
@@ -279,11 +279,6 @@
         "explicacion": "For serverless jobs, the Waiting for resources phase reflects standard performance mode's typical startup latency of 4 to 6 minutes; the documented action is to switch to performance-optimized mode to reduce startup time."
       },
       {
-        "texto_opcion": "Enable flexible node types so that Databricks falls back to a compatible instance type when capacity is short",
-        "es_correcta": false,
-        "explicacion": "Flexible node types address classic compute quota and capacity issues, not serverless standard-mode startup latency."
-      },
-      {
         "texto_opcion": "Increase the job's maximum concurrent runs so that the next run can begin while the previous run is still waiting",
         "es_correcta": false,
         "explicacion": "Concurrency limits explain time in the Queued phase; this run spends its time waiting for compute, not in the queue."
@@ -292,6 +287,11 @@
         "texto_opcion": "Configure an instance pool with idle instances so that the job attaches to warm VMs at each trigger",
         "es_correcta": false,
         "explicacion": "Instance pools are the documented remedy for slow VM launch on classic compute; serverless jobs do not use instance pools."
+      },
+      {
+        "texto_opcion": "Enable flexible node types so that Databricks falls back to a compatible instance type when capacity is short",
+        "es_correcta": false,
+        "explicacion": "Flexible node types address classic compute quota and capacity issues, not serverless standard-mode startup latency."
       }
     ],
     "tags": [
@@ -312,11 +312,6 @@
         "explicacion": "For serverless jobs, queries and query profiles are integrated into the Timeline view, with performance insights marked by a lightbulb."
       },
       {
-        "texto_opcion": "Open the Spark UI of the job cluster and compare stage durations",
-        "es_correcta": false,
-        "explicacion": "Serverless jobs are diagnosed through query history and query profiles; the Spark UI guidance is for classic compute."
-      },
-      {
         "texto_opcion": "Switch the job to performance-optimized mode to remove the extra time",
         "es_correcta": false,
         "explicacion": "Performance mode reduces startup latency, but the extra time is in the Running phase."
@@ -325,6 +320,11 @@
         "texto_opcion": "Increase the job's maximum concurrent runs so queries no longer wait for each other",
         "es_correcta": false,
         "explicacion": "Concurrency explains Queued time, not slower queries."
+      },
+      {
+        "texto_opcion": "Open the Spark UI of the job cluster and compare stage durations",
+        "es_correcta": false,
+        "explicacion": "Serverless jobs are diagnosed through query history and query profiles; the Spark UI guidance is for classic compute."
       }
     ],
     "tags": [
@@ -342,9 +342,9 @@
     "pregunta": "A job task runs a streaming query with Auto Loader into a bronze table. The SRE team wants an email when the stream's backlog stays high, without writing custom monitoring code.\n\nWhat should the engineer configure?",
     "opciones": [
       {
-        "texto_opcion": "A streaming backlog threshold (backlog files or bytes) with a Streaming backlog notification",
-        "es_correcta": true,
-        "explicacion": "Jobs support thresholds on streaming backlog metrics; notifications are sent when the average backlog over a period exceeds the threshold."
+        "texto_opcion": "A Failure notification on the task",
+        "es_correcta": false,
+        "explicacion": "A lagging stream does not fail, so no notification would be sent."
       },
       {
         "texto_opcion": "A Run duration warning threshold on the streaming task, with a Duration warning notification",
@@ -352,14 +352,14 @@
         "explicacion": "A continuously running stream's duration does not indicate backlog."
       },
       {
-        "texto_opcion": "A Failure notification on the task",
-        "es_correcta": false,
-        "explicacion": "A lagging stream does not fail, so no notification would be sent."
-      },
-      {
         "texto_opcion": "Anomaly detection on the bronze schema, alerting on stale or incomplete data",
         "es_correcta": false,
         "explicacion": "Anomaly detection checks table freshness and completeness daily patterns, not the stream's input backlog."
+      },
+      {
+        "texto_opcion": "A streaming backlog threshold (backlog files or bytes) with a Streaming backlog notification",
+        "es_correcta": true,
+        "explicacion": "Jobs support thresholds on streaming backlog metrics; notifications are sent when the average backlog over a period exceeds the threshold."
       }
     ],
     "tags": [
@@ -377,24 +377,24 @@
     "pregunta": "A notebook task starts a Kafka Structured Streaming query and ends with `query.awaitTermination()`. The job has a streaming backlog threshold with an email notification. Backlog rose above the threshold for an hour, but no notification arrived and the task shows no streaming metrics.\n\nWhat is the most likely cause?",
     "opciones": [
       {
-        "texto_opcion": "Kafka sources do not support backlog records; only backlog seconds can be monitored for a Kafka stream",
-        "es_correcta": false,
-        "explicacion": "Kafka supports backlog bytes and backlog records per the streaming observability table; backlog seconds is a Kinesis metric."
-      },
-      {
         "texto_opcion": "Backlog notifications are sent only when the backlog exceeds the threshold for 30 minutes in a row with no drop",
         "es_correcta": false,
         "explicacion": "The docs evaluate the average backlog over a 10-minute period; 30 minutes is the wait between repeated messages while backlog stays high."
       },
       {
-        "texto_opcion": "The Jobs service cannot track the active streaming query when the notebook uses `awaitTermination()`",
-        "es_correcta": true,
-        "explicacion": "The notifications docs state that streaming backlog notifications require that the Jobs service can track the active streaming query, and say not to use `awaitTermination()` in jobs."
+        "texto_opcion": "Kafka sources do not support backlog records; only backlog seconds can be monitored for a Kafka stream",
+        "es_correcta": false,
+        "explicacion": "Kafka supports backlog bytes and backlog records per the streaming observability table; backlog seconds is a Kinesis metric."
       },
       {
         "texto_opcion": "Streaming backlog notifications are delivered only to system destinations such as Slack, not to email addresses",
         "es_correcta": false,
         "explicacion": "Notifications for job events, including Streaming backlog, can be sent to email addresses or system destinations."
+      },
+      {
+        "texto_opcion": "The Jobs service cannot track the active streaming query when the notebook uses `awaitTermination()`",
+        "es_correcta": true,
+        "explicacion": "The notifications docs state that streaming backlog notifications require that the Jobs service can track the active streaming query, and say not to use `awaitTermination()` in jobs."
       }
     ],
     "tags": [
@@ -411,16 +411,6 @@
     "pregunta": "A job on classic compute shows a much longer Running phase than usual, while Queued and Waiting for resources are unchanged. The engineer wants to find which stages are slow.\n\nWhat is the recommended next step?",
     "opciones": [
       {
-        "texto_opcion": "Open the run's Spark UI, start with the event timeline, and drill into the slowest stages",
-        "es_correcta": true,
-        "explicacion": "For jobs on classic compute, Databricks recommends the Spark UI to diagnose slow stages and tasks, starting from the event timeline."
-      },
-      {
-        "texto_opcion": "Switch the job to performance-optimized serverless mode to cut execution time",
-        "es_correcta": false,
-        "explicacion": "Performance mode reduces startup time, not time spent running."
-      },
-      {
         "texto_opcion": "Configure an instance pool so executors are ready before the stages start",
         "es_correcta": false,
         "explicacion": "Pools reduce VM launch time, which appears in Waiting for resources."
@@ -429,6 +419,16 @@
         "texto_opcion": "Increase maximum concurrent runs",
         "es_correcta": false,
         "explicacion": "This affects the Queued phase, not execution time."
+      },
+      {
+        "texto_opcion": "Open the run's Spark UI, start with the event timeline, and drill into the slowest stages",
+        "es_correcta": true,
+        "explicacion": "For jobs on classic compute, Databricks recommends the Spark UI to diagnose slow stages and tasks, starting from the event timeline."
+      },
+      {
+        "texto_opcion": "Switch the job to performance-optimized serverless mode to cut execution time",
+        "es_correcta": false,
+        "explicacion": "Performance mode reduces startup time, not time spent running."
       }
     ],
     "tags": [
@@ -445,9 +445,9 @@
     "pregunta": "A team owns 120 jobs, all tagged `team:finance`. Each morning they want to see at a glance which of their jobs had failed recent runs, without opening each job.\n\nWhere should they look?",
     "opciones": [
       {
-        "texto_opcion": "The Jobs & Pipelines list filtered on the `team:finance` tag, showing recent run results",
-        "es_correcta": true,
-        "explicacion": "The Jobs & Pipelines list shows the result of the last five runs for each job and can be filtered by tag, so failing jobs stand out without opening each one."
+        "texto_opcion": "The event log of each job's compute, filtered on termination events",
+        "es_correcta": false,
+        "explicacion": "Compute event logs describe cluster lifecycle events, not job run outcomes, and serverless jobs have no cluster to inspect."
       },
       {
         "texto_opcion": "The matrix view of each job's Runs tab, which shows run and task history with failures",
@@ -455,14 +455,14 @@
         "explicacion": "The matrix view shows run and task history for one job, so the team would have to open all 120 jobs."
       },
       {
+        "texto_opcion": "The Jobs & Pipelines list filtered on the `team:finance` tag, showing recent run results",
+        "es_correcta": true,
+        "explicacion": "The Jobs & Pipelines list shows the result of the last five runs for each job and can be filtered by tag, so failing jobs stand out without opening each one."
+      },
+      {
         "texto_opcion": "`system.billing.usage` grouped by `custom_tags['team']` and job ID",
         "es_correcta": false,
         "explicacion": "Billing usage records consumption, not run results, so it cannot show which runs failed."
-      },
-      {
-        "texto_opcion": "The event log of each job's compute, filtered on termination events",
-        "es_correcta": false,
-        "explicacion": "Compute event logs describe cluster lifecycle events, not job run outcomes, and serverless jobs have no cluster to inspect."
       }
     ],
     "tags": [
@@ -478,9 +478,9 @@
     "pregunta": "Before changing a job's output table, an engineer wants to see which Unity Catalog tables the job reads and writes, directly from the job page.\n\nWhere can they find this?",
     "opciones": [
       {
-        "texto_opcion": "The lineage link in the Job details pane",
-        "es_correcta": true,
-        "explicacion": "If lineage is available, the Job details, Job run details and Task run details panes show a link with counts of upstream and downstream tables."
+        "texto_opcion": "`system.billing.usage` filtered on the job ID",
+        "es_correcta": false,
+        "explicacion": "Billing records consumption, not tables read or written."
       },
       {
         "texto_opcion": "The job's Timeline view",
@@ -488,14 +488,14 @@
         "explicacion": "The timeline shows task durations and overlap, not table lineage."
       },
       {
-        "texto_opcion": "`system.billing.usage` filtered on the job ID",
-        "es_correcta": false,
-        "explicacion": "Billing records consumption, not tables read or written."
-      },
-      {
         "texto_opcion": "The cluster's event log",
         "es_correcta": false,
         "explicacion": "Cluster events do not record table reads or writes."
+      },
+      {
+        "texto_opcion": "The lineage link in the Job details pane",
+        "es_correcta": true,
+        "explicacion": "If lineage is available, the Job details, Job run details and Task run details panes show a link with counts of upstream and downstream tables."
       }
     ],
     "tags": [
@@ -512,11 +512,6 @@
     "pregunta": "A task is configured with retries. The on-call channel receives a failure message for every failed attempt, even when a retry later succeeds. The team wants a failure message only if the final retry also fails.\n\nWhat should they configure?",
     "opciones": [
       {
-        "texto_opcion": "Select Mute notifications until the last retry",
-        "es_correcta": true,
-        "explicacion": "Task notifications offer an option to filter out notifications until the final retry."
-      },
-      {
         "texto_opcion": "Mute notifications for skipped runs on the job",
         "es_correcta": false,
         "explicacion": "This filters notifications for skipped runs, not retried failures."
@@ -525,6 +520,11 @@
         "texto_opcion": "Remove retries from the task",
         "es_correcta": false,
         "explicacion": "This loses the retries the team wants."
+      },
+      {
+        "texto_opcion": "Select Mute notifications until the last retry",
+        "es_correcta": true,
+        "explicacion": "Task notifications offer an option to filter out notifications until the final retry."
       },
       {
         "texto_opcion": "Switch the notification to Duration warning",
@@ -546,14 +546,14 @@
     "pregunta": "Internal audit requires that the rendered output of a monthly reconciliation notebook task be retained for one year. The team knows that job run details are not kept indefinitely.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "Set the job's `cluster_log_conf` to S3, which stores rendered notebook cell outputs in addition to the driver and worker logs",
-        "es_correcta": false,
-        "explicacion": "Log delivery exports cluster logs; the documented way to persist rendered notebook results is the HTML export."
-      },
-      {
         "texto_opcion": "Export each notebook run to HTML (or with `jobs export-run`) before 60 days and store the files for a year",
         "es_correcta": true,
         "explicacion": "Databricks keeps job run history for up to 60 days and recommends exporting results before they expire; notebook runs can be exported as rendered HTML from the run details, and the CLI `export-run` command exports run views."
+      },
+      {
+        "texto_opcion": "Set the job's `cluster_log_conf` to S3, which stores rendered notebook cell outputs in addition to the driver and worker logs",
+        "es_correcta": false,
+        "explicacion": "Log delivery exports cluster logs; the documented way to persist rendered notebook results is the HTML export."
       },
       {
         "texto_opcion": "Call `jobs get-run-output` once a year, because output stays available as long as the job definition is not deleted",
@@ -615,14 +615,14 @@
     "pregunta": "A `For each` task iterates over 300 country codes and runs a nested notebook for each. Last night the job run shows the `For each` task as failed. The engineer needs to see quickly which iterations failed and inspect the output of each of them.\n\nHow is this done in the Jobs UI?",
     "opciones": [
       {
-        "texto_opcion": "Open the matrix view, where each iteration has its own row, and hover over the red cells",
-        "es_correcta": false,
-        "explicacion": "The matrix shows one cell per task per run; iterations are listed in the `For each` task's run details table."
-      },
-      {
         "texto_opcion": "Open the `For each` task, select Only failed iterations, then click an iteration's start or end time",
         "es_correcta": true,
         "explicacion": "For a `For each` task, run details are shown as a table of the nested task's iterations; you can click Only failed iterations to filter, and click an iteration's Start time or End time to view its output."
+      },
+      {
+        "texto_opcion": "Open the matrix view, where each iteration has its own row, and hover over the red cells",
+        "es_correcta": false,
+        "explicacion": "The matrix shows one cell per task per run; iterations are listed in the `For each` task's run details table."
       },
       {
         "texto_opcion": "Use Repair run with Only failed iterations, which reruns them and shows each one in the timeline view",
@@ -653,6 +653,11 @@
         "explicacion": "The List view can sort tasks by status, name or duration, and the Timeline view shows which tasks take a long time and how they overlap."
       },
       {
+        "texto_opcion": "Open the job's Git settings",
+        "es_correcta": false,
+        "explicacion": "Git settings show source configuration, not run performance."
+      },
+      {
         "texto_opcion": "Open the workspace audit log and filter on the run ID",
         "es_correcta": false,
         "explicacion": "Audit logs record actions, not task durations."
@@ -661,11 +666,6 @@
         "texto_opcion": "Check the job's notification settings for Duration warnings",
         "es_correcta": false,
         "explicacion": "Notification settings do not show run durations."
-      },
-      {
-        "texto_opcion": "Open the job's Git settings",
-        "es_correcta": false,
-        "explicacion": "Git settings show source configuration, not run performance."
       }
     ],
     "tags": [
@@ -682,11 +682,6 @@
     "pregunta": "The on-call team uses PagerDuty and wants a page whenever a critical job fails. Email notifications are already configured.\n\nWhat should be set up?",
     "opciones": [
       {
-        "texto_opcion": "An admin creates a PagerDuty notification destination, which is added to the job's Failure notifications",
-        "es_correcta": true,
-        "explicacion": "Jobs can notify third-party system destinations such as PagerDuty, Slack or webhooks; an administrator must configure these destinations first."
-      },
-      {
         "texto_opcion": "Add a notebook task at the end of the job that calls the PagerDuty API whenever the run fails",
         "es_correcta": false,
         "explicacion": "This adds custom code, and the task may not run when an earlier task fails; built-in notifications cover this."
@@ -700,6 +695,11 @@
         "texto_opcion": "Use a Duration warning notification",
         "es_correcta": false,
         "explicacion": "Duration warnings fire on slow runs, not failures."
+      },
+      {
+        "texto_opcion": "An admin creates a PagerDuty notification destination, which is added to the job's Failure notifications",
+        "es_correcta": true,
+        "explicacion": "Jobs can notify third-party system destinations such as PagerDuty, Slack or webhooks; an administrator must configure these destinations first."
       }
     ],
     "tags": [
@@ -716,9 +716,9 @@
     "pregunta": "An external operations dashboard must show the current state of each task in a running job, refreshed every minute, using the run ID returned when the job was triggered.\n\nWhich call should it make?",
     "opciones": [
       {
-        "texto_opcion": "Jobs API `runs/get`, which returns the run and the state of each task",
-        "es_correcta": true,
-        "explicacion": "`runs/get` retrieves the metadata of a job run, including its tasks and their states."
+        "texto_opcion": "`jobs/get` with the job ID",
+        "es_correcta": false,
+        "explicacion": "`jobs/get` returns the job's settings, not the state of a run."
       },
       {
         "texto_opcion": "`runs/get-output` with the job run ID, polled every minute",
@@ -726,9 +726,9 @@
         "explicacion": "`get-output` returns the output of a single task run, not the state of all tasks."
       },
       {
-        "texto_opcion": "`jobs/get` with the job ID",
-        "es_correcta": false,
-        "explicacion": "`jobs/get` returns the job's settings, not the state of a run."
+        "texto_opcion": "Jobs API `runs/get`, which returns the run and the state of each task",
+        "es_correcta": true,
+        "explicacion": "`runs/get` retrieves the metadata of a job run, including its tasks and their states."
       },
       {
         "texto_opcion": "`system.lakeflow.job_task_run_timeline`, filtered on the run ID",

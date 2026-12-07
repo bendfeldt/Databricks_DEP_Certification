@@ -3,6 +3,11 @@
     "pregunta": "Which values can the _change_type column take when reading a Delta table's change data feed?",
     "opciones": [
       {
+        "texto_opcion": "insert, update_preimage, update_postimage, delete",
+        "es_correcta": true,
+        "explicacion": "_change_type contains insert, update_preimage (value before an update), update_postimage (value after) and delete."
+      },
+      {
         "texto_opcion": "add, remove, metaData, protocol",
         "es_correcta": false,
         "explicacion": "These are transaction log action types, not change data feed values."
@@ -11,11 +16,6 @@
         "texto_opcion": "INSERT, UPDATE_BEFORE, UPDATE_AFTER, DELETE",
         "es_correcta": false,
         "explicacion": "The feed uses lowercase values and the preimage/postimage naming."
-      },
-      {
-        "texto_opcion": "insert, update_preimage, update_postimage, delete",
-        "es_correcta": true,
-        "explicacion": "_change_type contains insert, update_preimage (value before an update), update_postimage (value after) and delete."
       },
       {
         "texto_opcion": "append, overwrite, complete, update",
@@ -35,6 +35,11 @@
     "pregunta": "Which SQL statement reads the row-level changes of silver.orders between table versions 12 and 20?",
     "opciones": [
       {
+        "texto_opcion": "SELECT * FROM silver.orders WHERE _commit_version BETWEEN 12 AND 20",
+        "es_correcta": false,
+        "explicacion": "_commit_version exists only in change data feed output, not in the table itself."
+      },
+      {
         "texto_opcion": "SELECT * FROM table_changes('silver.orders', 12, 20)",
         "es_correcta": true,
         "explicacion": "The table_changes table-valued function returns the change data feed for a version range; both bounds are inclusive."
@@ -48,11 +53,6 @@
         "texto_opcion": "SELECT * FROM silver.orders VERSION AS OF 20",
         "es_correcta": false,
         "explicacion": "Time travel returns a full snapshot of version 20, not the changes."
-      },
-      {
-        "texto_opcion": "SELECT * FROM silver.orders WHERE _commit_version BETWEEN 12 AND 20",
-        "es_correcta": false,
-        "explicacion": "_commit_version exists only in change data feed output, not in the table itself."
       }
     ],
     "tags": [
@@ -67,9 +67,9 @@
     "pregunta": "A gold aggregate is rebuilt nightly by scanning a 20 TB silver table, although only about 0.1% of rows change per day through inserts, updates and deletes applied by MERGE. The team wants to cut cost while keeping gold exactly correct.\n\nWhich approach should they use?",
     "opciones": [
       {
-        "texto_opcion": "Filter silver on an ingest timestamp later than the last run and merge those rows into gold",
+        "texto_opcion": "Stream silver with skipChangeCommits and aggregate the new rows",
         "es_correcta": false,
-        "explicacion": "A timestamp filter misses deletes and may miss updates that do not change that column."
+        "explicacion": "skipChangeCommits ignores the commits produced by MERGE, so updates and deletes would never reach gold."
       },
       {
         "texto_opcion": "Compare today's and yesterday's versions of silver with EXCEPT and merge only the difference into gold",
@@ -77,14 +77,14 @@
         "explicacion": "Comparing two full snapshots still scans the whole table twice."
       },
       {
+        "texto_opcion": "Filter silver on an ingest timestamp later than the last run and merge those rows into gold",
+        "es_correcta": false,
+        "explicacion": "A timestamp filter misses deletes and may miss updates that do not change that column."
+      },
+      {
         "texto_opcion": "Read silver's change data feed since the last processed version and update only affected gold rows",
         "es_correcta": true,
         "explicacion": "The change data feed exposes only inserted, updated and deleted rows, so downstream processing touches just the changed data."
-      },
-      {
-        "texto_opcion": "Stream silver with skipChangeCommits and aggregate the new rows",
-        "es_correcta": false,
-        "explicacion": "skipChangeCommits ignores the commits produced by MERGE, so updates and deletes would never reach gold."
       }
     ],
     "tags": [
@@ -105,9 +105,9 @@
         "explicacion": "There is no such OPTIMIZE option, and the feed cannot be backfilled."
       },
       {
-        "texto_opcion": "Set delta.enableChangeDataFeed = true with ALTER TABLE; changes are recorded from then on",
-        "es_correcta": true,
-        "explicacion": "The table property turns on legacy change data feed, which records only changes made after it is enabled."
+        "texto_opcion": "No action is needed; legacy change data feed is on for every managed table",
+        "es_correcta": false,
+        "explicacion": "Legacy change data feed must be turned on explicitly for each table."
       },
       {
         "texto_opcion": "Set delta.enableChangeDataFeed = true; all versions since table creation become readable",
@@ -115,9 +115,9 @@
         "explicacion": "Reading a version from before the feed was enabled raises an error."
       },
       {
-        "texto_opcion": "No action is needed; legacy change data feed is on for every managed table",
-        "es_correcta": false,
-        "explicacion": "Legacy change data feed must be turned on explicitly for each table."
+        "texto_opcion": "Set delta.enableChangeDataFeed = true with ALTER TABLE; changes are recorded from then on",
+        "es_correcta": true,
+        "explicacion": "The table property turns on legacy change data feed, which records only changes made after it is enabled."
       }
     ],
     "tags": [
@@ -137,6 +137,11 @@
         "explicacion": "That is exactly the per-table configuration of legacy change data feed they want to avoid."
       },
       {
+        "texto_opcion": "Automatic change data feed, which computes changes at read time for row-tracking tables",
+        "es_correcta": true,
+        "explicacion": "Automatic change data feed needs no per-table configuration; it works on Unity Catalog tables with row tracking (or Iceberg v3) and uses the same readChangeFeed and table_changes APIs."
+      },
+      {
         "texto_opcion": "Enable deletion vectors on every table so table_changes() can derive row changes from them",
         "es_correcta": false,
         "explicacion": "Change data feed does not derive changes from deletion vectors."
@@ -145,11 +150,6 @@
         "texto_opcion": "Use DESCRIBE HISTORY on each table to list the changed rows",
         "es_correcta": false,
         "explicacion": "DESCRIBE HISTORY shows commit-level operations, not row-level changes."
-      },
-      {
-        "texto_opcion": "Automatic change data feed, which computes changes at read time for row-tracking tables",
-        "es_correcta": true,
-        "explicacion": "Automatic change data feed needs no per-table configuration; it works on Unity Catalog tables with row tracking (or Iceberg v3) and uses the same readChangeFeed and table_changes APIs."
       }
     ],
     "tags": [
@@ -164,11 +164,6 @@
     "pregunta": "An engineer wants a Structured Streaming query that continuously processes inserts, updates and deletes from the change data feed of silver.customers.\n\nWhich read should the engineer use?",
     "opciones": [
       {
-        "texto_opcion": "spark.readStream.option(\"readChangeFeed\", \"true\").table(\"silver.customers\")",
-        "es_correcta": true,
-        "explicacion": "Setting readChangeFeed to true on a streaming read returns the change rows with their _change_type metadata."
-      },
-      {
         "texto_opcion": "spark.readStream.option(\"ignoreChanges\", \"true\").table(\"silver.customers\")",
         "es_correcta": false,
         "explicacion": "This re-emits rewritten rows without telling the consumer which rows were updated or deleted."
@@ -177,6 +172,11 @@
         "texto_opcion": "spark.read.format(\"delta\").option(\"versionAsOf\", 0).table(\"silver.customers\")",
         "es_correcta": false,
         "explicacion": "This is a batch time travel read of a snapshot, not a change stream."
+      },
+      {
+        "texto_opcion": "spark.readStream.option(\"readChangeFeed\", \"true\").table(\"silver.customers\")",
+        "es_correcta": true,
+        "explicacion": "Setting readChangeFeed to true on a streaming read returns the change rows with their _change_type metadata."
       },
       {
         "texto_opcion": "spark.readStream.format(\"cloudFiles\").load(\"/silver/customers/_change_data\")",
@@ -197,9 +197,9 @@
     "pregunta": "A scheduled batch job reads the change data feed of main.sales.orders with table_changes and must remember where to resume on the next run.\n\nWhich value should it store after each run?",
     "opciones": [
       {
-        "texto_opcion": "The number of change rows returned by the last run",
+        "texto_opcion": "The largest _change_type value it processed in the run",
         "es_correcta": false,
-        "explicacion": "A row count does not identify a position in the table history."
+        "explicacion": "_change_type describes the kind of change, not a position in history."
       },
       {
         "texto_opcion": "The largest _commit_version processed, to resume just after it",
@@ -212,9 +212,9 @@
         "explicacion": "File counts do not map to table versions."
       },
       {
-        "texto_opcion": "The largest _change_type value it processed in the run",
+        "texto_opcion": "The number of change rows returned by the last run",
         "es_correcta": false,
-        "explicacion": "_change_type describes the kind of change, not a position in history."
+        "explicacion": "A row count does not identify a position in the table history."
       }
     ],
     "tags": [
@@ -230,16 +230,6 @@
     "pregunta": "silver.orders is a large Unity Catalog managed table with row tracking enabled. It uses legacy change data feed and receives heavy MERGE traffic. Writes have slowed and storage has grown from recorded change data. Downstream jobs must keep reading changes with table_changes and readChangeFeed.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Unset delta.enableChangeDataFeed so the table uses automatic change data feed",
-        "es_correcta": true,
-        "explicacion": "Automatic change data feed computes changes at read time from row tracking, improving MERGE and UPDATE write performance and storage, with the same read APIs; legacy and automatic cannot be used together."
-      },
-      {
-        "texto_opcion": "Turn off change data feed and have downstream jobs use DESCRIBE HISTORY",
-        "es_correcta": false,
-        "explicacion": "DESCRIBE HISTORY lists commit-level operations, not the changed rows."
-      },
-      {
         "texto_opcion": "Run VACUUM more often to delete change data files sooner",
         "es_correcta": false,
         "explicacion": "This shortens how long changes are readable and does not reduce the cost of recording them on each write."
@@ -248,6 +238,16 @@
         "texto_opcion": "Keep legacy change data feed and also enable automatic change data feed",
         "es_correcta": false,
         "explicacion": "Legacy and automatic change data feed cannot be used together on a table."
+      },
+      {
+        "texto_opcion": "Unset delta.enableChangeDataFeed so the table uses automatic change data feed",
+        "es_correcta": true,
+        "explicacion": "Automatic change data feed computes changes at read time from row tracking, improving MERGE and UPDATE write performance and storage, with the same read APIs; legacy and automatic cannot be used together."
+      },
+      {
+        "texto_opcion": "Turn off change data feed and have downstream jobs use DESCRIBE HISTORY",
+        "es_correcta": false,
+        "explicacion": "DESCRIBE HISTORY lists commit-level operations, not the changed rows."
       }
     ],
     "tags": [
@@ -263,14 +263,9 @@
     "pregunta": "An engineer enabled legacy change data feed on sales.silver.orders at version 40. A nightly job runs:\n\n```python\n(spark.read\n  .option(\"readChangeFeed\", \"true\")\n  .option(\"startingVersion\", 35)\n  .option(\"endingVersion\", 50)\n  .table(\"sales.silver.orders\"))\n```\n\nWhat happens?",
     "opciones": [
       {
-        "texto_opcion": "It returns changes from version 40 onward and ignores the earlier versions",
+        "texto_opcion": "It fails because both bounds are exclusive",
         "es_correcta": false,
-        "explicacion": "The read does not silently skip; a start version before enablement raises an error."
-      },
-      {
-        "texto_opcion": "It returns versions 35 to 50, rebuilding the early versions as inserts",
-        "es_correcta": false,
-        "explicacion": "Changes before the feed was enabled were never recorded."
+        "explicacion": "Start and end versions are inclusive."
       },
       {
         "texto_opcion": "It fails because versions 35 to 39 predate the feed; start at 40 instead",
@@ -278,9 +273,14 @@
         "explicacion": "Specifying a version before change data feed was enabled raises an error; versions 40 to 50 (inclusive) can be read."
       },
       {
-        "texto_opcion": "It fails because both bounds are exclusive",
+        "texto_opcion": "It returns versions 35 to 50, rebuilding the early versions as inserts",
         "es_correcta": false,
-        "explicacion": "Start and end versions are inclusive."
+        "explicacion": "Changes before the feed was enabled were never recorded."
+      },
+      {
+        "texto_opcion": "It returns changes from version 40 onward and ignores the earlier versions",
+        "es_correcta": false,
+        "explicacion": "The read does not silently skip; a start version before enablement raises an error."
       }
     ],
     "tags": [
@@ -305,14 +305,14 @@
         "explicacion": "Full comparisons scan all data and defeat the purpose of the change feed."
       },
       {
-        "texto_opcion": "Query DESCRIBE HISTORY each night to find the changed files and read those files directly by path",
-        "es_correcta": false,
-        "explicacion": "Reading files directly bypasses the Delta APIs and does not give row-level changes."
-      },
-      {
         "texto_opcion": "Use time travel to read the latest version each night",
         "es_correcta": false,
         "explicacion": "Time travel returns snapshots, not changes."
+      },
+      {
+        "texto_opcion": "Query DESCRIBE HISTORY each night to find the changed files and read those files directly by path",
+        "es_correcta": false,
+        "explicacion": "Reading files directly bypasses the Delta APIs and does not give row-level changes."
       }
     ],
     "tags": [
@@ -333,6 +333,11 @@
         "explicacion": "Change data feed records are transient and follow the table's retention."
       },
       {
+        "texto_opcion": "Run the audit query with time travel to version 0 instead",
+        "es_correcta": false,
+        "explicacion": "Old versions are also removed over time, and time travel shows snapshots, not changes."
+      },
+      {
         "texto_opcion": "Query the _change_data directory directly, which is never vacuumed",
         "es_correcta": false,
         "explicacion": "VACUUM deletes change data files, and they should never be queried directly."
@@ -341,11 +346,6 @@
         "texto_opcion": "Change records are transient; incrementally archive them into a separate history table",
         "es_correcta": true,
         "explicacion": "The feed is not a permanent record; for permanent history Databricks recommends writing the change records to another table incrementally."
-      },
-      {
-        "texto_opcion": "Run the audit query with time travel to version 0 instead",
-        "es_correcta": false,
-        "explicacion": "Old versions are also removed over time, and time travel shows snapshots, not changes."
       }
     ],
     "tags": [
@@ -361,6 +361,16 @@
     "pregunta": "A Lakeflow Spark Declarative Pipeline must build an SCD Type 2 dimension from the change data feed of a silver customers table, keeping full history of updates with minimal custom code.\n\nWhat should the engineer use?",
     "opciones": [
       {
+        "texto_opcion": "A streaming read with skipChangeCommits",
+        "es_correcta": false,
+        "explicacion": "skipChangeCommits drops update and delete commits rather than processing them."
+      },
+      {
+        "texto_opcion": "A foreachBatch MERGE that overwrites changed rows",
+        "es_correcta": false,
+        "explicacion": "Overwriting rows keeps only current values and requires custom code."
+      },
+      {
         "texto_opcion": "A materialized view that selects the latest row per customer",
         "es_correcta": false,
         "explicacion": "A latest-row view gives SCD Type 1 semantics and loses history."
@@ -369,16 +379,6 @@
         "texto_opcion": "The AUTO CDC API into a streaming table, stored as SCD Type 2",
         "es_correcta": true,
         "explicacion": "AUTO CDC processes a change data feed and computes SCD Type 1 or Type 2 targets with the keys and sequencing you specify."
-      },
-      {
-        "texto_opcion": "A foreachBatch MERGE that overwrites changed rows",
-        "es_correcta": false,
-        "explicacion": "Overwriting rows keeps only current values and requires custom code."
-      },
-      {
-        "texto_opcion": "A streaming read with skipChangeCommits",
-        "es_correcta": false,
-        "explicacion": "skipChangeCommits drops update and delete commits rather than processing them."
       }
     ],
     "tags": [
@@ -395,9 +395,9 @@
     "pregunta": "silver.customers has column mapping and legacy change data feed. At version 210 an engineer renamed the column phone to phone_number. A backfill that reads changes from version 180 to 240 with table_changes now fails.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Read from version 180 with no ending version, so the latest schema applies",
-        "es_correcta": false,
-        "explicacion": "The range would still span the rename and fail."
+        "texto_opcion": "Read two ranges: one ending before 210 and one starting after it",
+        "es_correcta": true,
+        "explicacion": "Change data feed queries cannot span a non-additive schema change such as a rename; reading the ranges separately works."
       },
       {
         "texto_opcion": "Disable column mapping so the rename becomes an additive change",
@@ -410,9 +410,9 @@
         "explicacion": "A second rename is another non-additive change in the range."
       },
       {
-        "texto_opcion": "Read two ranges: one ending before 210 and one starting after it",
-        "es_correcta": true,
-        "explicacion": "Change data feed queries cannot span a non-additive schema change such as a rename; reading the ranges separately works."
+        "texto_opcion": "Read from version 180 with no ending version, so the latest schema applies",
+        "es_correcta": false,
+        "explicacion": "The range would still span the rename and fail."
       }
     ],
     "tags": [
@@ -432,11 +432,6 @@
         "explicacion": "Preimages hold the old values before the update."
       },
       {
-        "texto_opcion": "Keep every row; MERGE applies multiple matches in commit order",
-        "es_correcta": false,
-        "explicacion": "MERGE fails when several source rows match the same target row."
-      },
-      {
         "texto_opcion": "Drop update_preimage rows and keep each key's latest change by _commit_version",
         "es_correcta": true,
         "explicacion": "Postimages, inserts and deletes describe the new state; keeping one row per key avoids multiple matches, and delete rows drive deletes in gold."
@@ -445,6 +440,11 @@
         "texto_opcion": "Keep only insert rows, since updates are recorded as a delete plus an insert",
         "es_correcta": false,
         "explicacion": "Updates are recorded as update_preimage and update_postimage rows."
+      },
+      {
+        "texto_opcion": "Keep every row; MERGE applies multiple matches in commit order",
+        "es_correcta": false,
+        "explicacion": "MERGE fails when several source rows match the same target row."
       }
     ],
     "tags": [
@@ -465,9 +465,9 @@
         "explicacion": "ignoreDeletes does not propagate deletes or updates."
       },
       {
-        "texto_opcion": "Set skipChangeCommits on the stream so the MERGE commits are skipped",
-        "es_correcta": false,
-        "explicacion": "Skipping the commits means updates and deletes never reach gold."
+        "texto_opcion": "Stream the change data feed with readChangeFeed and handle each _change_type",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends streaming from the change data feed to process inserts, updates and deletes from a source that is modified."
       },
       {
         "texto_opcion": "Schedule a full refresh of gold.orders_by_status after each nightly MERGE",
@@ -475,9 +475,9 @@
         "explicacion": "A full refresh works but reprocesses everything, which is expensive for large tables."
       },
       {
-        "texto_opcion": "Stream the change data feed with readChangeFeed and handle each _change_type",
-        "es_correcta": true,
-        "explicacion": "Databricks recommends streaming from the change data feed to process inserts, updates and deletes from a source that is modified."
+        "texto_opcion": "Set skipChangeCommits on the stream so the MERGE commits are skipped",
+        "es_correcta": false,
+        "explicacion": "Skipping the commits means updates and deletes never reach gold."
       }
     ],
     "tags": [
@@ -499,6 +499,11 @@
         "explicacion": "skipChangeCommits is suited to append-only processing where upstream changes are handled separately."
       },
       {
+        "texto_opcion": "Enable change data feed on silver",
+        "es_correcta": false,
+        "explicacion": "The failure is on the bronze source; enabling the feed on silver does not change it."
+      },
+      {
         "texto_opcion": "Switch the stream to readChangeFeed and add handling logic for every change type in silver",
         "es_correcta": false,
         "explicacion": "This works but adds complexity the team does not need, since silver deletes are already handled."
@@ -507,11 +512,6 @@
         "texto_opcion": "Delete the checkpoint and fully refresh silver after each GDPR run",
         "es_correcta": false,
         "explicacion": "Full refreshes are expensive for large datasets."
-      },
-      {
-        "texto_opcion": "Enable change data feed on silver",
-        "es_correcta": false,
-        "explicacion": "The failure is on the bronze source; enabling the feed on silver does not change it."
       }
     ],
     "tags": [
@@ -526,16 +526,6 @@
     "pregunta": "Change data feed is enabled on a table. One commit runs an UPDATE that modifies 3 rows, and the next commit runs a DELETE that removes 1 different row.\n\nHow many change records do these two commits produce in the feed?",
     "opciones": [
       {
-        "texto_opcion": "4: one update_postimage per updated row and one delete row",
-        "es_correcta": false,
-        "explicacion": "Updates also produce an update_preimage row for each updated row."
-      },
-      {
-        "texto_opcion": "7: an update_preimage and update_postimage for each updated row, plus one delete row",
-        "es_correcta": true,
-        "explicacion": "Each updated row produces a preimage and a postimage, and each deleted row produces one delete record."
-      },
-      {
         "texto_opcion": "2: one record per commit",
         "es_correcta": false,
         "explicacion": "The feed is row-level, not commit-level."
@@ -544,6 +534,16 @@
         "texto_opcion": "6: a delete and an insert for each updated row, plus nothing for the delete",
         "es_correcta": false,
         "explicacion": "Updates are recorded as preimage/postimage pairs, and deletes are recorded too."
+      },
+      {
+        "texto_opcion": "4: one update_postimage per updated row and one delete row",
+        "es_correcta": false,
+        "explicacion": "Updates also produce an update_preimage row for each updated row."
+      },
+      {
+        "texto_opcion": "7: an update_preimage and update_postimage for each updated row, plus one delete row",
+        "es_correcta": true,
+        "explicacion": "Each updated row produces a preimage and a postimage, and each deleted row produces one delete record."
       }
     ],
     "tags": [
@@ -558,24 +558,24 @@
     "pregunta": "A downstream job needs only the new rows appended to bronze.clicks, an append-only Delta table that never receives updates or deletes. An engineer proposes enabling change data feed for this.\n\nWhat is the simpler recommendation?",
     "opciones": [
       {
-        "texto_opcion": "Enable change data feed and filter on _change_type = 'insert'",
-        "es_correcta": false,
-        "explicacion": "This works but adds configuration that an append-only source does not need."
-      },
-      {
-        "texto_opcion": "Use time travel each night to read yesterday's version of the table",
-        "es_correcta": false,
-        "explicacion": "Time travel returns whole snapshots, not just the new rows."
-      },
-      {
         "texto_opcion": "Use a normal Structured Streaming read of the table, which picks up new appends",
         "es_correcta": true,
         "explicacion": "Structured Streaming incrementally reads new records from an append-only Delta table; the change feed is needed only to process updates and deletes."
       },
       {
+        "texto_opcion": "Enable change data feed and filter on _change_type = 'insert'",
+        "es_correcta": false,
+        "explicacion": "This works but adds configuration that an append-only source does not need."
+      },
+      {
         "texto_opcion": "Use DESCRIBE HISTORY to find newly added files and read those files directly by path",
         "es_correcta": false,
         "explicacion": "Reading files directly bypasses Delta APIs and is error-prone."
+      },
+      {
+        "texto_opcion": "Use time travel each night to read yesterday's version of the table",
+        "es_correcta": false,
+        "explicacion": "Time travel returns whole snapshots, not just the new rows."
       }
     ],
     "tags": [
@@ -597,6 +597,11 @@
         "explicacion": "Delete records in the change data feed carry the row data of each deleted row along with its commit version and timestamp."
       },
       {
+        "texto_opcion": "The system.access.audit table for DELETE events",
+        "es_correcta": false,
+        "explicacion": "Audit logs record who ran actions, not the deleted row values."
+      },
+      {
         "texto_opcion": "DESCRIBE HISTORY silver.customers, filtered on DELETE operations",
         "es_correcta": false,
         "explicacion": "History shows that a DELETE happened and its metrics, not the deleted rows' values."
@@ -605,11 +610,6 @@
         "texto_opcion": "silver.customers VERSION AS OF yesterday",
         "es_correcta": false,
         "explicacion": "This returns the whole snapshot, without identifying which rows were deleted."
-      },
-      {
-        "texto_opcion": "The system.access.audit table for DELETE events",
-        "es_correcta": false,
-        "explicacion": "Audit logs record who ran actions, not the deleted row values."
       }
     ],
     "tags": [
@@ -625,24 +625,24 @@
     "pregunta": "An analyst asks for the values of every row that changed in a table during the last week. A colleague suggests DESCRIBE HISTORY.\n\nWhy is the change data feed the better choice?",
     "opciones": [
       {
-        "texto_opcion": "DESCRIBE HISTORY only returns operations from the last 24 hours",
-        "es_correcta": false,
-        "explicacion": "History covers all retained versions; the issue is the level of detail."
-      },
-      {
         "texto_opcion": "DESCRIBE HISTORY works only on external Delta tables",
         "es_correcta": false,
         "explicacion": "DESCRIBE HISTORY works on Delta tables generally."
       },
       {
-        "texto_opcion": "The change data feed is faster because it always reads the full table in a single scan",
-        "es_correcta": false,
-        "explicacion": "The feed is efficient because it returns only changed rows, not the full table."
-      },
-      {
         "texto_opcion": "History lists operations per commit; the feed returns the changed rows themselves",
         "es_correcta": true,
         "explicacion": "The change data feed tracks row-level changes with row data and change metadata, whereas history reports operations per commit."
+      },
+      {
+        "texto_opcion": "DESCRIBE HISTORY only returns operations from the last 24 hours",
+        "es_correcta": false,
+        "explicacion": "History covers all retained versions; the issue is the level of detail."
+      },
+      {
+        "texto_opcion": "The change data feed is faster because it always reads the full table in a single scan",
+        "es_correcta": false,
+        "explicacion": "The feed is efficient because it returns only changed rows, not the full table."
       }
     ],
     "tags": [
@@ -657,11 +657,6 @@
     "pregunta": "silver.customers (900 million rows) has had change data feed enabled for a year. A new team starts a stream into their own target, which they already loaded with a copy of the table as of version 5000:\n\n```python\n(spark.readStream\n  .option(\"readChangeFeed\", \"true\")\n  .table(\"silver.customers\"))\n```\n\nThe first micro-batches contain 900 million insert rows. What should they change?",
     "opciones": [
       {
-        "texto_opcion": "Declare a primary key on the target so the feed emits updates",
-        "es_correcta": false,
-        "explicacion": "Target constraints do not change what the source feed emits."
-      },
-      {
         "texto_opcion": "Set maxFilesPerTrigger so the history is compacted",
         "es_correcta": false,
         "explicacion": "Rate limits split the work but still process the full snapshot."
@@ -675,6 +670,11 @@
         "texto_opcion": "Restart with a new checkpoint and startingVersion 5001",
         "es_correcta": true,
         "explicacion": "A new change feed stream first emits the latest snapshot as inserts; specifying a starting version avoids reprocessing data the target already has."
+      },
+      {
+        "texto_opcion": "Declare a primary key on the target so the feed emits updates",
+        "es_correcta": false,
+        "explicacion": "Target constraints do not change what the source feed emits."
       }
     ],
     "tags": [
@@ -690,9 +690,9 @@
     "pregunta": "A nightly batch job reads one day of changes and appends them to an audit table:\n\n```python\n(spark.read.option(\"readChangeFeed\", \"true\")\n  .option(\"startingTimestamp\", start_day)   # 'YYYY-MM-DD 00:00:00'\n  .option(\"endingTimestamp\", next_day)      # next day 00:00:00\n  .table(\"sales.silver.orders\"))\n```\n\nThe audit table occasionally contains duplicate changes. What is the cause?",
     "opciones": [
       {
-        "texto_opcion": "Batch change reads return the full snapshot first",
+        "texto_opcion": "Updates are emitted twice because the feed writes both preimages and postimages",
         "es_correcta": false,
-        "explicacion": "Only a new streaming read starts with a snapshot; batch reads return changes in the range."
+        "explicacion": "Preimage/postimage pairs are expected, not duplicates of the same change."
       },
       {
         "texto_opcion": "Both bounds are inclusive, so a commit at exactly midnight is read twice",
@@ -700,14 +700,14 @@
         "explicacion": "Start and end versions or timestamps are inclusive, so adjacent ranges that share a boundary read that commit twice."
       },
       {
+        "texto_opcion": "Batch change reads return the full snapshot first",
+        "es_correcta": false,
+        "explicacion": "Only a new streaming read starts with a snapshot; batch reads return changes in the range."
+      },
+      {
         "texto_opcion": "The ending timestamp is rounded up to the next checkpoint",
         "es_correcta": false,
         "explicacion": "No rounding to checkpoints happens."
-      },
-      {
-        "texto_opcion": "Updates are emitted twice because the feed writes both preimages and postimages",
-        "es_correcta": false,
-        "explicacion": "Preimage/postimage pairs are expected, not duplicates of the same change."
       }
     ],
     "tags": [

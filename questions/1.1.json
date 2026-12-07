@@ -8,6 +8,11 @@
         "explicacion": "A package is importable by jobs and pipelines, testable locally with pytest, and built/deployed per target by the bundle, so every target runs the code from the same commit."
       },
       {
+        "texto_opcion": "Keep the notebook, but create one bundle per consumer, each with its own copy of the code, so every job and the pipeline can be versioned and deployed independently",
+        "es_correcta": false,
+        "explicacion": "Copies drift apart and must be fixed three times; this contradicts the single-bundle, shared-code requirement."
+      },
+      {
         "texto_opcion": "Put shared `.py` modules in `/Workspace/Shared/lib` and have each job and the pipeline append that absolute path to `sys.path` before importing the functions",
         "es_correcta": false,
         "explicacion": "A shared workspace path is not versioned per target, so dev and prod would import whatever is currently in that folder instead of the deployed release."
@@ -16,11 +21,6 @@
         "texto_opcion": "Split the code into helper notebooks pulled in with `%run ./helpers` from each job notebook, and define every job and the pipeline in `databricks.yml`",
         "es_correcta": false,
         "explicacion": "`%run` only works inside the workspace notebook context, so pytest cannot import the helpers in CI, and the code is not packaged or versioned."
-      },
-      {
-        "texto_opcion": "Keep the notebook, but create one bundle per consumer, each with its own copy of the code, so every job and the pipeline can be versioned and deployed independently",
-        "es_correcta": false,
-        "explicacion": "Copies drift apart and must be fixed three times; this contradicts the single-bundle, shared-code requirement."
       }
     ],
     "tags": [
@@ -36,14 +36,14 @@
     "pregunta": "A `databricks.yml` contains:\n\n```yaml\nbundle:\n  name: sales_etl\ninclude:\n  - resources/*.yml\ntargets:\n  dev:\n    mode: development\n    default: true\n  prod:\n    mode: production\n```\n\nWhat is the effect of the `include` mapping?",
     "opciones": [
       {
+        "texto_opcion": "It uploads only the matching YAML files during `bundle deploy` and skips syncing the Python source files",
+        "es_correcta": false,
+        "explicacion": "Source files are synced by the bundle's `sync` behaviour, independent of `include`; `include` only merges configuration files."
+      },
+      {
         "texto_opcion": "It restricts deployment to resources under `resources/`, so the `dev` and `prod` mappings in `targets` are ignored",
         "es_correcta": false,
         "explicacion": "Targets still apply; `include` simply adds configuration files to the merge, and `targets` overrides are applied on top."
-      },
-      {
-        "texto_opcion": "It installs every matching YAML file as a dependency on the job cluster, like an entry under `libraries`",
-        "es_correcta": false,
-        "explicacion": "`include` has nothing to do with libraries or cluster dependencies; it merges configuration files."
       },
       {
         "texto_opcion": "It merges the jobs, pipelines and other definitions from every matching file into one bundle configuration",
@@ -51,9 +51,9 @@
         "explicacion": "`include` lets you split a large bundle into one file per job or pipeline; all matched files are merged into a single configuration at validate/deploy time."
       },
       {
-        "texto_opcion": "It uploads only the matching YAML files during `bundle deploy` and skips syncing the Python source files",
+        "texto_opcion": "It installs every matching YAML file as a dependency on the job cluster, like an entry under `libraries`",
         "es_correcta": false,
-        "explicacion": "Source files are synced by the bundle's `sync` behaviour, independent of `include`; `include` only merges configuration files."
+        "explicacion": "`include` has nothing to do with libraries or cluster dependencies; it merges configuration files."
       }
     ],
     "tags": [
@@ -69,9 +69,9 @@
     "pregunta": "A bundle project has `pyproject.toml` at its root. CI runs `databricks bundle deploy -t prod` on every merge, and the prod job uses a `python_wheel_task` whose code must always come from the commit being deployed, with no manual upload steps. Which configuration achieves this?",
     "opciones": [
       {
-        "texto_opcion": "A CI step that publishes the wheel to an internal PyPI index, with the task listing the package unpinned under `libraries.pypi`",
-        "es_correcta": false,
-        "explicacion": "An unpinned PyPI dependency resolves to whatever version is newest at run time, not necessarily the one built from the deployed commit."
+        "texto_opcion": "An `artifacts` entry that builds the wheel during deploy, with the task's `libraries` pointing at the local `dist/*.whl` path",
+        "es_correcta": true,
+        "explicacion": "The CLI runs the build command, uploads the resulting wheel with the deployment, and rewrites the local path to the uploaded location, so each deploy ships the wheel built from that commit."
       },
       {
         "texto_opcion": "A `sync.include` entry for `dist/` plus a task library path under `/Workspace/Shared/libs/` where the team keeps the current wheel",
@@ -84,9 +84,9 @@
         "explicacion": "A `python_wheel_task` has no notebook cell to run, and runtime source installs are slower and not a versioned artifact."
       },
       {
-        "texto_opcion": "An `artifacts` entry that builds the wheel during deploy, with the task's `libraries` pointing at the local `dist/*.whl` path",
-        "es_correcta": true,
-        "explicacion": "The CLI runs the build command, uploads the resulting wheel with the deployment, and rewrites the local path to the uploaded location, so each deploy ships the wheel built from that commit."
+        "texto_opcion": "A CI step that publishes the wheel to an internal PyPI index, with the task listing the package unpinned under `libraries.pypi`",
+        "es_correcta": false,
+        "explicacion": "An unpinned PyPI dependency resolves to whatever version is newest at run time, not necessarily the one built from the deployed commit."
       }
     ],
     "tags": [
@@ -103,24 +103,24 @@
     "pregunta": "A bundle project keeps its Spark transformation functions in `src/`. Engineers want to run the pytest suite from their IDE and from CI against Databricks compute, without deploying the bundle or opening a notebook first. What should they use?",
     "opciones": [
       {
-        "texto_opcion": "Databricks Connect, so the tests create a `DatabricksSession` and run the DataFrame code on remote Databricks compute",
-        "es_correcta": true,
-        "explicacion": "Databricks Connect lets local Python code, including pytest suites, run Spark operations on Databricks clusters or serverless compute."
-      },
-      {
-        "texto_opcion": "A test notebook that loads the functions with `%run` and is triggered after each `bundle deploy`",
-        "es_correcta": false,
-        "explicacion": "This requires deploying and running in the workspace first, which the engineers want to avoid."
-      },
-      {
         "texto_opcion": "`pyspark` installed next to `databricks-connect`, so tests switch between a local and a remote session",
         "es_correcta": false,
         "explicacion": "Databricks Connect and PySpark are mutually exclusive installations; installing both causes conflicts."
       },
       {
+        "texto_opcion": "Databricks Connect, so the tests create a `DatabricksSession` and run the DataFrame code on remote Databricks compute",
+        "es_correcta": true,
+        "explicacion": "Databricks Connect lets local Python code, including pytest suites, run Spark operations on Databricks clusters or serverless compute."
+      },
+      {
         "texto_opcion": "The SQL warehouse JDBC driver, so the pytest suite submits each DataFrame operation as SQL text",
         "es_correcta": false,
         "explicacion": "A JDBC driver runs SQL statements; it does not execute PySpark DataFrame code from the test suite."
+      },
+      {
+        "texto_opcion": "A test notebook that loads the functions with `%run` and is triggered after each `bundle deploy`",
+        "es_correcta": false,
+        "explicacion": "This requires deploying and running in the workspace first, which the engineers want to avoid."
       }
     ],
     "tags": [
@@ -138,24 +138,24 @@
     "pregunta": "A platform team wants every new data project to start with the same folder layout, CI workflow and default targets. What is the most direct way to enforce this?",
     "opciones": [
       {
-        "texto_opcion": "Publish a custom bundle template and have teams run `databricks bundle init <template-path-or-git-url>`",
-        "es_correcta": true,
-        "explicacion": "Bundle templates generate a standard project (files, `databricks.yml`, targets, CI config) from prompts, giving consistent scaffolding."
-      },
-      {
         "texto_opcion": "Run `databricks bundle generate job --existing-job-id <id>` on a reference job and copy the output into new projects",
         "es_correcta": false,
         "explicacion": "`bundle generate` exports the YAML of an existing workspace resource into a bundle; it does not scaffold a new standard project."
       },
       {
-        "texto_opcion": "Ask each engineer to copy an old repository and delete the parts they do not need",
-        "es_correcta": false,
-        "explicacion": "Copying leads to drift and leftover configuration."
-      },
-      {
         "texto_opcion": "Create a cluster policy that rejects jobs whose project lacks a `tests/` folder",
         "es_correcta": false,
         "explicacion": "Cluster policies constrain compute settings, not repository layout."
+      },
+      {
+        "texto_opcion": "Publish a custom bundle template and have teams run `databricks bundle init <template-path-or-git-url>`",
+        "es_correcta": true,
+        "explicacion": "Bundle templates generate a standard project (files, `databricks.yml`, targets, CI config) from prompts, giving consistent scaffolding."
+      },
+      {
+        "texto_opcion": "Ask each engineer to copy an old repository and delete the parts they do not need",
+        "es_correcta": false,
+        "explicacion": "Copying leads to drift and leftover configuration."
       }
     ],
     "tags": [
@@ -171,6 +171,16 @@
     "pregunta": "A team keeps its dev and prod environments in two separate Databricks workspaces. They want one bundle in Git to deploy the same jobs to either workspace, selecting the environment at deploy time. How should they configure the bundle?",
     "opciones": [
       {
+        "texto_opcion": "Deploy to dev, then run `databricks workspace export` and `import` to copy each job definition from dev into the prod workspace",
+        "es_correcta": false,
+        "explicacion": "Exporting and importing objects is a manual process that does not keep job definitions in sync with source control the way bundle targets do."
+      },
+      {
+        "texto_opcion": "Set `DATABRICKS_HOST` in the `include` mapping so the CLI switches to the right workspace for each resource file",
+        "es_correcta": false,
+        "explicacion": "`include` only lists extra configuration files to merge into the bundle; it does not select a workspace."
+      },
+      {
         "texto_opcion": "Define `dev` and `prod` under `targets`, each with its own `workspace.host`, and deploy with `databricks bundle deploy -t <target>`",
         "es_correcta": true,
         "explicacion": "Targets let one bundle hold per-environment settings such as the workspace host; `-t` selects which target, and therefore which workspace, a deployment goes to."
@@ -179,16 +189,6 @@
         "texto_opcion": "Create two bundles with copied job YAML, one per workspace, and keep them in separate branches",
         "es_correcta": false,
         "explicacion": "Copying the configuration into two bundles causes drift; a single bundle with multiple targets is the documented way to deploy the same resources to several environments."
-      },
-      {
-        "texto_opcion": "Set `DATABRICKS_HOST` in the `include` mapping so the CLI switches to the right workspace for each resource file",
-        "es_correcta": false,
-        "explicacion": "`include` only lists extra configuration files to merge into the bundle; it does not select a workspace."
-      },
-      {
-        "texto_opcion": "Deploy to dev, then run `databricks workspace export` and `import` to copy each job definition from dev into the prod workspace",
-        "es_correcta": false,
-        "explicacion": "Exporting and importing objects is a manual process that does not keep job definitions in sync with source control the way bundle targets do."
       }
     ],
     "tags": [
@@ -205,14 +205,9 @@
     "pregunta": "A CI workflow deploys a bundle on every pull request. Reviewers want the build to fail fast on YAML syntax errors, unknown fields or unresolved variable references, before anything is changed in a workspace. Which command should run first in the workflow?",
     "opciones": [
       {
-        "texto_opcion": "`databricks bundle validate -t <target>`, which checks the bundle configuration and reports errors without deploying",
-        "es_correcta": true,
-        "explicacion": "`bundle validate` checks the configuration and returns a summary or errors; the docs recommend validating before `bundle deploy`."
-      },
-      {
-        "texto_opcion": "`databricks bundle deploy -t <target>`, because deploy is the only command that parses the configuration files",
+        "texto_opcion": "`databricks bundle init`, because it regenerates `databricks.yml` from the template and removes invalid fields",
         "es_correcta": false,
-        "explicacion": "Deploy does parse the configuration, but it also changes the workspace, which the reviewers want to avoid until the configuration is known to be valid."
+        "explicacion": "`bundle init` creates a new project from a template; it does not validate or repair an existing bundle."
       },
       {
         "texto_opcion": "`databricks bundle run -t <target>`, because running a job is the only way to detect configuration errors",
@@ -220,9 +215,14 @@
         "explicacion": "`bundle run` triggers an already deployed job or pipeline; it is not a configuration check and needs a prior deployment."
       },
       {
-        "texto_opcion": "`databricks bundle init`, because it regenerates `databricks.yml` from the template and removes invalid fields",
+        "texto_opcion": "`databricks bundle deploy -t <target>`, because deploy is the only command that parses the configuration files",
         "es_correcta": false,
-        "explicacion": "`bundle init` creates a new project from a template; it does not validate or repair an existing bundle."
+        "explicacion": "Deploy does parse the configuration, but it also changes the workspace, which the reviewers want to avoid until the configuration is known to be valid."
+      },
+      {
+        "texto_opcion": "`databricks bundle validate -t <target>`, which checks the bundle configuration and reports errors without deploying",
+        "es_correcta": true,
+        "explicacion": "`bundle validate` checks the configuration and returns a summary or errors; the docs recommend validating before `bundle deploy`."
       }
     ],
     "tags": [
@@ -240,6 +240,16 @@
     "pregunta": "A bundle's jobs write to catalog `dev_cat` in the dev target and `prod_cat` in the prod target. Everything else in the job definitions is identical. What is the recommended way to avoid duplicating the job definitions?",
     "opciones": [
       {
+        "texto_opcion": "Use `${bundle.name}` as the catalog name in the jobs, because it resolves to the target name at deployment time",
+        "es_correcta": false,
+        "explicacion": "`${bundle.name}` resolves to the bundle's name, not the target; `${bundle.target}` is the substitution for the target name."
+      },
+      {
+        "texto_opcion": "Read the catalog name from a widget in each notebook and ask operators to type it at run time",
+        "es_correcta": false,
+        "explicacion": "Manual input at run time is error-prone and is not tied to the deployment target; the value belongs in the bundle configuration."
+      },
+      {
         "texto_opcion": "Declare a custom variable `catalog`, set it in each target's `variables` mapping, and use `${var.catalog}` in the jobs",
         "es_correcta": true,
         "explicacion": "Custom variables can be set per target and are substituted at deployment time, so one job definition serves every environment."
@@ -248,16 +258,6 @@
         "texto_opcion": "Copy the full job definition into each target's `resources` mapping and change only the catalog name in each of the copies",
         "es_correcta": false,
         "explicacion": "This works but duplicates the whole job definition, which is exactly what variables and target overrides are meant to avoid."
-      },
-      {
-        "texto_opcion": "Read the catalog name from a widget in each notebook and ask operators to type it at run time",
-        "es_correcta": false,
-        "explicacion": "Manual input at run time is error-prone and is not tied to the deployment target; the value belongs in the bundle configuration."
-      },
-      {
-        "texto_opcion": "Use `${bundle.name}` as the catalog name in the jobs, because it resolves to the target name at deployment time",
-        "es_correcta": false,
-        "explicacion": "`${bundle.name}` resolves to the bundle's name, not the target; `${bundle.target}` is the substitution for the target name."
       }
     ],
     "tags": [
@@ -273,14 +273,9 @@
     "pregunta": "A bundle job reads `${var.run_date}`, a bundle variable with a default value. For a one-off backfill, an engineer runs the already-deployed job with `databricks bundle run daily_job --var=\"run_date=2026-11-30\"`, but the run still uses the default date. The team wants operators to pick the date for each run without redeploying. What should they do?",
     "opciones": [
       {
-        "texto_opcion": "Define `run_date` as a job parameter and pass it per run, e.g. `databricks bundle run --params run_date=2026-11-30`",
-        "es_correcta": true,
-        "explicacion": "Bundle variables are resolved at deployment; to vary a value per run, the docs say to use job parameters, which `bundle run --params` sets for a run."
-      },
-      {
-        "texto_opcion": "Keep the bundle variable but set it through a `BUNDLE_VAR_run_date` environment variable before each run",
+        "texto_opcion": "Redeploy the bundle with the new date before every backfill and redeploy again afterwards",
         "es_correcta": false,
-        "explicacion": "Environment variables are just another way to set a bundle variable, which is still resolved only when the bundle is deployed."
+        "explicacion": "Redeploying for every run is what the team wants to avoid, and it changes the job for everyone in between."
       },
       {
         "texto_opcion": "Change the variable to `type: complex` so that its value is re-evaluated each time the job is triggered",
@@ -288,9 +283,14 @@
         "explicacion": "`type: complex` allows maps and lists as values; it does not change when the variable is resolved."
       },
       {
-        "texto_opcion": "Redeploy the bundle with the new date before every backfill and redeploy again afterwards",
+        "texto_opcion": "Keep the bundle variable but set it through a `BUNDLE_VAR_run_date` environment variable before each run",
         "es_correcta": false,
-        "explicacion": "Redeploying for every run is what the team wants to avoid, and it changes the job for everyone in between."
+        "explicacion": "Environment variables are just another way to set a bundle variable, which is still resolved only when the bundle is deployed."
+      },
+      {
+        "texto_opcion": "Define `run_date` as a job parameter and pass it per run, e.g. `databricks bundle run --params run_date=2026-11-30`",
+        "es_correcta": true,
+        "explicacion": "Bundle variables are resolved at deployment; to vary a value per run, the docs say to use job parameters, which `bundle run --params` sets for a run."
       }
     ],
     "tags": [
@@ -308,14 +308,14 @@
     "pregunta": "A platform team must deploy one ingestion job per source system. The list of 45 sources is kept in `sources.yml` and changes weekly; the jobs are identical except for the source name. The team wants engineers to edit only the list and have jobs created on the next `databricks bundle deploy`. Which approach fits best?",
     "opciones": [
       {
-        "texto_opcion": "Python support for bundles, with a `load_resources` function that reads the list and adds one job per source",
-        "es_correcta": true,
-        "explicacion": "Python support for bundles lets you create resources dynamically from metadata during deployment, alongside any YAML-defined resources."
-      },
-      {
         "texto_opcion": "Write 45 YAML files under `resources/` and ask engineers to copy one whenever a source is added",
         "es_correcta": false,
         "explicacion": "This works but forces engineers to maintain one YAML file per source instead of only editing the list."
+      },
+      {
+        "texto_opcion": "Store the list in a bundle variable and reference that variable once in a single job definition",
+        "es_correcta": false,
+        "explicacion": "A variable substitutes a value into a definition; it cannot multiply one job definition into 45 jobs."
       },
       {
         "texto_opcion": "Add a For each task to one job so that each source in the list becomes a separate deployed job",
@@ -323,9 +323,9 @@
         "explicacion": "A For each task runs a nested task many times inside one job run; it does not create separate jobs at deployment."
       },
       {
-        "texto_opcion": "Store the list in a bundle variable and reference that variable once in a single job definition",
-        "es_correcta": false,
-        "explicacion": "A variable substitutes a value into a definition; it cannot multiply one job definition into 45 jobs."
+        "texto_opcion": "Python support for bundles, with a `load_resources` function that reads the list and adds one job per source",
+        "es_correcta": true,
+        "explicacion": "Python support for bundles lets you create resources dynamically from metadata during deployment, alongside any YAML-defined resources."
       }
     ],
     "tags": [
@@ -342,14 +342,14 @@
     "pregunta": "A team has a production job that was built in the Jobs UI. They now want to manage it from their bundle in Git so future changes are deployed with `databricks bundle deploy`, and the existing job and its run history must be kept. What should they do?",
     "opciones": [
       {
-        "texto_opcion": "Run `databricks bundle generate job --existing-job-id <id>` and bind the bundle resource to the existing job before deploying",
-        "es_correcta": true,
-        "explicacion": "`bundle generate` creates the resource configuration; binding (with `--bind` or `bundle deployment bind`) makes later deploys update the existing job instead of creating a new one."
-      },
-      {
         "texto_opcion": "Run `databricks bundle generate job` and deploy immediately, because generated resources always update the original job",
         "es_correcta": false,
         "explicacion": "Without binding, deploying generated configuration creates a new job rather than updating the existing one."
+      },
+      {
+        "texto_opcion": "Export the job JSON from the UI and place it in `src/` so the bundle syncs it with the source files",
+        "es_correcta": false,
+        "explicacion": "Files in `src/` are synced as workspace files; a JSON export there is not treated as a job resource definition."
       },
       {
         "texto_opcion": "Delete the UI job and recreate it by hand in `resources/` so the bundle owns a fresh copy",
@@ -357,9 +357,9 @@
         "explicacion": "Deleting the job loses its run history, which the team must keep."
       },
       {
-        "texto_opcion": "Export the job JSON from the UI and place it in `src/` so the bundle syncs it with the source files",
-        "es_correcta": false,
-        "explicacion": "Files in `src/` are synced as workspace files; a JSON export there is not treated as a job resource definition."
+        "texto_opcion": "Run `databricks bundle generate job --existing-job-id <id>` and bind the bundle resource to the existing job before deploying",
+        "es_correcta": true,
+        "explicacion": "`bundle generate` creates the resource configuration; binding (with `--bind` or `bundle deployment bind`) makes later deploys update the existing job instead of creating a new one."
       }
     ],
     "tags": [
@@ -382,14 +382,14 @@
         "explicacion": "Job cluster settings with matching `job_cluster_key` are joined, and when a setting exists in both places the value in the `targets` mapping takes precedence."
       },
       {
-        "texto_opcion": "`15.4.x-scala2.12` on `i3.xlarge` with 2 workers, because top-level resource settings take precedence over targets",
-        "es_correcta": false,
-        "explicacion": "The documented rule is the opposite: for the same `job_cluster_key`, the setting in the `targets` mapping takes precedence."
-      },
-      {
         "texto_opcion": "A cluster with only `num_workers: 8`, because a target `new_cluster` block replaces the whole top-level block",
         "es_correcta": false,
         "explicacion": "Cluster settings are joined rather than replaced, so `spark_version` and `node_type_id` from the top-level definition are kept."
+      },
+      {
+        "texto_opcion": "`15.4.x-scala2.12` on `i3.xlarge` with 2 workers, because top-level resource settings take precedence over targets",
+        "es_correcta": false,
+        "explicacion": "The documented rule is the opposite: for the same `job_cluster_key`, the setting in the `targets` mapping takes precedence."
       },
       {
         "texto_opcion": "Two job clusters named `main`, because the target appends a second entry to the `job_clusters` sequence",
@@ -411,9 +411,9 @@
     "pregunta": "A team deploys its bundle to a `prod` target with `mode: production`. Today the deployed jobs run as the engineer who last deployed, so a run fails whenever that engineer leaves the team. What does Databricks recommend for the `prod` target?",
     "opciones": [
       {
-        "texto_opcion": "Set `run_as` to a service principal so production workloads run under a stable, non-personal identity",
-        "es_correcta": true,
-        "explicacion": "Databricks recommends service principals for production deployments and notes that setting `run_as` to a service principal enforces this."
+        "texto_opcion": "Store the deploying engineer's personal access token in the job configuration",
+        "es_correcta": false,
+        "explicacion": "A personal token still ties production to one person and puts a secret in configuration."
       },
       {
         "texto_opcion": "Switch the target to `mode: development` so jobs run as whoever triggers them",
@@ -426,9 +426,9 @@
         "explicacion": "Broader permissions do not change the run identity, and they go against least privilege."
       },
       {
-        "texto_opcion": "Store the deploying engineer's personal access token in the job configuration",
-        "es_correcta": false,
-        "explicacion": "A personal token still ties production to one person and puts a secret in configuration."
+        "texto_opcion": "Set `run_as` to a service principal so production workloads run under a stable, non-personal identity",
+        "es_correcta": true,
+        "explicacion": "Databricks recommends service principals for production deployments and notes that setting `run_as` to a service principal enforces this."
       }
     ],
     "tags": [
@@ -451,11 +451,6 @@
         "explicacion": "Development mode prepends `[dev ${workspace.current_user.short_name}]` to resource names and pauses all schedules and triggers."
       },
       {
-        "texto_opcion": "The bundle is deployed read-only, so only the first engineer's deployment succeeds",
-        "es_correcta": false,
-        "explicacion": "Development mode does not make deployments read-only; it actually disables the deployment lock for faster iteration."
-      },
-      {
         "texto_opcion": "Each deployment creates a new workspace folder named after the Git commit",
         "es_correcta": false,
         "explicacion": "Development mode does not name folders after commits; the per-user separation comes from the name prefix and user-scoped root path."
@@ -464,6 +459,11 @@
         "texto_opcion": "Jobs keep their names, but only the most recent deployment's schedule stays active",
         "es_correcta": false,
         "explicacion": "In development mode names are prefixed per user and schedules are paused, so no deployed schedule runs automatically."
+      },
+      {
+        "texto_opcion": "The bundle is deployed read-only, so only the first engineer's deployment succeeds",
+        "es_correcta": false,
+        "explicacion": "Development mode does not make deployments read-only; it actually disables the deployment lock for faster iteration."
       }
     ],
     "tags": [
@@ -489,14 +489,14 @@
         "explicacion": "`bundle validate` only checks configuration; it does not run jobs."
       },
       {
-        "texto_opcion": "`databricks bundle deploy -t staging --run`, because deploy starts every job after uploading it",
-        "es_correcta": false,
-        "explicacion": "Deploying creates or updates resources but does not trigger runs."
-      },
-      {
         "texto_opcion": "`databricks bundle summary -t staging`, which runs each job and lists its result",
         "es_correcta": false,
         "explicacion": "`bundle summary` lists what is deployed; it does not run anything."
+      },
+      {
+        "texto_opcion": "`databricks bundle deploy -t staging --run`, because deploy starts every job after uploading it",
+        "es_correcta": false,
+        "explicacion": "Deploying creates or updates resources but does not trigger runs."
       }
     ],
     "tags": [
@@ -514,24 +514,24 @@
     "pregunta": "A bundle defines a pipeline `sales_pipeline` and a job whose `pipeline_task` must refresh that pipeline. The pipeline gets a different ID in each workspace it is deployed to. How should the job reference the pipeline?",
     "opciones": [
       {
-        "texto_opcion": "Set `pipeline_id: ${resources.pipelines.sales_pipeline.id}` so the ID is resolved at deployment",
-        "es_correcta": true,
-        "explicacion": "Resource substitutions such as `${resources.pipelines.<name>.id}` reference values of resources defined in the same bundle, resolved for each deployment."
-      },
-      {
         "texto_opcion": "Hard-code the dev pipeline ID and override it manually after each prod deployment",
         "es_correcta": false,
         "explicacion": "Manual edits after deployment drift from source control and are lost on the next deploy."
       },
       {
-        "texto_opcion": "Use the pipeline's name in `pipeline_id`, because the task resolves names at run time",
-        "es_correcta": false,
-        "explicacion": "`pipeline_id` expects the pipeline's ID, not its name."
+        "texto_opcion": "Set `pipeline_id: ${resources.pipelines.sales_pipeline.id}` so the ID is resolved at deployment",
+        "es_correcta": true,
+        "explicacion": "Resource substitutions such as `${resources.pipelines.<name>.id}` reference values of resources defined in the same bundle, resolved for each deployment."
       },
       {
         "texto_opcion": "Put the pipeline ID in a notebook widget and read it at the start of the task",
         "es_correcta": false,
         "explicacion": "A pipeline task does not read widgets; the reference belongs in the bundle configuration."
+      },
+      {
+        "texto_opcion": "Use the pipeline's name in `pipeline_id`, because the task resolves names at run time",
+        "es_correcta": false,
+        "explicacion": "`pipeline_id` expects the pipeline's ID, not its name."
       }
     ],
     "tags": [
@@ -548,11 +548,6 @@
     "pregunta": "A bundle job runs a `python_wheel_task` for the package built by the bundle. The team moves the job to serverless compute by removing `job_cluster_key` from the task. Where should the wheel now be declared so it is installed for the task?",
     "opciones": [
       {
-        "texto_opcion": "In a job `environments` entry, with the wheel under `spec.dependencies`, referenced by the task's `environment_key`",
-        "es_correcta": true,
-        "explicacion": "Serverless tasks other than notebooks get their dependencies from a job environment; the task points at it with `environment_key`."
-      },
-      {
         "texto_opcion": "In an init script that runs `pip install` for the wheel when the serverless compute starts",
         "es_correcta": false,
         "explicacion": "Serverless compute does not support init scripts; dependencies are declared in the environment."
@@ -566,6 +561,11 @@
         "texto_opcion": "Nowhere, because serverless compute automatically installs every wheel file found in the bundle's deployed files folder",
         "es_correcta": false,
         "explicacion": "Serverless installs only the dependencies listed in the environment specification."
+      },
+      {
+        "texto_opcion": "In a job `environments` entry, with the wheel under `spec.dependencies`, referenced by the task's `environment_key`",
+        "es_correcta": true,
+        "explicacion": "Serverless tasks other than notebooks get their dependencies from a job environment; the task points at it with `environment_key`."
       }
     ],
     "tags": [
@@ -584,16 +584,6 @@
     "pregunta": "A team starts a new Python project with `databricks bundle init` and the `default-python` template. Which project layout does the template generate?",
     "opciones": [
       {
-        "texto_opcion": "A `databricks.yml`, resource YAML under `resources/`, Python source under `src/` and unit tests under `tests/`",
-        "es_correcta": true,
-        "explicacion": "The default Python template creates `databricks.yml`, job and pipeline YAML in `resources/`, package code in `src/` and tests in `tests/`."
-      },
-      {
-        "texto_opcion": "A single notebook with all job definitions embedded as JSON in its first cell",
-        "es_correcta": false,
-        "explicacion": "Bundles keep resource definitions in YAML (or Python) files, not inside notebooks."
-      },
-      {
         "texto_opcion": "A `setup.py` file only; job and pipeline definitions must be created afterwards in the Jobs UI",
         "es_correcta": false,
         "explicacion": "The template already includes job and pipeline resource definitions so they can be deployed with the bundle."
@@ -602,6 +592,16 @@
         "texto_opcion": "A Terraform module with one `.tf` file per job and a separate CLI configuration file for the tests",
         "es_correcta": false,
         "explicacion": "Bundles use YAML configuration deployed with the Databricks CLI, not Terraform files written by the user."
+      },
+      {
+        "texto_opcion": "A single notebook with all job definitions embedded as JSON in its first cell",
+        "es_correcta": false,
+        "explicacion": "Bundles keep resource definitions in YAML (or Python) files, not inside notebooks."
+      },
+      {
+        "texto_opcion": "A `databricks.yml`, resource YAML under `resources/`, Python source under `src/` and unit tests under `tests/`",
+        "es_correcta": true,
+        "explicacion": "The default Python template creates `databricks.yml`, job and pipeline YAML in `resources/`, package code in `src/` and tests in `tests/`."
       }
     ],
     "tags": [
@@ -619,9 +619,9 @@
     "pregunta": "A bundle's SQL task needs a warehouse ID. Each of the dev, staging and prod workspaces has a warehouse named `etl-wh`, but with a different ID, and the IDs change whenever the platform team recreates a warehouse. The team wants no IDs in the repository and wants deployment to fail clearly if the warehouse is missing. Which configuration achieves this?",
     "opciones": [
       {
-        "texto_opcion": "A `variable-overrides.json` file per target holding the current ID, regenerated by the platform team after every change",
-        "es_correcta": false,
-        "explicacion": "This stores IDs in files that must be kept in sync manually, which is exactly what the team wants to avoid."
+        "texto_opcion": "A variable with `lookup: { warehouse: 'etl-wh' }`, referenced as `${var.warehouse_id}` in the SQL task definition",
+        "es_correcta": true,
+        "explicacion": "A lookup variable resolves the ID of the named object in the target workspace at deploy time; the docs note that an error occurs if no object (or more than one) has that name."
       },
       {
         "texto_opcion": "A variable with a `default` of `etl-wh`, because the SQL task accepts a warehouse name in its `warehouse_id` field",
@@ -629,9 +629,9 @@
         "explicacion": "`warehouse_id` expects the ID; a plain string default would be passed through literally rather than resolved to the ID."
       },
       {
-        "texto_opcion": "A variable with `lookup: { warehouse: 'etl-wh' }`, referenced as `${var.warehouse_id}` in the SQL task definition",
-        "es_correcta": true,
-        "explicacion": "A lookup variable resolves the ID of the named object in the target workspace at deploy time; the docs note that an error occurs if no object (or more than one) has that name."
+        "texto_opcion": "A `variable-overrides.json` file per target holding the current ID, regenerated by the platform team after every change",
+        "es_correcta": false,
+        "explicacion": "This stores IDs in files that must be kept in sync manually, which is exactly what the team wants to avoid."
       },
       {
         "texto_opcion": "A substitution `${resources.sql_warehouses.etl-wh.id}` pointing at the warehouse created outside the bundle",
@@ -658,14 +658,14 @@
         "explicacion": "Top-level `permissions` apply to all supported resources in the bundle; Databricks recommends this approach for managing bundle resource permissions."
       },
       {
-        "texto_opcion": "A `permissions` block copied into each of the 18 job and pipeline resource definitions",
-        "es_correcta": false,
-        "explicacion": "Per-resource permissions work but must be repeated for every resource, which the team wants to avoid."
-      },
-      {
         "texto_opcion": "Unity Catalog `GRANT` statements on the catalog that the jobs and pipelines write to",
         "es_correcta": false,
         "explicacion": "UC grants control data access; they do not grant view or run permissions on jobs and pipelines."
+      },
+      {
+        "texto_opcion": "A `permissions` block copied into each of the 18 job and pipeline resource definitions",
+        "es_correcta": false,
+        "explicacion": "Per-resource permissions work but must be repeated for every resource, which the team wants to avoid."
       },
       {
         "texto_opcion": "Workspace admin rights for both groups so they can see and run all the jobs",
@@ -686,6 +686,11 @@
     "pregunta": "Twelve jobs in a bundle share the same job cluster definition (Spark version, node type, worker count and Spark conf), and the definition differs between dev and prod. How can the team define the cluster once and reuse it in every job?",
     "opciones": [
       {
+        "texto_opcion": "Create one all-purpose cluster and set `existing_cluster_id` to its ID in every one of the twelve jobs",
+        "es_correcta": false,
+        "explicacion": "This shares one interactive cluster, which costs more for jobs and does not give per-environment definitions."
+      },
+      {
         "texto_opcion": "A `type: complex` variable holding the cluster map, overridden per target, with `new_cluster: ${var.etl_cluster}`",
         "es_correcta": true,
         "explicacion": "Complex variables hold maps or lists, such as a full cluster spec, and can be referenced wherever that structure is expected."
@@ -699,11 +704,6 @@
         "texto_opcion": "Use the `include` mapping to import a cluster file into each job",
         "es_correcta": false,
         "explicacion": "`include` merges configuration files into the bundle; it does not inject a cluster spec into a field."
-      },
-      {
-        "texto_opcion": "Create one all-purpose cluster and set `existing_cluster_id` to its ID in every one of the twelve jobs",
-        "es_correcta": false,
-        "explicacion": "This shares one interactive cluster, which costs more for jobs and does not give per-environment definitions."
       }
     ],
     "tags": [
@@ -719,9 +719,9 @@
     "pregunta": "A team deploys a bundle from GitHub Actions with `databricks bundle deploy -t prod`, authenticating with a service principal's OAuth secret stored as a GitHub secret. Security now forbids long-lived Databricks credentials in the CI system, but the deployment must still run as the service principal. What should they configure?",
     "opciones": [
       {
-        "texto_opcion": "Workload identity federation, with a GitHub federation policy on the service principal and `github-oidc` auth",
-        "es_correcta": true,
-        "explicacion": "With a federation policy the workflow exchanges GitHub's short-lived OIDC token for Databricks access, so no Databricks secret is stored in GitHub."
+        "texto_opcion": "Use a team member's personal access token rotated every 30 days",
+        "es_correcta": false,
+        "explicacion": "A PAT is still a stored long-lived credential, and it runs as a person instead of the service principal."
       },
       {
         "texto_opcion": "Keep the OAuth secret but restrict it to a GitHub environment that requires reviewers before each deploy",
@@ -729,14 +729,14 @@
         "explicacion": "The secret is still a long-lived credential stored in CI, which the rule forbids."
       },
       {
-        "texto_opcion": "Use a team member's personal access token rotated every 30 days",
-        "es_correcta": false,
-        "explicacion": "A PAT is still a stored long-lived credential, and it runs as a person instead of the service principal."
-      },
-      {
         "texto_opcion": "Remove authentication from the workflow and let the CLI prompt for a browser login during the deploy step of the workflow",
         "es_correcta": false,
         "explicacion": "CI runners cannot complete an interactive browser login, so deployments would fail."
+      },
+      {
+        "texto_opcion": "Workload identity federation, with a GitHub federation policy on the service principal and `github-oidc` auth",
+        "es_correcta": true,
+        "explicacion": "With a federation policy the workflow exchanges GitHub's short-lived OIDC token for Databricks access, so no Databricks secret is stored in GitHub."
       }
     ],
     "tags": [

@@ -3,24 +3,24 @@
     "pregunta": "A pipeline reads a Bronze table of CDC events and must maintain a Silver table that mirrors the source system (inserts, updates, deletes). What is the recommended declarative implementation?",
     "opciones": [
       {
-        "texto_opcion": "A streaming table that reads Bronze with `readStream` and writes every change event in `append` output mode",
-        "es_correcta": false,
-        "explicacion": "Appending stores every change event as a new row and never applies updates or deletes."
-      },
-      {
         "texto_opcion": "A scheduled job that rebuilds Silver hourly with `CREATE OR REPLACE TABLE ... AS SELECT` over Bronze",
         "es_correcta": false,
         "explicacion": "Full reloads are expensive, not incremental, and still need custom logic to apply deletes."
       },
       {
-        "texto_opcion": "A materialized view that keeps the row with `max(change_ts)` per key, using `GROUP BY` over the full change history",
-        "es_correcta": false,
-        "explicacion": "Ignores deletes and recomputes over the entire change history."
-      },
-      {
         "texto_opcion": "A streaming table fed by AUTO CDC: KEYS on the primary key, SEQUENCE BY the change timestamp, APPLY AS DELETE WHEN",
         "es_correcta": true,
         "explicacion": "AUTO CDC applies inserts, updates and deletes in order and handles out-of-order events."
+      },
+      {
+        "texto_opcion": "A streaming table that reads Bronze with `readStream` and writes every change event in `append` output mode",
+        "es_correcta": false,
+        "explicacion": "Appending stores every change event as a new row and never applies updates or deletes."
+      },
+      {
+        "texto_opcion": "A materialized view that keeps the row with `max(change_ts)` per key, using `GROUP BY` over the full change history",
+        "es_correcta": false,
+        "explicacion": "Ignores deletes and recomputes over the entire change history."
       }
     ],
     "tags": [
@@ -37,14 +37,14 @@
     "pregunta": "A Bronze Delta table receives hourly MERGE upserts and GDPR deletes. A hand-written stream must apply only the changed rows to Silver, including deletes, without rescanning the whole table. Which source configuration is correct?",
     "opciones": [
       {
-        "texto_opcion": "Stream Bronze with `option('skipChangeCommits', 'true')` so MERGE and DELETE commits no longer stop the query",
-        "es_correcta": false,
-        "explicacion": "`skipChangeCommits` ignores updates and deletes entirely, so they would never reach Silver."
-      },
-      {
         "texto_opcion": "Each hour, `EXCEPT` the current Bronze against `VERSION AS OF` the previous run to find changed rows",
         "es_correcta": false,
         "explicacion": "Diffing full table versions rescans the whole table each hour and misses intermediate changes."
+      },
+      {
+        "texto_opcion": "Enable change data feed on Bronze and stream it with `readChangeFeed = true`, handling rows by `_change_type`",
+        "es_correcta": true,
+        "explicacion": "The change feed exposes row-level inserts, update pre/post images and deletes for incremental processing."
       },
       {
         "texto_opcion": "Stream Bronze with `option('ignoreDeletes', 'true')` so deleted rows are passed downstream as tombstone records",
@@ -52,9 +52,9 @@
         "explicacion": "`ignoreDeletes` only lets the stream continue past partition-level deletes; it emits no tombstones and still fails on updates."
       },
       {
-        "texto_opcion": "Enable change data feed on Bronze and stream it with `readChangeFeed = true`, handling rows by `_change_type`",
-        "es_correcta": true,
-        "explicacion": "The change feed exposes row-level inserts, update pre/post images and deletes for incremental processing."
+        "texto_opcion": "Stream Bronze with `option('skipChangeCommits', 'true')` so MERGE and DELETE commits no longer stop the query",
+        "es_correcta": false,
+        "explicacion": "`skipChangeCommits` ignores updates and deletes entirely, so they would never reach Silver."
       }
     ],
     "tags": [
@@ -70,16 +70,6 @@
     "pregunta": "A Lakeflow pipeline applies customer CDC events with AUTO CDC. Finance needs to report revenue by the customer's region as it was at the time of each order, even after customers move. How should the target be stored?",
     "opciones": [
       {
-        "texto_opcion": "`STORED AS SCD TYPE 1`, because it applies every update in sequence order",
-        "es_correcta": false,
-        "explicacion": "SCD Type 1 overwrites old values, so the region a customer had in the past is lost."
-      },
-      {
-        "texto_opcion": "`STORED AS SCD TYPE 2`, because it keeps a version per change with `__START_AT` and `__END_AT`",
-        "es_correcta": true,
-        "explicacion": "SCD Type 2 retains a history of records, so each version's validity range can be joined to order dates."
-      },
-      {
         "texto_opcion": "A materialized view over the target, because it keeps all previous results",
         "es_correcta": false,
         "explicacion": "A materialized view stores the current result of its query; it does not keep earlier versions of rows."
@@ -88,6 +78,16 @@
         "texto_opcion": "`STORED AS SCD TYPE 1` with time travel on the target for point-in-time joins",
         "es_correcta": false,
         "explicacion": "Time travel is limited by retention and returns whole table versions; it is not a modeled history of each customer."
+      },
+      {
+        "texto_opcion": "`STORED AS SCD TYPE 2`, because it keeps a version per change with `__START_AT` and `__END_AT`",
+        "es_correcta": true,
+        "explicacion": "SCD Type 2 retains a history of records, so each version's validity range can be joined to order dates."
+      },
+      {
+        "texto_opcion": "`STORED AS SCD TYPE 1`, because it applies every update in sequence order",
+        "es_correcta": false,
+        "explicacion": "SCD Type 1 overwrites old values, so the region a customer had in the past is lost."
       }
     ],
     "tags": [
@@ -104,11 +104,6 @@
     "pregunta": "An AUTO CDC flow writes `STORED AS SCD TYPE 2`. How can a consumer select only the current version of each key from the target?",
     "opciones": [
       {
-        "texto_opcion": "`WHERE is_current = true`",
-        "es_correcta": false,
-        "explicacion": "AUTO CDC does not add an `is_current` column."
-      },
-      {
         "texto_opcion": "`WHERE __END_AT IS NULL`",
         "es_correcta": true,
         "explicacion": "SCD Type 2 targets get `__START_AT` and `__END_AT` columns (typed like the SEQUENCE BY column); the open, current version has a NULL `__END_AT`."
@@ -122,6 +117,11 @@
         "texto_opcion": "`WHERE _change_type = 'update_postimage'`",
         "es_correcta": false,
         "explicacion": "`_change_type` is a Change Data Feed column, not an SCD Type 2 column."
+      },
+      {
+        "texto_opcion": "`WHERE is_current = true`",
+        "es_correcta": false,
+        "explicacion": "AUTO CDC does not add an `is_current` column."
       }
     ],
     "tags": [
@@ -138,6 +138,11 @@
     "pregunta": "CDC records from a database include an `lsn` (log sequence number) and a `commit_ts` with only second precision, so several updates to the same key can share a timestamp. Which `SEQUENCE BY` choice gives AUTO CDC a reliable order?",
     "opciones": [
       {
+        "texto_opcion": "Ingestion time (`current_timestamp()`)",
+        "es_correcta": false,
+        "explicacion": "Arrival order can differ from commit order."
+      },
+      {
         "texto_opcion": "Omit `SEQUENCE BY`; AUTO CDC orders events by arrival time",
         "es_correcta": false,
         "explicacion": "SEQUENCE BY is required, and arrival order can differ from the order in which changes were committed."
@@ -146,11 +151,6 @@
         "texto_opcion": "`lsn`, or `STRUCT(commit_ts, lsn)` to break timestamp ties",
         "es_correcta": true,
         "explicacion": "A strictly increasing sequence such as the LSN gives a deterministic order per key; a STRUCT orders by the first field and uses the next field to break ties."
-      },
-      {
-        "texto_opcion": "Ingestion time (`current_timestamp()`)",
-        "es_correcta": false,
-        "explicacion": "Arrival order can differ from commit order."
       },
       {
         "texto_opcion": "`commit_ts`",
@@ -172,14 +172,14 @@
     "pregunta": "A Lakeflow pipeline (Unity Catalog, default publishing mode) maintains `silver.customers` with AUTO CDC. A partner team must read it from Trino through the Iceberg REST catalog with an Iceberg v3 client, without the data being copied. What should the data engineer do?",
     "opciones": [
       {
+        "texto_opcion": "Point the AUTO CDC target at a foreign Iceberg catalog created with Lakehouse Federation for Trino",
+        "es_correcta": false,
+        "explicacion": "Foreign Iceberg tables are read-only in Databricks, so a pipeline cannot write the CDC target there."
+      },
+      {
         "texto_opcion": "Enable external data access on the table with the UniForm Iceberg v3 properties, and grant the partner access",
         "es_correcta": true,
         "explicacion": "External data access exposes pipeline streaming tables to Iceberg v3 clients through the Iceberg REST catalog without a data copy; the reader needs EXTERNAL USE SCHEMA on the schema and SELECT on the table."
-      },
-      {
-        "texto_opcion": "Nothing extra, because every pipeline streaming table is already exposed to Iceberg REST clients",
-        "es_correcta": false,
-        "explicacion": "External access must be enabled on the dataset (external metadata plus the Iceberg properties) before Iceberg clients can read it."
       },
       {
         "texto_opcion": "Export the table nightly to Parquet files in the partner's bucket",
@@ -187,9 +187,9 @@
         "explicacion": "This creates a copy and loses freshness; external data access exposes the same data without copying it."
       },
       {
-        "texto_opcion": "Point the AUTO CDC target at a foreign Iceberg catalog created with Lakehouse Federation for Trino",
+        "texto_opcion": "Nothing extra, because every pipeline streaming table is already exposed to Iceberg REST clients",
         "es_correcta": false,
-        "explicacion": "Foreign Iceberg tables are read-only in Databricks, so a pipeline cannot write the CDC target there."
+        "explicacion": "External access must be enabled on the dataset (external metadata plus the Iceberg properties) before Iceberg clients can read it."
       }
     ],
     "tags": [
@@ -211,9 +211,9 @@
         "explicacion": "AUTO CDC orders events by the SEQUENCE BY column, not by arrival, so a later-arriving older event does not overwrite a newer one."
       },
       {
-        "texto_opcion": "The values from the update with `change_seq = 6`; the late, older update is dropped",
-        "es_correcta": true,
-        "explicacion": "AUTO CDC uses the sequencing column to handle out-of-order events; in SCD Type 1 a late change older than the current version is dropped."
+        "texto_opcion": "The pipeline fails because events must arrive in sequence order",
+        "es_correcta": false,
+        "explicacion": "Handling out-of-order events is a core purpose of SEQUENCE BY; the pipeline does not fail."
       },
       {
         "texto_opcion": "Two rows, one for each update",
@@ -221,9 +221,9 @@
         "explicacion": "SCD Type 1 keeps only one row per key; history rows are an SCD Type 2 behaviour."
       },
       {
-        "texto_opcion": "The pipeline fails because events must arrive in sequence order",
-        "es_correcta": false,
-        "explicacion": "Handling out-of-order events is a core purpose of SEQUENCE BY; the pipeline does not fail."
+        "texto_opcion": "The values from the update with `change_seq = 6`; the late, older update is dropped",
+        "es_correcta": true,
+        "explicacion": "AUTO CDC uses the sequencing column to handle out-of-order events; in SCD Type 1 a late change older than the current version is dropped."
       }
     ],
     "tags": [
@@ -241,14 +241,9 @@
     "pregunta": "A CDC source table has the columns `id`, `name`, `city`, `operation` and `seq`. The AUTO CDC target should contain only the business columns, not `operation` or `seq`. Which clause should the engineer add?",
     "opciones": [
       {
-        "texto_opcion": "`COLUMNS * EXCEPT (operation, seq)`",
-        "es_correcta": true,
-        "explicacion": "COLUMNS selects which source columns are included in the target; * EXCEPT excludes the CDC metadata columns."
-      },
-      {
-        "texto_opcion": "`TRACK HISTORY ON * EXCEPT (operation, seq)`",
+        "texto_opcion": "`APPLY AS DELETE WHEN operation IS NULL`",
         "es_correcta": false,
-        "explicacion": "TRACK HISTORY controls which columns create new SCD Type 2 versions; the columns would still be in the target."
+        "explicacion": "This defines which events are deletes; it does not change the target's columns."
       },
       {
         "texto_opcion": "`IGNORE NULL UPDATES ON (operation, seq)`",
@@ -256,9 +251,14 @@
         "explicacion": "This controls how null values are applied for those columns; it does not remove them from the target."
       },
       {
-        "texto_opcion": "`APPLY AS DELETE WHEN operation IS NULL`",
+        "texto_opcion": "`TRACK HISTORY ON * EXCEPT (operation, seq)`",
         "es_correcta": false,
-        "explicacion": "This defines which events are deletes; it does not change the target's columns."
+        "explicacion": "TRACK HISTORY controls which columns create new SCD Type 2 versions; the columns would still be in the target."
+      },
+      {
+        "texto_opcion": "`COLUMNS * EXCEPT (operation, seq)`",
+        "es_correcta": true,
+        "explicacion": "COLUMNS selects which source columns are included in the target; * EXCEPT excludes the CDC metadata columns."
       }
     ],
     "tags": [
@@ -275,9 +275,9 @@
     "pregunta": "A CRM source sends partial updates: columns that did not change arrive as `null`. In the SCD Type 1 target, a `null` in an update must keep the existing value instead of overwriting it. Which AUTO CDC clause implements this?",
     "opciones": [
       {
-        "texto_opcion": "`IGNORE NULL UPDATES`",
-        "es_correcta": true,
-        "explicacion": "With IGNORE NULL UPDATES, columns with a null value in an incoming update keep their existing values in the target; the default is to overwrite with null."
+        "texto_opcion": "`COLUMNS * EXCEPT (name, email)`",
+        "es_correcta": false,
+        "explicacion": "This removes those columns from the target entirely rather than preserving their values."
       },
       {
         "texto_opcion": "`APPLY AS DELETE WHEN name IS NULL`",
@@ -285,14 +285,14 @@
         "explicacion": "This would delete the whole row whenever name is null, instead of keeping existing values."
       },
       {
-        "texto_opcion": "`COLUMNS * EXCEPT (name, email)`",
-        "es_correcta": false,
-        "explicacion": "This removes those columns from the target entirely rather than preserving their values."
-      },
-      {
         "texto_opcion": "`STORED AS SCD TYPE 2`",
         "es_correcta": false,
         "explicacion": "SCD Type 2 adds history versions but still writes the incoming null values by default."
+      },
+      {
+        "texto_opcion": "`IGNORE NULL UPDATES`",
+        "es_correcta": true,
+        "explicacion": "With IGNORE NULL UPDATES, columns with a null value in an incoming update keep their existing values in the target; the default is to overwrite with null."
       }
     ],
     "tags": [
@@ -309,24 +309,24 @@
     "pregunta": "An SCD Type 2 dimension is built with this flow and grows by millions of rows a day:\n```sql\nCREATE FLOW dim_cust AS AUTO CDC INTO gold.dim_customer\nFROM stream(silver.customer_changes)\nKEYS (customer_id) SEQUENCE BY change_ts\nSTORED AS SCD TYPE 2;\n```\n\nInvestigation shows that almost every change event only updates `last_seen_ts`, which the business does not need history for. Changes to the other attributes must still produce new versions. What is the best change?",
     "opciones": [
       {
-        "texto_opcion": "Add `COLUMNS * EXCEPT (last_seen_ts)` to the flow",
-        "es_correcta": false,
-        "explicacion": "This removes `last_seen_ts` from the target entirely, so consumers lose the latest value instead of just its history."
-      },
-      {
-        "texto_opcion": "Add `TRACK HISTORY ON * EXCEPT (last_seen_ts)` to the flow",
-        "es_correcta": true,
-        "explicacion": "By default SCD Type 2 creates a new version when any column changes; `TRACK HISTORY ON` lets you exclude columns so their changes update the current version in place instead of generating history rows."
-      },
-      {
         "texto_opcion": "Add `IGNORE NULL UPDATES ON (last_seen_ts)` to the flow",
         "es_correcta": false,
         "explicacion": "This only keeps the existing value when the incoming `last_seen_ts` is null; non-null changes would still create new SCD Type 2 versions."
       },
       {
+        "texto_opcion": "Add `COLUMNS * EXCEPT (last_seen_ts)` to the flow",
+        "es_correcta": false,
+        "explicacion": "This removes `last_seen_ts` from the target entirely, so consumers lose the latest value instead of just its history."
+      },
+      {
         "texto_opcion": "Change the flow to `STORED AS SCD TYPE 1` for this dimension",
         "es_correcta": false,
         "explicacion": "SCD Type 1 drops history for every column, but the business still needs versions for the other attributes."
+      },
+      {
+        "texto_opcion": "Add `TRACK HISTORY ON * EXCEPT (last_seen_ts)` to the flow",
+        "es_correcta": true,
+        "explicacion": "By default SCD Type 2 creates a new version when any column changes; `TRACK HISTORY ON` lets you exclude columns so their changes update the current version in place instead of generating history rows."
       }
     ],
     "tags": [
@@ -349,11 +349,6 @@
         "explicacion": "AUTO CDC FROM SNAPSHOT is meant for sources without CDC where only snapshots exist; it compares in-order snapshots to compute inserts, updates and deletes and supports SCD Type 1 and Type 2."
       },
       {
-        "texto_opcion": "A materialized view that unions all exports and keeps the latest row per key with a window function",
-        "es_correcta": false,
-        "explicacion": "This produces only current state and cannot record deletes or version history the way SCD Type 2 needs."
-      },
-      {
         "texto_opcion": "A streaming table reading the folder with `readChangeFeed` set to true on the Parquet files",
         "es_correcta": false,
         "explicacion": "Change data feed is a Delta/Iceberg v3 table feature; it is not available on plain Parquet export files."
@@ -362,6 +357,11 @@
         "texto_opcion": "An `AUTO CDC` flow over Auto Loader that uses the file date as `SEQUENCE BY` and is stored as SCD Type 2",
         "es_correcta": false,
         "explicacion": "AUTO CDC processes a change feed; full exports contain no delete events, so rows missing from a new export would never be ended."
+      },
+      {
+        "texto_opcion": "A materialized view that unions all exports and keeps the latest row per key with a window function",
+        "es_correcta": false,
+        "explicacion": "This produces only current state and cannot record deletes or version history the way SCD Type 2 needs."
       }
     ],
     "tags": [
@@ -377,14 +377,14 @@
     "pregunta": "A team replicates an operational database table into a Lakeflow pipeline. They have a full snapshot of the existing rows in cloud storage and a continuous Debezium change feed for new changes. They want the target loaded once from the snapshot and then kept in sync from the feed. What is the recommended design?",
     "opciones": [
       {
-        "texto_opcion": "An `AUTO CDC ONCE` flow from the snapshot plus an AUTO CDC flow from the feed, into the same target",
-        "es_correcta": true,
-        "explicacion": "Databricks documents initial hydration with a once flow into the AUTO CDC target, followed by a change flow that continuously applies new changes."
-      },
-      {
         "texto_opcion": "A materialized view that unions the snapshot and the change feed by key",
         "es_correcta": false,
         "explicacion": "A materialized view does not apply keyed upserts and deletes in sequence like AUTO CDC."
+      },
+      {
+        "texto_opcion": "Two separate target tables, one per source, joined together by a view at query time",
+        "es_correcta": false,
+        "explicacion": "Consumers would have to reconcile two tables themselves; the once flow and change flow maintain a single target."
       },
       {
         "texto_opcion": "Load the snapshot with `INSERT OVERWRITE` every night and ignore the change feed",
@@ -392,9 +392,9 @@
         "explicacion": "Nightly overwrites are not incremental and lose the change feed's deletes and freshness."
       },
       {
-        "texto_opcion": "Two separate target tables, one per source, joined together by a view at query time",
-        "es_correcta": false,
-        "explicacion": "Consumers would have to reconcile two tables themselves; the once flow and change flow maintain a single target."
+        "texto_opcion": "An `AUTO CDC ONCE` flow from the snapshot plus an AUTO CDC flow from the feed, into the same target",
+        "es_correcta": true,
+        "explicacion": "Databricks documents initial hydration with a once flow into the AUTO CDC target, followed by a change flow that continuously applies new changes."
       }
     ],
     "tags": [
@@ -412,14 +412,14 @@
     "pregunta": "An AUTO CDC flow uses `APPLY AS DELETE WHEN operation = 'DELETE'` and `STORED AS SCD TYPE 2`. A delete event arrives for customer 123, who has a current version in the target. What happens to that customer in the target?",
     "opciones": [
       {
-        "texto_opcion": "All of customer 123's rows are physically removed, including history",
-        "es_correcta": false,
-        "explicacion": "SCD Type 2 retains history; the delete ends the current version instead of erasing past versions."
-      },
-      {
         "texto_opcion": "The current version is closed by setting its `__END_AT`, and the earlier versions remain",
         "es_correcta": true,
         "explicacion": "In the documented SCD Type 2 example, a deleted user keeps its versions, with the last one ended at the delete's sequence value."
+      },
+      {
+        "texto_opcion": "Nothing changes, because deletes are only applied to SCD Type 1 targets",
+        "es_correcta": false,
+        "explicacion": "APPLY AS DELETE WHEN is supported for both SCD Type 1 and SCD Type 2 targets."
       },
       {
         "texto_opcion": "A new version is inserted with all columns set to null",
@@ -427,9 +427,9 @@
         "explicacion": "AUTO CDC does not write null-valued versions for deletes."
       },
       {
-        "texto_opcion": "Nothing changes, because deletes are only applied to SCD Type 1 targets",
+        "texto_opcion": "All of customer 123's rows are physically removed, including history",
         "es_correcta": false,
-        "explicacion": "APPLY AS DELETE WHEN is supported for both SCD Type 1 and SCD Type 2 targets."
+        "explicacion": "SCD Type 2 retains history; the delete ends the current version instead of erasing past versions."
       }
     ],
     "tags": [
@@ -447,6 +447,11 @@
     "pregunta": "`silver.orders` is an SCD Type 1 streaming table maintained by AUTO CDC in a pipeline that publishes to Unity Catalog. A second pipeline must incrementally propagate inserts, updates and deletes from `silver.orders` into a Gold aggregate. A plain `spark.readStream.table('silver.orders')` fails whenever an update is applied. Which approach follows Databricks guidance?",
     "opciones": [
       {
+        "texto_opcion": "Read the change data feed of `silver.orders` with `readChangeFeed`",
+        "es_correcta": true,
+        "explicacion": "Databricks says to stream from an AUTO CDC target by reading its change data feed, in the same way as for other Delta tables, which delivers inserts, updates and deletes."
+      },
+      {
         "texto_opcion": "Stream the target with `ignoreChanges` set to true",
         "es_correcta": false,
         "explicacion": "ignoreChanges is a legacy option replaced by skipChangeCommits; it re-emits rewritten rows and does not deliver deletes as change events."
@@ -455,11 +460,6 @@
         "texto_opcion": "Read the target with `skipChangeCommits` set to `true` so updates no longer fail the stream",
         "es_correcta": false,
         "explicacion": "`skipChangeCommits` ignores commits that update or delete rows, so the gold aggregate would never receive the updates and deletes it must propagate."
-      },
-      {
-        "texto_opcion": "Read the change data feed of `silver.orders` with `readChangeFeed`",
-        "es_correcta": true,
-        "explicacion": "Databricks says to stream from an AUTO CDC target by reading its change data feed, in the same way as for other Delta tables, which delivers inserts, updates and deletes."
       },
       {
         "texto_opcion": "Read the internal `__apply_changes_storage_orders` backing table, which stores every change event",
@@ -482,11 +482,6 @@
     "pregunta": "A few rows in an AUTO CDC target table, `silver.customers`, were loaded with a wrong country code. The pipeline publishes to Unity Catalog. The team wants to correct those rows without a full refresh of the pipeline. What can they do?",
     "opciones": [
       {
-        "texto_opcion": "Run an `UPDATE` statement directly on the target streaming table",
-        "es_correcta": true,
-        "explicacion": "When a pipeline publishes to Unity Catalog, DML statements such as UPDATE, DELETE and MERGE can modify AUTO CDC target streaming tables."
-      },
-      {
         "texto_opcion": "Edit the files in the table's storage location",
         "es_correcta": false,
         "explicacion": "Changing data files outside Delta corrupts the table and bypasses Unity Catalog governance."
@@ -495,6 +490,11 @@
         "texto_opcion": "Nothing; AUTO CDC targets can only be changed by a full refresh",
         "es_correcta": false,
         "explicacion": "Databricks supports DML on AUTO CDC targets when the pipeline publishes to Unity Catalog."
+      },
+      {
+        "texto_opcion": "Run an `UPDATE` statement directly on the target streaming table",
+        "es_correcta": true,
+        "explicacion": "When a pipeline publishes to Unity Catalog, DML statements such as UPDATE, DELETE and MERGE can modify AUTO CDC target streaming tables."
       },
       {
         "texto_opcion": "Update the internal `__apply_changes_storage_` table directly",
@@ -515,6 +515,11 @@
     "pregunta": "A team currently maintains a Silver table with a hand-written `foreachBatch` MERGE from a CDC feed. Events sometimes arrive out of order, and they now also need an SCD Type 2 history table. Why is AUTO CDC in a Lakeflow pipeline a better fit?",
     "opciones": [
       {
+        "texto_opcion": "It requires no keys, because it compares whole rows",
+        "es_correcta": false,
+        "explicacion": "KEYS is a required clause that identifies which target rows each event applies to."
+      },
+      {
         "texto_opcion": "It runs MERGE faster because it skips the Delta transaction log when writing",
         "es_correcta": false,
         "explicacion": "AUTO CDC writes Delta tables through the transaction log like any other writer."
@@ -523,11 +528,6 @@
         "texto_opcion": "It applies changes by key in `SEQUENCE BY` order, handling out-of-order events, with SCD Type 1 or 2",
         "es_correcta": true,
         "explicacion": "AUTO CDC automates SCD Type 1 and Type 2 processing and uses the sequencing column to handle out-of-order events, replacing custom MERGE logic."
-      },
-      {
-        "texto_opcion": "It requires no keys, because it compares whole rows",
-        "es_correcta": false,
-        "explicacion": "KEYS is a required clause that identifies which target rows each event applies to."
       },
       {
         "texto_opcion": "It works without a streaming source, so the CDC feed can simply be re-read in full on each run",
@@ -554,9 +554,9 @@
         "explicacion": "Databricks requires pipelines that use the CDC APIs to be configured for serverless Lakeflow pipelines or the Pro or Advanced editions; Core does not support them."
       },
       {
-        "texto_opcion": "Move the flow into a separate Core pipeline that runs in continuous mode",
+        "texto_opcion": "Replace `AUTO CDC` with the older `APPLY CHANGES INTO` syntax, which Core supports",
         "es_correcta": false,
-        "explicacion": "Pipeline mode does not change edition entitlements; the CDC APIs still require serverless, Pro or Advanced."
+        "explicacion": "APPLY CHANGES is the former name with the same syntax and the same edition requirements, so it does not avoid the restriction."
       },
       {
         "texto_opcion": "Enable Photon on the pipeline's classic cluster so the CDC merge logic can run",
@@ -564,9 +564,9 @@
         "explicacion": "Photon affects execution performance, not which product edition features are allowed."
       },
       {
-        "texto_opcion": "Replace `AUTO CDC` with the older `APPLY CHANGES INTO` syntax, which Core supports",
+        "texto_opcion": "Move the flow into a separate Core pipeline that runs in continuous mode",
         "es_correcta": false,
-        "explicacion": "APPLY CHANGES is the former name with the same syntax and the same edition requirements, so it does not avoid the restriction."
+        "explicacion": "Pipeline mode does not change edition entitlements; the CDC APIs still require serverless, Pro or Advanced."
       }
     ],
     "tags": [
@@ -583,6 +583,11 @@
     "pregunta": "Debezium writes JSON change events for the `orders` table to cloud storage. A team designs a Lakeflow pipeline to produce a Silver table that mirrors the source. Which design follows the recommended pattern?",
     "opciones": [
       {
+        "texto_opcion": "Read the files with a batch job and MERGE each file into Silver in name order",
+        "es_correcta": false,
+        "explicacion": "File order does not guarantee event order, and the job must track processed files itself."
+      },
+      {
         "texto_opcion": "Ingest the files with Auto Loader into a Bronze streaming table, then apply them to Silver with an AUTO CDC flow",
         "es_correcta": true,
         "explicacion": "Auto Loader is the recommended incremental ingestion for cloud storage files, and AUTO CDC applies the change events by key and sequence into the Silver streaming table."
@@ -596,11 +601,6 @@
         "texto_opcion": "Build Silver as a materialized view that reads the JSON files with `read_files` on every refresh",
         "es_correcta": false,
         "explicacion": "This re-reads all files and still needs custom logic to apply updates and deletes in order."
-      },
-      {
-        "texto_opcion": "Read the files with a batch job and MERGE each file into Silver in name order",
-        "es_correcta": false,
-        "explicacion": "File order does not guarantee event order, and the job must track processed files itself."
       }
     ],
     "tags": [
@@ -623,6 +623,11 @@
         "explicacion": "APPLY AS DELETE WHEN deletes only the row matching the event's key, not the whole table."
       },
       {
+        "texto_opcion": "`TRACK HISTORY ON *`",
+        "es_correcta": false,
+        "explicacion": "TRACK HISTORY applies to SCD Type 2 and has nothing to do with truncation."
+      },
+      {
         "texto_opcion": "`APPLY AS TRUNCATE WHEN op = 'TRUNCATE'`",
         "es_correcta": true,
         "explicacion": "APPLY AS TRUNCATE WHEN treats matching events as a full-table truncate; it is supported for SCD Type 1 targets."
@@ -631,11 +636,6 @@
         "texto_opcion": "`IGNORE NULL UPDATES`",
         "es_correcta": false,
         "explicacion": "This only preserves existing values for null columns in updates."
-      },
-      {
-        "texto_opcion": "`TRACK HISTORY ON *`",
-        "es_correcta": false,
-        "explicacion": "TRACK HISTORY applies to SCD Type 2 and has nothing to do with truncation."
       }
     ],
     "tags": [
@@ -652,9 +652,9 @@
     "pregunta": "A team writes its Lakeflow pipeline in Python. The Bronze table `bronze_customers` holds change events with `customer_id`, `event_ts` and an `operation` column whose value is `'DELETE'` for deletes. Silver must reflect the current state of each customer. Which definition should they use?",
     "opciones": [
       {
-        "texto_opcion": "A declared streaming table plus `dp.create_auto_cdc_flow(...)` with `keys=[\"customer_id\"]`, `sequence_by=\"event_ts\"` and `apply_as_deletes=expr(\"operation = 'DELETE'\")`",
-        "es_correcta": true,
-        "explicacion": "create_auto_cdc_flow applies change events into a declared target streaming table by key in sequence_by order, and apply_as_deletes marks which events are deletes."
+        "texto_opcion": "`@dp.materialized_view` returning the latest row per `customer_id` from `bronze_customers` using a window over `event_ts`",
+        "es_correcta": false,
+        "explicacion": "This ignores delete events, so deleted customers remain in Silver, and it requires custom logic that AUTO CDC provides declaratively."
       },
       {
         "texto_opcion": "`@dp.table` returning `spark.readStream.table(\"bronze_customers\")`, so each change event is appended to the Silver streaming table",
@@ -662,14 +662,14 @@
         "explicacion": "Appending stores every change event as a new row; updates and deletes are never applied to the current state."
       },
       {
-        "texto_opcion": "`@dp.materialized_view` returning the latest row per `customer_id` from `bronze_customers` using a window over `event_ts`",
-        "es_correcta": false,
-        "explicacion": "This ignores delete events, so deleted customers remain in Silver, and it requires custom logic that AUTO CDC provides declaratively."
-      },
-      {
         "texto_opcion": "A declared streaming table plus `dp.create_auto_cdc_from_snapshot_flow(target=\"silver\", source=\"bronze_customers\", keys=[\"customer_id\"], stored_as_scd_type=1)`",
         "es_correcta": false,
         "explicacion": "AUTO CDC FROM SNAPSHOT is for sources that only provide full snapshots; Bronze here is a change feed, which create_auto_cdc_flow processes."
+      },
+      {
+        "texto_opcion": "A declared streaming table plus `dp.create_auto_cdc_flow(...)` with `keys=[\"customer_id\"]`, `sequence_by=\"event_ts\"` and `apply_as_deletes=expr(\"operation = 'DELETE'\")`",
+        "es_correcta": true,
+        "explicacion": "create_auto_cdc_flow applies change events into a declared target streaming table by key in sequence_by order, and apply_as_deletes marks which events are deletes."
       }
     ],
     "tags": [
@@ -687,9 +687,9 @@
     "pregunta": "External data access with UniForm Iceberg V3 is enabled on `silver.devices`, an AUTO CDC streaming table, and a data science team reads it from an external Spark session through the Iceberg REST catalog. They now want to fix a few bad rows by running `UPDATE` from that external session. What should the data engineer tell them?",
     "opciones": [
       {
-        "texto_opcion": "External writes to pipeline datasets aren't supported; fix the rows in Databricks or at the source",
-        "es_correcta": true,
-        "explicacion": "Databricks lists external writes to pipeline streaming tables and materialized views as unsupported; external clients can only read them."
+        "texto_opcion": "External writes work if the team is also granted `MODIFY` on the table",
+        "es_correcta": false,
+        "explicacion": "Privileges do not change the limitation; external writes to pipeline datasets are not supported."
       },
       {
         "texto_opcion": "External writes work after running `REPAIR TABLE ... SYNC METADATA` on the table",
@@ -697,14 +697,14 @@
         "explicacion": "REPAIR TABLE ... SYNC METADATA refreshes stale external metadata; it does not enable writes."
       },
       {
-        "texto_opcion": "External writes work if the team is also granted `MODIFY` on the table",
-        "es_correcta": false,
-        "explicacion": "Privileges do not change the limitation; external writes to pipeline datasets are not supported."
-      },
-      {
         "texto_opcion": "External writes work once the table is switched to compatibility mode for older clients",
         "es_correcta": false,
         "explicacion": "Compatibility mode adds a readable copy for older clients; it does not make the dataset writable externally."
+      },
+      {
+        "texto_opcion": "External writes to pipeline datasets aren't supported; fix the rows in Databricks or at the source",
+        "es_correcta": true,
+        "explicacion": "Databricks lists external writes to pipeline streaming tables and materialized views as unsupported; external clients can only read them."
       }
     ],
     "tags": [

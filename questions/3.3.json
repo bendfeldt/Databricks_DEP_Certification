@@ -3,24 +3,24 @@
     "pregunta": "A team fine-tuned a model that assigns 12 company-specific categories to support tickets and deployed it to the Model Serving endpoint `ticket-clf`. A SQL batch pipeline must classify 50 million tickets with that model. Which approach is the standard pattern?",
     "opciones": [
       {
-        "texto_opcion": "`SELECT *, ai_classify(body, '[\"billing\", \"outage\", ...]') FROM tickets` with the 12 labels",
-        "es_correcta": false,
-        "explicacion": "`ai_classify` uses a Databricks-managed model, not the team's fine-tuned endpoint."
-      },
-      {
         "texto_opcion": "`SELECT *, ai_query('ticket-clf', body) AS category FROM tickets` in the pipeline's SQL batch step",
         "es_correcta": true,
         "explicacion": "`ai_query` calls a custom model serving endpoint from SQL and is designed for batch inference over tables."
       },
       {
-        "texto_opcion": "A Python UDF that calls the endpoint's REST API with `requests` for each row and returns the label",
+        "texto_opcion": "`SELECT *, ai_classify(body, '[\"billing\", \"outage\", ...]') FROM tickets` with the 12 labels",
         "es_correcta": false,
-        "explicacion": "It can work, but per-row HTTP calls from a UDF give up the batching and scaling that `ai_query` provides."
+        "explicacion": "`ai_classify` uses a Databricks-managed model, not the team's fine-tuned endpoint."
       },
       {
         "texto_opcion": "`ai_query` on a general Databricks-hosted chat model with the prompt 'Pick one of 12 categories: ' || body",
         "es_correcta": false,
         "explicacion": "A general chat model does not know the company-specific categories learned by the fine-tuned model, so it ignores the model the team already built and deployed."
+      },
+      {
+        "texto_opcion": "A Python UDF that calls the endpoint's REST API with `requests` for each row and returns the label",
+        "es_correcta": false,
+        "explicacion": "It can work, but per-row HTTP calls from a UDF give up the batching and scaling that `ai_query` provides."
       }
     ],
     "tags": [
@@ -46,14 +46,14 @@
         "explicacion": "Characters are not tokens, so some rows can still fail, and the job still does not record which rows failed."
       },
       {
-        "texto_opcion": "Add a `responseFormat` JSON schema so the endpoint returns a valid structure even for oversized inputs",
-        "es_correcta": false,
-        "explicacion": "Response formats shape successful outputs; they do not stop context-window errors."
-      },
-      {
         "texto_opcion": "Pass `modelParameters => named_struct('max_tokens', 4096)` so the endpoint limits request size to fit the model",
         "es_correcta": false,
         "explicacion": "`max_tokens` limits the generated output, not the input that exceeds the context window."
+      },
+      {
+        "texto_opcion": "Add a `responseFormat` JSON schema so the endpoint returns a valid structure even for oversized inputs",
+        "es_correcta": false,
+        "explicacion": "Response formats shape successful outputs; they do not stop context-window errors."
       }
     ],
     "tags": [
@@ -69,9 +69,9 @@
     "pregunta": "Which built-in, task-specific AI function returns sentiment for a text column without specifying a model endpoint?",
     "opciones": [
       {
-        "texto_opcion": "`ai_translate(text, 'en')`",
+        "texto_opcion": "`ai_query('sentiment', text)`",
         "es_correcta": false,
-        "explicacion": "Translates text into the target language; it does not return sentiment."
+        "explicacion": "`ai_query` is general-purpose and its first argument must be a model serving endpoint name."
       },
       {
         "texto_opcion": "`ai_mask(text, ARRAY('person'))`",
@@ -79,9 +79,9 @@
         "explicacion": "Masks the listed entity types, such as names or emails."
       },
       {
-        "texto_opcion": "`ai_query('sentiment', text)`",
+        "texto_opcion": "`ai_translate(text, 'en')`",
         "es_correcta": false,
-        "explicacion": "`ai_query` is general-purpose and its first argument must be a model serving endpoint name."
+        "explicacion": "Translates text into the target language; it does not return sentiment."
       },
       {
         "texto_opcion": "`ai_analyze_sentiment(text)`",
@@ -102,24 +102,24 @@
     "pregunta": "An `ai_query` call to a chat foundation model returns `category` and `urgency` for each email. About 3% of outputs contain extra prose or missing keys, so downstream `from_json` parsing fails. What most directly makes the output conform to a defined structure?",
     "opciones": [
       {
-        "texto_opcion": "Extract both fields with `regexp_extract` and send rows that do not match the pattern to a quarantine table",
-        "es_correcta": false,
-        "explicacion": "This handles bad outputs after the fact instead of making the model return the required structure."
-      },
-      {
         "texto_opcion": "Add 'Respond only with JSON' to the prompt and set `modelParameters => named_struct('temperature', 0.0)`",
         "es_correcta": false,
         "explicacion": "Prompting and low temperature reduce variation but do not enforce a schema."
       },
       {
-        "texto_opcion": "Set `failOnError => false` and drop rows whose `errorMessage` is not null before parsing them with `from_json`",
+        "texto_opcion": "Extract both fields with `regexp_extract` and send rows that do not match the pattern to a quarantine table",
         "es_correcta": false,
-        "explicacion": "`failOnError` captures endpoint errors; badly formatted but successful responses still have no error message."
+        "explicacion": "This handles bad outputs after the fact instead of making the model return the required structure."
       },
       {
         "texto_opcion": "Pass `responseFormat` with a JSON schema for `category` and `urgency`, then parse the result into columns",
         "es_correcta": true,
         "explicacion": "`responseFormat` makes a chat foundation model follow the given response format, such as a JSON schema, so the output can be parsed reliably."
+      },
+      {
+        "texto_opcion": "Set `failOnError => false` and drop rows whose `errorMessage` is not null before parsing them with `from_json`",
+        "es_correcta": false,
+        "explicacion": "`failOnError` captures endpoint errors; badly formatted but successful responses still have no error message."
       }
     ],
     "tags": [
@@ -140,9 +140,9 @@
         "explicacion": "ai_classify is a task-specific AI function that classifies text into the labels you provide, using a Databricks-managed model with no prompt or endpoint to manage."
       },
       {
-        "texto_opcion": "`ai_analyze_sentiment(body)`",
+        "texto_opcion": "`ai_summarize(body)` followed by a CASE expression on keywords",
         "es_correcta": false,
-        "explicacion": "ai_analyze_sentiment returns positive, negative, neutral or mixed, not the team's business categories."
+        "explicacion": "ai_summarize produces a free-text summary; mapping it with keyword rules is fragile and is not classification."
       },
       {
         "texto_opcion": "`ai_query('my-endpoint', body)` after training and serving a custom classifier",
@@ -150,9 +150,9 @@
         "explicacion": "ai_query against a custom endpoint works, but it requires building and deploying a model, which the team wants to avoid."
       },
       {
-        "texto_opcion": "`ai_summarize(body)` followed by a CASE expression on keywords",
+        "texto_opcion": "`ai_analyze_sentiment(body)`",
         "es_correcta": false,
-        "explicacion": "ai_summarize produces a free-text summary; mapping it with keyword rules is fragile and is not classification."
+        "explicacion": "ai_analyze_sentiment returns positive, negative, neutral or mixed, not the team's business categories."
       }
     ],
     "tags": [
@@ -170,14 +170,14 @@
     "pregunta": "Product reviews arrive in Spanish, French and German. Before sentiment analysis, a pipeline must convert every review to English using SQL, without choosing or deploying a model.\n\nWhich function should the engineer use?",
     "opciones": [
       {
-        "texto_opcion": "`ai_translate(review, 'en')`",
-        "es_correcta": true,
-        "explicacion": "ai_translate is a task-specific AI function that translates text to the target language given as a language code."
-      },
-      {
         "texto_opcion": "`ai_fix_grammar(review)`",
         "es_correcta": false,
         "explicacion": "ai_fix_grammar corrects grammatical errors; it does not change the language of the text."
+      },
+      {
+        "texto_opcion": "`ai_translate(review, 'en')`",
+        "es_correcta": true,
+        "explicacion": "ai_translate is a task-specific AI function that translates text to the target language given as a language code."
       },
       {
         "texto_opcion": "`ai_summarize(review)`",
@@ -210,6 +210,11 @@
         "explicacion": "ai_mask uses an AI model to mask the specified entities inside free text, leaving the rest of the text usable."
       },
       {
+        "texto_opcion": "`sha2(transcript, 256)`",
+        "es_correcta": false,
+        "explicacion": "Hashing the whole transcript makes all of it unreadable, not just the sensitive entities."
+      },
+      {
         "texto_opcion": "`ai_extract(transcript, '[\"person\", \"email\", \"phone\"]')`",
         "es_correcta": false,
         "explicacion": "ai_extract pulls those values out into fields; it does not return the transcript with them redacted."
@@ -218,11 +223,6 @@
         "texto_opcion": "`ai_classify(transcript, '[\"pii\", \"no_pii\"]')`",
         "es_correcta": false,
         "explicacion": "ai_classify labels the whole transcript; it does not redact anything inside the text."
-      },
-      {
-        "texto_opcion": "`sha2(transcript, 256)`",
-        "es_correcta": false,
-        "explicacion": "Hashing the whole transcript makes all of it unreadable, not just the sensitive entities."
       }
     ],
     "tags": [
@@ -240,24 +240,24 @@
     "pregunta": "An analyst's query using `ai_summarize` works in a notebook on an all-purpose cluster. The same query fails when it is scheduled on the team's Classic SQL warehouse. The workspace is in a supported region.\n\nWhat change will let the scheduled query run?",
     "opciones": [
       {
-        "texto_opcion": "Grant the analyst `CAN QUERY` on the `ai_summarize` serving endpoint, which Classic warehouses check before inference",
-        "es_correcta": false,
-        "explicacion": "ai_summarize is a task-specific function and needs no endpoint argument; the failure comes from the Classic warehouse type."
-      },
-      {
         "texto_opcion": "Run it on a Pro or serverless SQL warehouse, because AI functions are not available on Classic SQL warehouses",
         "es_correcta": true,
         "explicacion": "The AI Functions requirements state that they are not available on Classic SQL warehouses (Databricks SQL Classic)."
       },
       {
-        "texto_opcion": "Switch the warehouse channel to Preview, which enables AI functions on Classic SQL warehouses",
-        "es_correcta": false,
-        "explicacion": "No documented channel enables AI functions on Classic warehouses."
-      },
-      {
         "texto_opcion": "Increase the Classic warehouse size to 2X-Large, because AI functions need more memory than a Large warehouse provides",
         "es_correcta": false,
         "explicacion": "The limitation is the warehouse type, not its size."
+      },
+      {
+        "texto_opcion": "Grant the analyst `CAN QUERY` on the `ai_summarize` serving endpoint, which Classic warehouses check before inference",
+        "es_correcta": false,
+        "explicacion": "ai_summarize is a task-specific function and needs no endpoint argument; the failure comes from the Classic warehouse type."
+      },
+      {
+        "texto_opcion": "Switch the warehouse channel to Preview, which enables AI functions on Classic SQL warehouses",
+        "es_correcta": false,
+        "explicacion": "No documented channel enables AI functions on Classic warehouses."
       }
     ],
     "tags": [
@@ -275,9 +275,9 @@
     "pregunta": "Thousands of supplier invoices (PDF) arrive in a Unity Catalog volume. The team needs a SQL pipeline that turns each file into `invoice_id`, `vendor_name` and `total_amount` columns without training a model or writing prompts.\n\n```sql\nWITH parsed AS (\n  SELECT path, ______ AS doc\n  FROM READ_FILES('/Volumes/fin/raw/invoices/', format => 'binaryFile'))\nSELECT path, ai_extract(doc, '[\"invoice_id\", \"vendor_name\", \"total_amount\"]') AS inv\nFROM parsed\n```\n\nWhich expression completes the query?",
     "opciones": [
       {
-        "texto_opcion": "`ai_parse_document(content)`",
-        "es_correcta": true,
-        "explicacion": "ai_parse_document takes the binary file content and parses its text and layout; ai_extract accepts its VARIANT output to extract the fields."
+        "texto_opcion": "`ai_parse_document(path)`",
+        "es_correcta": false,
+        "explicacion": "ai_parse_document expects the BINARY content of the file, not its path."
       },
       {
         "texto_opcion": "`cast(content AS STRING)`",
@@ -290,9 +290,9 @@
         "explicacion": "The cast does not decode the PDF, and a summary may drop the exact fields needed."
       },
       {
-        "texto_opcion": "`ai_parse_document(path)`",
-        "es_correcta": false,
-        "explicacion": "ai_parse_document expects the BINARY content of the file, not its path."
+        "texto_opcion": "`ai_parse_document(content)`",
+        "es_correcta": true,
+        "explicacion": "ai_parse_document takes the binary file content and parses its text and layout; ai_extract accepts its VARIANT output to extract the fields."
       }
     ],
     "tags": [
@@ -320,14 +320,14 @@
         "explicacion": "ai_classify picks which label applies to the text; it does not return the values of the fields."
       },
       {
-        "texto_opcion": "`ai_summarize(body)`",
-        "es_correcta": false,
-        "explicacion": "ai_summarize returns a free-text summary, not separate structured fields."
-      },
-      {
         "texto_opcion": "`ai_similarity(body, 'order_number')`",
         "es_correcta": false,
         "explicacion": "ai_similarity returns a similarity score between two strings, not extracted values."
+      },
+      {
+        "texto_opcion": "`ai_summarize(body)`",
+        "es_correcta": false,
+        "explicacion": "ai_summarize returns a free-text summary, not separate structured fields."
       }
     ],
     "tags": [
@@ -345,11 +345,6 @@
     "pregunta": "Support managers want a short summary of each long ticket thread in a gold table, produced in SQL with a built-in function and no model selection.\n\nWhich function fits?",
     "opciones": [
       {
-        "texto_opcion": "`ai_summarize(thread_text)`",
-        "es_correcta": true,
-        "explicacion": "ai_summarize is a task-specific AI function that generates a summary of the input text."
-      },
-      {
         "texto_opcion": "`ai_gen(thread_text)`",
         "es_correcta": false,
         "explicacion": "ai_gen answers a user-provided prompt; passing only the thread does not ask for a summary."
@@ -363,6 +358,11 @@
         "texto_opcion": "`ai_analyze_sentiment(thread_text)`",
         "es_correcta": false,
         "explicacion": "ai_analyze_sentiment returns a sentiment label, not a summary."
+      },
+      {
+        "texto_opcion": "`ai_summarize(thread_text)`",
+        "es_correcta": true,
+        "explicacion": "ai_summarize is a task-specific AI function that generates a summary of the input text."
       }
     ],
     "tags": [
@@ -380,24 +380,24 @@
     "pregunta": "New support tickets land in a bronze table all day. A Lakeflow pipeline must add a sentiment label to each new ticket, and tickets that were already scored must not be sent to the model again on each update.\n\nWhich design fits?",
     "opciones": [
       {
-        "texto_opcion": "A streaming table that reads the bronze table as a stream and applies `ai_analyze_sentiment` to each new row.",
-        "es_correcta": true,
-        "explicacion": "Streaming tables handle each input row only once, and rows already appended are not re-queried on later updates, so only newly arrived tickets are scored; AI functions can run inside Lakeflow pipelines."
-      },
-      {
         "texto_opcion": "A materialized view over the whole bronze table that applies `ai_analyze_sentiment` on every refresh.",
         "es_correcta": false,
         "explicacion": "A materialized view keeps the result of its whole query correct and may fully recompute it on a refresh, so it does not guarantee that each ticket is scored only once; a streaming table handles each input row only once."
       },
       {
-        "texto_opcion": "A nightly notebook that truncates the gold table and rescores every ticket.",
-        "es_correcta": false,
-        "explicacion": "Rescoring the full history every night sends old tickets to the model again and wastes cost."
+        "texto_opcion": "A streaming table that reads the bronze table as a stream and applies `ai_analyze_sentiment` to each new row.",
+        "es_correcta": true,
+        "explicacion": "Streaming tables handle each input row only once, and rows already appended are not re-queried on later updates, so only newly arrived tickets are scored; AI functions can run inside Lakeflow pipelines."
       },
       {
         "texto_opcion": "A temporary view that calls `ai_analyze_sentiment` at query time.",
         "es_correcta": false,
         "explicacion": "A view recomputes the AI call on every query, scoring the same tickets repeatedly."
+      },
+      {
+        "texto_opcion": "A nightly notebook that truncates the gold table and rescores every ticket.",
+        "es_correcta": false,
+        "explicacion": "Rescoring the full history every night sends old tickets to the model again and wastes cost."
       }
     ],
     "tags": [
@@ -421,9 +421,9 @@
         "explicacion": "A single concatenated STRING request is the pattern for foundation and external model endpoints; a custom model expects its input features, not a prompt."
       },
       {
-        "texto_opcion": "`ai_query('spam-classification-endpoint', named_struct('timestamp', timestamp, 'sender', from_number, 'text', text), returnType => 'BOOLEAN')`",
-        "es_correcta": true,
-        "explicacion": "For a custom model endpoint, the request can be a STRUCT whose field names match the input features the endpoint expects, and returnType sets the result type, as in the documented spam-classification example."
+        "texto_opcion": "`ai_query('spam-classification-endpoint', array(CAST(timestamp AS STRING), from_number, text), returnType => 'BOOLEAN')`",
+        "es_correcta": false,
+        "explicacion": "An array has no field names, so the values cannot be matched to the timestamp, sender and text features; the request should be a STRUCT with matching names."
       },
       {
         "texto_opcion": "`ai_classify(text, '[\"spam\", \"not_spam\"]')`, then compare the returned label with `'spam'` to derive the BOOLEAN value stored in the `is_spam` column",
@@ -431,9 +431,9 @@
         "explicacion": "ai_classify uses a Databricks-managed model and only reads the text; it does not call the team's trained endpoint or use the other features."
       },
       {
-        "texto_opcion": "`ai_query('spam-classification-endpoint', array(CAST(timestamp AS STRING), from_number, text), returnType => 'BOOLEAN')`",
-        "es_correcta": false,
-        "explicacion": "An array has no field names, so the values cannot be matched to the timestamp, sender and text features; the request should be a STRUCT with matching names."
+        "texto_opcion": "`ai_query('spam-classification-endpoint', named_struct('timestamp', timestamp, 'sender', from_number, 'text', text), returnType => 'BOOLEAN')`",
+        "es_correcta": true,
+        "explicacion": "For a custom model endpoint, the request can be a STRUCT whose field names match the input features the endpoint expects, and returnType sets the result type, as in the documented spam-classification example."
       }
     ],
     "tags": [
@@ -485,16 +485,6 @@
     "pregunta": "A risk team wants each loan application note rewritten as a short risk rationale that follows a detailed company-specific instruction. They also want to choose which Databricks-hosted foundation model runs the task.\n\nWhich AI function fits?",
     "opciones": [
       {
-        "texto_opcion": "`ai_query`, with the chosen model endpoint and a prompt combining the instruction and note.",
-        "es_correcta": true,
-        "explicacion": "ai_query is the general-purpose AI function: you provide your own prompt and choose any supported foundation model endpoint."
-      },
-      {
-        "texto_opcion": "`ai_summarize`, because it accepts a custom instruction and a model name as arguments.",
-        "es_correcta": false,
-        "explicacion": "ai_summarize is task-specific: it summarizes text with a Databricks-managed model and does not let you pick the model or give detailed instructions."
-      },
-      {
         "texto_opcion": "`ai_analyze_sentiment`, mapping its output to risk levels.",
         "es_correcta": false,
         "explicacion": "Sentiment labels do not produce a written rationale following the company's instruction."
@@ -503,6 +493,16 @@
         "texto_opcion": "`ai_fix_grammar`, which rewrites text to company standards.",
         "es_correcta": false,
         "explicacion": "ai_fix_grammar only corrects grammatical errors; it does not apply custom instructions or a chosen model."
+      },
+      {
+        "texto_opcion": "`ai_query`, with the chosen model endpoint and a prompt combining the instruction and note.",
+        "es_correcta": true,
+        "explicacion": "ai_query is the general-purpose AI function: you provide your own prompt and choose any supported foundation model endpoint."
+      },
+      {
+        "texto_opcion": "`ai_summarize`, because it accepts a custom instruction and a model name as arguments.",
+        "es_correcta": false,
+        "explicacion": "ai_summarize is task-specific: it summarizes text with a Databricks-managed model and does not let you pick the model or give detailed instructions."
       }
     ],
     "tags": [
@@ -525,6 +525,11 @@
         "explicacion": "AI Functions manage parallelization, retries and scaling, so Databricks advises submitting the whole dataset in a single query and using Databricks-hosted (provisionless) foundation model endpoints rather than provisioned throughput."
       },
       {
+        "texto_opcion": "Keep the provisioned throughput endpoint and set `failOnError => false` so that the loop never restarts a chunk",
+        "es_correcta": false,
+        "explicacion": "failOnError handles per-row errors; it does not address the recommended endpoint type or batching approach."
+      },
+      {
         "texto_opcion": "Rewrite the loop as a pandas UDF that calls the endpoint's REST API, so Spark parallelises the requests itself",
         "es_correcta": false,
         "explicacion": "This rebuilds retries and scaling by hand; ai_query on a hosted endpoint is the documented batch approach."
@@ -533,11 +538,6 @@
         "texto_opcion": "Keep the chunking loop but run the chunks concurrently with a thread pool, so throughput scales with the number of threads",
         "es_correcta": false,
         "explicacion": "Databricks advises against manually splitting the dataset into small batches; AI Functions handle parallelization."
-      },
-      {
-        "texto_opcion": "Keep the provisioned throughput endpoint and set `failOnError => false` so that the loop never restarts a chunk",
-        "es_correcta": false,
-        "explicacion": "failOnError handles per-row errors; it does not address the recommended endpoint type or batching approach."
       }
     ],
     "tags": [
@@ -555,24 +555,24 @@
     "pregunta": "FinOps must report the monthly inference cost of AI functions used by several jobs. The jobs' own compute cost is already tracked.\n\nWhich statement is correct?",
     "opciones": [
       {
-        "texto_opcion": "AI function inference is billed in addition to the query compute, and both appear in the `system.billing.usage` system table.",
-        "es_correcta": true,
-        "explicacion": "Model inference runs on Databricks-managed serving infrastructure billed on top of the compute that runs the query, and these costs are recorded in system.billing.usage."
-      },
-      {
-        "texto_opcion": "AI functions run entirely on the job's cluster, so the job's compute cost already includes all inference cost.",
-        "es_correcta": false,
-        "explicacion": "Task-specific functions and hosted models run inference on separate Databricks-managed infrastructure that is billed separately."
-      },
-      {
         "texto_opcion": "AI function costs can only be seen in each model provider's external invoice.",
         "es_correcta": false,
         "explicacion": "Databricks records AI function inference usage in its own billing system table."
       },
       {
+        "texto_opcion": "AI function inference is billed in addition to the query compute, and both appear in the `system.billing.usage` system table.",
+        "es_correcta": true,
+        "explicacion": "Model inference runs on Databricks-managed serving infrastructure billed on top of the compute that runs the query, and these costs are recorded in system.billing.usage."
+      },
+      {
         "texto_opcion": "Inference cost appears only in the Spark UI for each run.",
         "es_correcta": false,
         "explicacion": "The Spark UI shows execution details, not billing; cost is analyzed with system tables."
+      },
+      {
+        "texto_opcion": "AI functions run entirely on the job's cluster, so the job's compute cost already includes all inference cost.",
+        "es_correcta": false,
+        "explicacion": "Task-specific functions and hosted models run inference on separate Databricks-managed infrastructure that is billed separately."
       }
     ],
     "tags": [
@@ -589,6 +589,11 @@
     "pregunta": "A long-running SQL query applies `ai_query` to 4 million rows. After 40 minutes, the engineer wants to know how many inferences have completed and how many failed so far, without stopping the query or adding instrumentation code.\n\nWhere can this be seen?",
     "opciones": [
       {
+        "texto_opcion": "Open the Spark UI and count the tasks in the stage, since each inference is executed as one Spark task",
+        "es_correcta": false,
+        "explicacion": "AI Functions batch and parallelize requests; task counts do not equal inference counts."
+      },
+      {
         "texto_opcion": "Query `system.serving.endpoint_usage`, which records each `ai_query` inference with a completed or failed status as it happens",
         "es_correcta": false,
         "explicacion": "System tables are populated with a delay and are not the documented way to follow an in-flight query; Databricks documents the AI Query node of the query profile for completed and failed inference counts."
@@ -602,11 +607,6 @@
         "texto_opcion": "Run `DESCRIBE HISTORY` on the target table, which shows a row per committed inference batch",
         "es_correcta": false,
         "explicacion": "The query has not written results yet, and table history does not report inference success or failure."
-      },
-      {
-        "texto_opcion": "Open the Spark UI and count the tasks in the stage, since each inference is executed as one Spark task",
-        "es_correcta": false,
-        "explicacion": "AI Functions batch and parallelize requests; task counts do not equal inference counts."
       }
     ],
     "tags": [
@@ -628,9 +628,9 @@
         "explicacion": "expect_or_drop removes rows that violate the constraint and keeps the update running, matching the requirement to validate LLM output."
       },
       {
-        "texto_opcion": "`@dp.table(schema=\"category STRING CHECK (category IN (...))\")` to reject invalid categories at write time",
+        "texto_opcion": "`@dp.expect_or_fail(\"valid_category\", \"get_json_object(meta_data, '$.category') IN ('Politics', 'Sports', ...)\")`",
         "es_correcta": false,
-        "explicacion": "A dataset cannot be declared with both @dp.materialized_view and @dp.table, and row-level validation of query results is declared with the expect decorators."
+        "explicacion": "expect_or_fail stops the update on the first invalid row instead of removing it."
       },
       {
         "texto_opcion": "`@dp.expect(\"valid_category\", \"get_json_object(meta_data, '$.category') IN ('Politics', 'Sports', ...)\")`",
@@ -638,9 +638,9 @@
         "explicacion": "expect only records violations in metrics; invalid rows are still written to the table."
       },
       {
-        "texto_opcion": "`@dp.expect_or_fail(\"valid_category\", \"get_json_object(meta_data, '$.category') IN ('Politics', 'Sports', ...)\")`",
+        "texto_opcion": "`@dp.table(schema=\"category STRING CHECK (category IN (...))\")` to reject invalid categories at write time",
         "es_correcta": false,
-        "explicacion": "expect_or_fail stops the update on the first invalid row instead of removing it."
+        "explicacion": "A dataset cannot be declared with both @dp.materialized_view and @dp.table, and row-level validation of query results is declared with the expect decorators."
       }
     ],
     "tags": [
@@ -658,11 +658,6 @@
     "pregunta": "A retail team stores product photos (JPEG and PNG) in a Unity Catalog volume. They want a SQL query that asks a Databricks-hosted vision model to describe each image in ten words and store the result in a gold table.\n\nWhich approach fits?",
     "opciones": [
       {
-        "texto_opcion": "Use `read_files` with `binaryFile` format and call `ai_query(<vision-model>, prompt, files => content)`.",
-        "es_correcta": true,
-        "explicacion": "ai_query supports multimodal image input: the `files` parameter takes the binary `content` column produced by read_files; JPEG and PNG are supported."
-      },
-      {
         "texto_opcion": "Run `ai_parse_document(content)` on every image first, because `ai_query` accepts only text.",
         "es_correcta": false,
         "explicacion": "ai_query accepts image input natively through the files parameter, so no parsing step is needed."
@@ -676,6 +671,11 @@
         "texto_opcion": "Use `ai_classify(content, '[\"product\"]')` on the binary column.",
         "es_correcta": false,
         "explicacion": "ai_classify classifies text or parsed document output into labels; it does not describe images from raw bytes."
+      },
+      {
+        "texto_opcion": "Use `read_files` with `binaryFile` format and call `ai_query(<vision-model>, prompt, files => content)`.",
+        "es_correcta": true,
+        "explicacion": "ai_query supports multimodal image input: the `files` parameter takes the binary `content` column produced by read_files; JPEG and PNG are supported."
       }
     ],
     "tags": [
@@ -692,14 +692,14 @@
     "pregunta": "A data engineer wants analysts to standardise product descriptions with an LLM through a reusable SQL function, without giving each analyst direct permissions on the model serving endpoint. The function `std_desc(text STRING)` wraps a call to `ai_query`.\n\nWhich setup meets the requirement?",
     "opciones": [
       {
-        "texto_opcion": "Grant analysts `USE CONNECTION` on the endpoint and `SELECT` on the function, so they can call it in queries",
-        "es_correcta": false,
-        "explicacion": "USE CONNECTION applies to Unity Catalog connections, and functions are granted with EXECUTE, not SELECT."
-      },
-      {
         "texto_opcion": "Define the function as a user with `CAN QUERY` on the endpoint and `GRANT EXECUTE` on it to the analysts",
         "es_correcta": true,
         "explicacion": "The ai_query reference states that the definer must have CAN QUERY on the endpoint and shows wrapping ai_query in a UDF and granting EXECUTE to users."
+      },
+      {
+        "texto_opcion": "Grant analysts `USE CONNECTION` on the endpoint and `SELECT` on the function, so they can call it in queries",
+        "es_correcta": false,
+        "explicacion": "USE CONNECTION applies to Unity Catalog connections, and functions are granted with EXECUTE, not SELECT."
       },
       {
         "texto_opcion": "Give each analyst `CAN MANAGE` on the endpoint, because UDFs run `ai_query` with the caller's endpoint permissions",
@@ -726,14 +726,14 @@
     "pregunta": "A master-data team must suggest the closest matches in `crm.accounts.company_name` for each incoming supplier name such as \"Databricks Incorporated\". Exact string comparison misses most matches.\n\nWhich AI function fits?",
     "opciones": [
       {
-        "texto_opcion": "`ai_similarity(company_name, supplier_name)`, keeping the top-scoring candidates.",
-        "es_correcta": true,
-        "explicacion": "ai_similarity computes a semantic similarity score between two strings; the score is relative and is meant for ranking."
-      },
-      {
         "texto_opcion": "`ai_analyze_sentiment` on both names, matching accounts with the same sentiment.",
         "es_correcta": false,
         "explicacion": "Sentiment says nothing about whether two names refer to the same company."
+      },
+      {
+        "texto_opcion": "`ai_similarity(company_name, supplier_name)`, keeping the top-scoring candidates.",
+        "es_correcta": true,
+        "explicacion": "ai_similarity computes a semantic similarity score between two strings; the score is relative and is meant for ranking."
       },
       {
         "texto_opcion": "`ai_translate(supplier_name, 'en')` and then an exact equality join.",

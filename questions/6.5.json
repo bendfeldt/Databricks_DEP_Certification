@@ -3,24 +3,24 @@
     "pregunta": "A customer invokes the right to erasure. Their rows exist in a Delta table with deletion vectors enabled. Which sequence physically removes the data?",
     "opciones": [
       {
-        "texto_opcion": "`VACUUM t` after lowering `delta.deletedFileRetentionDuration` to `'0 days'` on the table",
-        "es_correcta": false,
-        "explicacion": "VACUUM alone doesn't delete the customer's rows: it only removes unreferenced files, and the deletion-vector-marked files are still referenced. Lowering retention also breaks time travel and concurrent readers."
-      },
-      {
         "texto_opcion": "`DELETE FROM t WHERE customer_id = ...` alone, since deletion vectors drop the rows at commit",
         "es_correcta": false,
         "explicacion": "Rows are only marked deleted; data files plus older versions still contain them."
       },
       {
-        "texto_opcion": "`OPTIMIZE t ZORDER BY (customer_id)` followed by `DESCRIBE HISTORY t` to confirm",
+        "texto_opcion": "`VACUUM t` after lowering `delta.deletedFileRetentionDuration` to `'0 days'` on the table",
         "es_correcta": false,
-        "explicacion": "Rewrites layout, but old files remain until VACUUM, and deletion isn't performed."
+        "explicacion": "VACUUM alone doesn't delete the customer's rows: it only removes unreferenced files, and the deletion-vector-marked files are still referenced. Lowering retention also breaks time travel and concurrent readers."
       },
       {
         "texto_opcion": "`DELETE` the rows, `REORG TABLE t APPLY (PURGE)`, then `VACUUM t` after the retention period",
         "es_correcta": true,
         "explicacion": "DELETE logically removes, REORG PURGE rewrites affected files, and VACUUM removes old files so time travel can't recover the data."
+      },
+      {
+        "texto_opcion": "`OPTIMIZE t ZORDER BY (customer_id)` followed by `DESCRIBE HISTORY t` to confirm",
+        "es_correcta": false,
+        "explicacion": "Rewrites layout, but old files remain until VACUUM, and deletion isn't performed."
       }
     ],
     "tags": [
@@ -38,9 +38,9 @@
     "pregunta": "In a Lakeflow pipeline, the streaming table `clicks_silver` streams from the Delta table `clicks_bronze`. Bronze is fed from Kafka, which retains data for only 7 days. A GDPR erasure request requires removing one customer's rows from both tables without reprocessing history.\n\nWhich procedure follows Databricks guidance?",
     "opciones": [
       {
-        "texto_opcion": "DELETE from Bronze only; the Silver streaming read picks up the delete commit and removes matching rows",
-        "es_correcta": false,
-        "explicacion": "Streaming from a Delta table accepts only appends; a DELETE on the source makes the stream fail, not propagate."
+        "texto_opcion": "DELETE from Bronze, DELETE from `clicks_silver` with DML, and set `skipChangeCommits` on the Silver streaming read",
+        "es_correcta": true,
+        "explicacion": "Correct. This removes the rows at both layers; skipChangeCommits keeps the stream from failing on the Bronze delete commit."
       },
       {
         "texto_opcion": "DELETE from Bronze only, and set `skipChangeCommits` on the Silver streaming read so the delete is applied downstream",
@@ -53,9 +53,9 @@
         "explicacion": "Full refresh reprocesses all data; source data beyond Kafka's 7-day retention can't be reloaded, risking data loss."
       },
       {
-        "texto_opcion": "DELETE from Bronze, DELETE from `clicks_silver` with DML, and set `skipChangeCommits` on the Silver streaming read",
-        "es_correcta": true,
-        "explicacion": "Correct. This removes the rows at both layers; skipChangeCommits keeps the stream from failing on the Bronze delete commit."
+        "texto_opcion": "DELETE from Bronze only; the Silver streaming read picks up the delete commit and removes matching rows",
+        "es_correcta": false,
+        "explicacion": "Streaming from a Delta table accepts only appends; a DELETE on the source makes the stream fail, not propagate."
       }
     ],
     "tags": [
@@ -72,9 +72,9 @@
     "pregunta": "A policy requires deleted data to become unrecoverable about 7 days after deletion. Which configuration supports this?",
     "opciones": [
       {
-        "texto_opcion": "Disable the table's transaction log so deleted files are not kept in history",
+        "texto_opcion": "Set `delta.logRetentionDuration` to 7 days so log cleanup deletes the old data files",
         "es_correcta": false,
-        "explicacion": "Not possible; Delta tables always have a transaction log."
+        "explicacion": "Log retention controls how long history is kept; data files are removed only by VACUUM."
       },
       {
         "texto_opcion": "Keep `delta.deletedFileRetentionDuration` at its 7-day default and run VACUUM regularly",
@@ -82,9 +82,9 @@
         "explicacion": "VACUUM removes files older than the retention threshold (7 days by default), so regular VACUUM, for example through predictive optimization, makes deleted data unrecoverable after about 7 days. With deletion vectors, run REORG ... APPLY (PURGE) first."
       },
       {
-        "texto_opcion": "Set `delta.logRetentionDuration` to 7 days so log cleanup deletes the old data files",
+        "texto_opcion": "Disable the table's transaction log so deleted files are not kept in history",
         "es_correcta": false,
-        "explicacion": "Log retention controls how long history is kept; data files are removed only by VACUUM."
+        "explicacion": "Not possible; Delta tables always have a transaction log."
       },
       {
         "texto_opcion": "Set `delta.appendOnly = true` so deleted data is never rewritten into new files",
@@ -141,14 +141,14 @@
     "pregunta": "A privacy officer wants erased records gone from storage immediately. An engineer proposes disabling `spark.databricks.delta.retentionDurationCheck.enabled` and running `VACUUM ... RETAIN 0 HOURS` after every erasure job on busy production tables.\n\nWhat is the main concern with this proposal?",
     "opciones": [
       {
-        "texto_opcion": "Retention under the recommended 7 days can delete files that concurrent or long-running jobs still need",
-        "es_correcta": true,
-        "explicacion": "VACUUM with a very short retention can remove files that are not yet committed or still read by running jobs; Databricks recommends at least 7 days."
-      },
-      {
         "texto_opcion": "VACUUM ignores the RETAIN clause when the check is disabled, so the command has no effect",
         "es_correcta": false,
         "explicacion": "RETAIN does change the threshold; the issue is the risk to concurrent and long-running workloads."
+      },
+      {
+        "texto_opcion": "Retention under the recommended 7 days can delete files that concurrent or long-running jobs still need",
+        "es_correcta": true,
+        "explicacion": "VACUUM with a very short retention can remove files that are not yet committed or still read by running jobs; Databricks recommends at least 7 days."
       },
       {
         "texto_opcion": "VACUUM with zero retention also deletes the files of the current table version",
@@ -180,6 +180,11 @@
         "explicacion": "Deleting a record is a two-part process: DELETE writes a new version, and the old data files remain for time travel until VACUUM removes files that were logically removed more than `delta.deletedFileRetentionDuration` (7 days by default) ago."
       },
       {
+        "texto_opcion": "No; the rows remain recoverable for 30 days because VACUUM always honors `delta.logRetentionDuration` for data files",
+        "es_correcta": false,
+        "explicacion": "`logRetentionDuration` (30 days by default) governs table history in the log; VACUUM uses `deletedFileRetentionDuration`, which defaults to 7 days."
+      },
+      {
         "texto_opcion": "Yes; the nightly VACUUM that runs after the delete removes every unreferenced file in the table directory",
         "es_correcta": false,
         "explicacion": "VACUUM only deletes unreferenced files older than the retention threshold, so files removed one hour ago are kept by the next night's run."
@@ -188,11 +193,6 @@
         "texto_opcion": "Yes; without deletion vectors, `DELETE` rewrites the affected files and immediately removes the originals from cloud storage",
         "es_correcta": false,
         "explicacion": "The rewrite creates new files, but the originals are only marked removed in the transaction log; they stay in storage and remain readable through time travel until vacuumed."
-      },
-      {
-        "texto_opcion": "No; the rows remain recoverable for 30 days because VACUUM always honors `delta.logRetentionDuration` for data files",
-        "es_correcta": false,
-        "explicacion": "`logRetentionDuration` (30 days by default) governs table history in the log; VACUUM uses `deletedFileRetentionDuration`, which defaults to 7 days."
       }
     ],
     "tags": [
@@ -211,9 +211,9 @@
     "pregunta": "A Structured Streaming job reads `app.bronze.users` and writes to a Silver table. Erasure requests now delete rows from Bronze, and the team wants these deletes applied automatically in Silver instead of being skipped.\n\nWhat should the stream read?",
     "opciones": [
       {
-        "texto_opcion": "The Bronze table's change data feed, applying `delete` change types in the merge logic",
-        "es_correcta": true,
-        "explicacion": "Streaming from a Delta table's change data feed exposes inserts, updates and deletes, so the processing code can apply deletes downstream."
+        "texto_opcion": "The Bronze table with `ignoreDeletes`, which handles any row-level delete",
+        "es_correcta": false,
+        "explicacion": "ignoreDeletes is a legacy option that only handles full partition drops."
       },
       {
         "texto_opcion": "The Bronze table with `skipChangeCommits`, which propagates the deletes to Silver",
@@ -221,14 +221,14 @@
         "explicacion": "skipChangeCommits ignores delete and update commits, so deleted rows remain in Silver."
       },
       {
-        "texto_opcion": "The Bronze table with `ignoreDeletes`, which handles any row-level delete",
-        "es_correcta": false,
-        "explicacion": "ignoreDeletes is a legacy option that only handles full partition drops."
-      },
-      {
         "texto_opcion": "The Bronze table from a new checkpoint after each erasure run so deletes are picked up",
         "es_correcta": false,
         "explicacion": "Restarting from a new checkpoint reprocesses data and does not apply deletes to the existing Silver rows."
+      },
+      {
+        "texto_opcion": "The Bronze table's change data feed, applying `delete` change types in the merge logic",
+        "es_correcta": true,
+        "explicacion": "Streaming from a Delta table's change data feed exposes inserts, updates and deletes, so the processing code can apply deletes downstream."
       }
     ],
     "tags": [
@@ -245,9 +245,9 @@
     "pregunta": "A privacy team appends erasure requests to a control table. Pending requests are selected with:\n\n```sql\nSELECT user_id FROM gov.deletion_control_table WHERE processed = false;\n```\n\nA scheduled job must remove every pending user from `app.bronze.users` (about 2 billion rows) in one pass and only then mark the requests as processed, so that a failed run is retried. Which implementation follows the documented bulk-deletion pattern?",
     "opciones": [
       {
-        "texto_opcion": "Add a row filter to `app.bronze.users` that hides users in the control table, then mark the requests as processed",
+        "texto_opcion": "`INSERT OVERWRITE app.bronze.users SELECT * FROM app.bronze.users LEFT ANTI JOIN pending requests`, then truncate the control table",
         "es_correcta": false,
-        "explicacion": "A row filter only hides rows at query time; the personal data stays in the table files, so the erasure obligation is not met."
+        "explicacion": "Overwriting the whole table rewrites all data and truncating the control table discards the audit trail of requests; the documented pattern is MERGE with WHEN MATCHED THEN DELETE."
       },
       {
         "texto_opcion": "Loop over the pending `user_id` values in Python and issue one `DELETE` per user, marking each request processed before its delete runs",
@@ -255,14 +255,14 @@
         "explicacion": "Per-user deletes create one commit each and are slow for bulk requests; marking a request processed before the delete succeeds could lose the request if the delete fails."
       },
       {
+        "texto_opcion": "Add a row filter to `app.bronze.users` that hides users in the control table, then mark the requests as processed",
+        "es_correcta": false,
+        "explicacion": "A row filter only hides rows at query time; the personal data stays in the table files, so the erasure obligation is not met."
+      },
+      {
         "texto_opcion": "`MERGE ... USING (pending requests) ... WHEN MATCHED THEN DELETE`, then mark requests processed once it succeeds",
         "es_correcta": true,
         "explicacion": "The GDPR guide recommends MERGE with a control table and `WHEN MATCHED THEN DELETE` for bulk deletes, updating the control table only after the merge succeeds so failed runs are retried."
-      },
-      {
-        "texto_opcion": "`INSERT OVERWRITE app.bronze.users SELECT * FROM app.bronze.users LEFT ANTI JOIN pending requests`, then truncate the control table",
-        "es_correcta": false,
-        "explicacion": "Overwriting the whole table rewrites all data and truncating the control table discards the audit trail of requests; the documented pattern is MERGE with WHEN MATCHED THEN DELETE."
       }
     ],
     "tags": [
@@ -284,14 +284,14 @@
         "explicacion": "The GDPR guide recommends deleting from the bronze layer first, driven by a scheduled job reading a table of deletion requests, and then propagating changes to the silver and gold layers."
       },
       {
-        "texto_opcion": "Delete from silver only, since bronze is raw landing data that is exempt and gold is rebuilt from silver on every refresh",
-        "es_correcta": false,
-        "explicacion": "Bronze data is personal data too; the guidance deletes in bronze first so the data is not reprocessed back into downstream layers."
-      },
-      {
         "texto_opcion": "Delete from gold first because it is user-facing, then let silver and bronze expire naturally under the default 30-day log retention",
         "es_correcta": false,
         "explicacion": "Log retention does not delete current rows; bronze and silver would keep the personal data indefinitely, and the documented order starts at bronze."
+      },
+      {
+        "texto_opcion": "Delete from silver only, since bronze is raw landing data that is exempt and gold is rebuilt from silver on every refresh",
+        "es_correcta": false,
+        "explicacion": "Bronze data is personal data too; the guidance deletes in bronze first so the data is not reprocessed back into downstream layers."
       },
       {
         "texto_opcion": "Mask the customer columns in bronze with a column mask and delete from gold only, keeping silver for lineage reconstruction",
@@ -313,6 +313,16 @@
     "pregunta": "A pipeline reads clickstream events from a Kafka topic with 14-day retention and from JSON files in a cloud storage landing path, then writes them to Unity Catalog Delta tables. After the team deletes a user's rows from all Delta tables and runs the required maintenance, an auditor asks whether the user's data has been fully erased from the data estate. What is the correct assessment?",
     "opciones": [
       {
+        "texto_opcion": "Yes; Unity Catalog lineage propagates the deletion to registered upstream sources once the Delta tables are vacuumed",
+        "es_correcta": false,
+        "explicacion": "Lineage records data flow for discovery and impact analysis; it does not issue deletes against Kafka topics or landing files."
+      },
+      {
+        "texto_opcion": "Not yet; deleting in Databricks leaves the data in Kafka and the landing files, which must be erased there",
+        "es_correcta": true,
+        "explicacion": "The GDPR guide states that deleting data in Databricks does not remove it from external sources such as Kafka, files, or databases, and that it must be deleted there too."
+      },
+      {
         "texto_opcion": "Not yet; the Delta tables still need `REORG TABLE ... APPLY (PURGE)` even though deletion vectors are disabled on them",
         "es_correcta": false,
         "explicacion": "REORG PURGE rewrites files that carry deletion vectors; without deletion vectors DELETE already rewrote the files, so the remaining gap is the external sources."
@@ -321,16 +331,6 @@
         "texto_opcion": "Yes; Auto Loader removes the source JSON files automatically once the rows derived from them are deleted downstream",
         "es_correcta": false,
         "explicacion": "Deleting rows in a target table does not trigger any action on the files Auto Loader already ingested; they remain in the landing path."
-      },
-      {
-        "texto_opcion": "Not yet; deleting in Databricks leaves the data in Kafka and the landing files, which must be erased there",
-        "es_correcta": true,
-        "explicacion": "The GDPR guide states that deleting data in Databricks does not remove it from external sources such as Kafka, files, or databases, and that it must be deleted there too."
-      },
-      {
-        "texto_opcion": "Yes; Unity Catalog lineage propagates the deletion to registered upstream sources once the Delta tables are vacuumed",
-        "es_correcta": false,
-        "explicacion": "Lineage records data flow for discovery and impact analysis; it does not issue deletes against Kafka topics or landing files."
       }
     ],
     "tags": [
@@ -351,14 +351,14 @@
         "explicacion": "The GDPR guide states that materialized views handle source deletions automatically; they still need a refresh and maintenance to fully process deletions, and they do not require `skipChangeCommits`."
       },
       {
-        "texto_opcion": "Run a full refresh of the whole pipeline, because a materialized view cannot process deletions incrementally and fails otherwise",
-        "es_correcta": false,
-        "explicacion": "A normal refresh is enough; deletions may trigger a full recompute of the view, but results remain correct without forcing a pipeline-wide full refresh."
-      },
-      {
         "texto_opcion": "Add `skipChangeCommits` to the materialized view's read of `users_silver` so the refresh does not fail on the delete commit",
         "es_correcta": false,
         "explicacion": "`skipChangeCommits` is for streaming reads; the docs say materialized views do not need it, and skipping the change would leave the deleted user's data in the aggregate."
+      },
+      {
+        "texto_opcion": "Run a full refresh of the whole pipeline, because a materialized view cannot process deletions incrementally and fails otherwise",
+        "es_correcta": false,
+        "explicacion": "A normal refresh is enough; deletions may trigger a full recompute of the view, but results remain correct without forcing a pipeline-wide full refresh."
       },
       {
         "texto_opcion": "Delete the user's rows from `daily_user_stats` with DML before the next refresh so the aggregate is corrected",
@@ -385,6 +385,11 @@
         "explicacion": "The GDPR guide notes that with a non-natural key such as `user_id` you can sever the link by deleting only the identifying columns and keeping the rest of the data."
       },
       {
+        "texto_opcion": "Apply a column mask to email, phone and address for all groups so the values no longer appear in queries",
+        "es_correcta": false,
+        "explicacion": "Masking leaves the values stored, and the guide notes masking and pseudonymization can leave reidentification risk; it is not deletion."
+      },
+      {
         "texto_opcion": "Hash the email and phone columns in place with `sha2()` so the values are pseudonymized but still joinable",
         "es_correcta": false,
         "explicacion": "A deterministic hash of an email is pseudonymization that can be reversed by hashing candidate values; the guide prefers complete deletion over obfuscation."
@@ -393,11 +398,6 @@
         "texto_opcion": "Delete every order row for the customer, because GDPR does not permit any order facts to remain once erasure is requested",
         "es_correcta": false,
         "explicacion": "The guidance explicitly allows deleting only the identifying columns when a non-natural key is used, which keeps anonymous facts for reporting."
-      },
-      {
-        "texto_opcion": "Apply a column mask to email, phone and address for all groups so the values no longer appear in queries",
-        "es_correcta": false,
-        "explicacion": "Masking leaves the values stored, and the guide notes masking and pseudonymization can leave reidentification risk; it is not deletion."
       }
     ],
     "tags": [
@@ -414,24 +414,24 @@
     "pregunta": "A team decommissions a Unity Catalog managed table that contains applicants' personal data and runs:\n\n```sql\nDROP TABLE hr.legacy.applicants;\n```\n\nThe privacy officer asks when the underlying data is actually gone from cloud storage. Assuming the default recovery settings for the catalog and schema, what is accurate?",
     "opciones": [
       {
-        "texto_opcion": "The data files are deleted from cloud storage in the same transaction as the DROP, and no recovery is possible",
-        "es_correcta": false,
-        "explicacion": "Managed tables are recoverable with UNDROP during the recovery period; deletion of files happens asynchronously afterwards."
-      },
-      {
         "texto_opcion": "It is recoverable with `UNDROP TABLE` for 7 days, after which an asynchronous purge deletes the files",
         "es_correcta": true,
         "explicacion": "The DROP TABLE reference says dropped managed tables are recoverable for 7 days by default and that an asynchronous purge process permanently deletes the underlying files after the recovery period ends."
       },
       {
-        "texto_opcion": "The files remain until `DROP TABLE ... PURGE` is executed, which bypasses the recovery period and deletes them at once",
+        "texto_opcion": "The data files are deleted from cloud storage in the same transaction as the DROP, and no recovery is possible",
         "es_correcta": false,
-        "explicacion": "The DROP TABLE syntax has no PURGE option; the only extra option is FORCE, which relates to dependent shallow clones."
+        "explicacion": "Managed tables are recoverable with UNDROP during the recovery period; deletion of files happens asynchronously afterwards."
       },
       {
         "texto_opcion": "Only metadata is removed; the data files remain until someone runs `VACUUM` on the storage path",
         "es_correcta": false,
         "explicacion": "Metadata-only removal describes external tables. For managed tables, Databricks deletes the underlying data after the recovery period."
+      },
+      {
+        "texto_opcion": "The files remain until `DROP TABLE ... PURGE` is executed, which bypasses the recovery period and deletes them at once",
+        "es_correcta": false,
+        "explicacion": "The DROP TABLE syntax has no PURGE option; the only extra option is FORCE, which relates to dependent shallow clones."
       }
     ],
     "tags": [
@@ -448,14 +448,9 @@
     "pregunta": "A table was created as follows:\n\n```sql\nCREATE TABLE mkt.raw.leads (lead_id STRING, email STRING, phone STRING)\nLOCATION 's3://mkt-landing/leads/';\n```\n\nTo satisfy an erasure policy for retired data, an engineer runs `DROP TABLE mkt.raw.leads` and reports the data deleted. What happens to the personal data in the files?",
     "opciones": [
       {
-        "texto_opcion": "It is deleted the next time predictive optimization runs `VACUUM` on the external location",
-        "es_correcta": false,
-        "explicacion": "Predictive optimization maintains Unity Catalog managed tables; it does not delete files of a dropped external table."
-      },
-      {
-        "texto_opcion": "It is deleted immediately because Unity Catalog owns the external location and cleans up its paths on drop",
-        "es_correcta": false,
-        "explicacion": "Unity Catalog governs access to the external location but does not delete external table data when the table is dropped."
+        "texto_opcion": "It stays in `s3://mkt-landing/leads/`; DROP removes only the metadata of an external table",
+        "es_correcta": true,
+        "explicacion": "For external tables, DROP TABLE removes only the associated metadata; the underlying data is left in place."
       },
       {
         "texto_opcion": "It is deleted after the 7-day UNDROP recovery period by the asynchronous purge process",
@@ -463,9 +458,14 @@
         "explicacion": "The asynchronous purge after the recovery period applies to managed tables, whose directory Databricks owns; external table files are not deleted."
       },
       {
-        "texto_opcion": "It stays in `s3://mkt-landing/leads/`; DROP removes only the metadata of an external table",
-        "es_correcta": true,
-        "explicacion": "For external tables, DROP TABLE removes only the associated metadata; the underlying data is left in place."
+        "texto_opcion": "It is deleted immediately because Unity Catalog owns the external location and cleans up its paths on drop",
+        "es_correcta": false,
+        "explicacion": "Unity Catalog governs access to the external location but does not delete external table data when the table is dropped."
+      },
+      {
+        "texto_opcion": "It is deleted the next time predictive optimization runs `VACUUM` on the external location",
+        "es_correcta": false,
+        "explicacion": "Predictive optimization maintains Unity Catalog managed tables; it does not delete files of a dropped external table."
       }
     ],
     "tags": [
@@ -520,6 +520,11 @@
         "explicacion": "The history page states you cannot restore to an older version that references data files already deleted manually or by VACUUM; the default `deletedFileRetentionDuration` is 7 days."
       },
       {
+        "texto_opcion": "RESTORE cannot run on a table that has had DELETE operations for compliance, because erased rows would be reinstated",
+        "es_correcta": false,
+        "explicacion": "Nothing blocks RESTORE after deletes; the failure stems from vacuumed files. This is also why erasure must be followed by VACUUM."
+      },
+      {
         "texto_opcion": "RESTORE requires the version to have a checkpoint file, and checkpoints are only written every 30 days",
         "es_correcta": false,
         "explicacion": "Checkpoint frequency is managed by Databricks and is not the reason; the missing data files are."
@@ -528,11 +533,6 @@
         "texto_opcion": "RESTORE is limited to versions within the last 24 hours unless `delta.logRetentionDuration` is raised first",
         "es_correcta": false,
         "explicacion": "There is no 24-hour limit; the obstacle is that the version's data files were removed by VACUUM after the 7-day threshold."
-      },
-      {
-        "texto_opcion": "RESTORE cannot run on a table that has had DELETE operations for compliance, because erased rows would be reinstated",
-        "es_correcta": false,
-        "explicacion": "Nothing blocks RESTORE after deletes; the failure stems from vacuumed files. This is also why erasure must be followed by VACUUM."
       }
     ],
     "tags": [
@@ -553,14 +553,14 @@
         "explicacion": "The GDPR guide recommends predictive optimization for Unity Catalog managed tables, which maintains streaming tables and materialized views too, instead of hand-scheduled VACUUM steps."
       },
       {
-        "texto_opcion": "Remove both steps, because `REORG TABLE ... APPLY (PURGE)` already deletes the old files from cloud storage",
-        "es_correcta": false,
-        "explicacion": "REORG PURGE rewrites files containing deletion-vector changes; the old files stay until VACUUM removes them."
-      },
-      {
         "texto_opcion": "Keep the manual `VACUUM` but run it with `LITE` on every table immediately after the REORG so the files go at once",
         "es_correcta": false,
         "explicacion": "VACUUM LITE still honors the retention threshold; it does not remove files sooner, and the guide recommends predictive optimization rather than a manual step."
+      },
+      {
+        "texto_opcion": "Remove both steps, because `REORG TABLE ... APPLY (PURGE)` already deletes the old files from cloud storage",
+        "es_correcta": false,
+        "explicacion": "REORG PURGE rewrites files containing deletion-vector changes; the old files stay until VACUUM removes them."
       },
       {
         "texto_opcion": "Schedule `OPTIMIZE` on the pipeline datasets, since pipelines block VACUUM on streaming tables and materialized views",
@@ -583,9 +583,9 @@
     "pregunta": "An auditor asks for evidence that an erasure job deleted a customer's rows from `crm.silver.contacts` and that maintenance later ran on the table.\n\nWhat should the engineer provide?",
     "opciones": [
       {
-        "texto_opcion": "`DESCRIBE HISTORY` on the table, showing the DELETE and VACUUM operations",
-        "es_correcta": true,
-        "explicacion": "Table history records the operation, user and timestamp for each write and is intended for auditing operations."
+        "texto_opcion": "The cluster's Spark UI from the erasure run and the maintenance run",
+        "es_correcta": false,
+        "explicacion": "The Spark UI is for performance debugging and is not retained as an audit record of table operations."
       },
       {
         "texto_opcion": "A `SELECT` on the table showing that the customer's rows are missing",
@@ -593,9 +593,9 @@
         "explicacion": "This shows the current version only; it does not prove when or how the delete and maintenance happened."
       },
       {
-        "texto_opcion": "The cluster's Spark UI from the erasure run and the maintenance run",
-        "es_correcta": false,
-        "explicacion": "The Spark UI is for performance debugging and is not retained as an audit record of table operations."
+        "texto_opcion": "`DESCRIBE HISTORY` on the table, showing the DELETE and VACUUM operations",
+        "es_correcta": true,
+        "explicacion": "Table history records the operation, user and timestamp for each write and is intended for auditing operations."
       },
       {
         "texto_opcion": "The table's `COMMENT`, updated by the job after each erasure",
@@ -616,24 +616,24 @@
     "pregunta": "A bank needs 30 days of time travel on `risk.gold.exposures` for audits, but its policy also says erased data must be unrecoverable within roughly 30 days of deletion. The table is vacuumed by predictive optimization. Which table property setting satisfies both requirements?",
     "opciones": [
       {
-        "texto_opcion": "`'delta.logRetentionDuration' = 'interval 30 days'` only, leaving the deleted-file retention at its default",
-        "es_correcta": false,
-        "explicacion": "Log retention is already 30 days by default; time travel would still be limited to about 7 days because VACUUM removes data files after 7 days."
-      },
-      {
         "texto_opcion": "`'delta.enableChangeDataFeed' = 'true'`, which stores 30 days of prior row versions for audit queries",
         "es_correcta": false,
         "explicacion": "CDF provides row-level changes within the retention window but does not extend time travel; history length is governed by the retention properties."
       },
       {
-        "texto_opcion": "`'delta.deletedFileRetentionDuration' = 'interval 30 days'`, keeping the default 30-day log retention",
-        "es_correcta": true,
-        "explicacion": "Time travel is limited by `deletedFileRetentionDuration` (7 days by default); setting it to 30 days, matching the default `logRetentionDuration`, gives 30 days of history while VACUUM still removes removed files after 30 days."
-      },
-      {
         "texto_opcion": "`'delta.deletedFileRetentionDuration' = 'interval 365 days'` with log retention left at 30 days",
         "es_correcta": false,
         "explicacion": "Deleted files would persist for a year, breaking the 30-day erasure requirement, and log retention would also have to be raised to keep that history."
+      },
+      {
+        "texto_opcion": "`'delta.logRetentionDuration' = 'interval 30 days'` only, leaving the deleted-file retention at its default",
+        "es_correcta": false,
+        "explicacion": "Log retention is already 30 days by default; time travel would still be limited to about 7 days because VACUUM removes data files after 7 days."
+      },
+      {
+        "texto_opcion": "`'delta.deletedFileRetentionDuration' = 'interval 30 days'`, keeping the default 30-day log retention",
+        "es_correcta": true,
+        "explicacion": "Time travel is limited by `deletedFileRetentionDuration` (7 days by default); setting it to 30 days, matching the default `logRetentionDuration`, gives 30 days of history while VACUUM still removes removed files after 30 days."
       }
     ],
     "tags": [
@@ -650,24 +650,24 @@
     "pregunta": "A legal review finds that `crm.silver.contacts`, a Unity Catalog managed Delta table with column mapping enabled, should never have stored the column `national_id`. An engineer runs:\n\n```sql\nALTER TABLE crm.silver.contacts DROP COLUMN national_id;\n```\n\nThe statement finishes in seconds on a 30 TB table, and `national_id` no longer appears in queries. The data protection officer asks for the values to be physically removed from storage. What should the engineer do next?",
     "opciones": [
       {
-        "texto_opcion": "Nothing more is required, because dropping a column with column mapping rewrites all data files to remove the column's values",
-        "es_correcta": false,
-        "explicacion": "Column mapping exists precisely to make drops metadata-only 'without rewriting data files'; the dropped values stay in the existing Parquet files until they are rewritten."
-      },
-      {
         "texto_opcion": "Set `delta.deletedFileRetentionDuration` to `interval 0 days` and run `VACUUM`, so the dropped values expire at once",
         "es_correcta": false,
         "explicacion": "VACUUM only deletes files that are no longer referenced by the table; the files that still hold `national_id` are the table's current data files, so no retention setting removes them. They must first be rewritten with REORG TABLE ... APPLY (PURGE)."
       },
       {
-        "texto_opcion": "Run `REORG TABLE crm.silver.contacts APPLY (PURGE)` to rewrite the files, then `VACUUM` after the retention period",
-        "es_correcta": true,
-        "explicacion": "With column mapping, dropping a column is a metadata-only change that does not rewrite data files, which is why it was fast. The REORG TABLE reference says APPLY (PURGE) rewrites files to purge soft-deleted data 'such as the column data dropped by ALTER TABLE DROP COLUMN', and that the soft-deleted data may still exist in the old files afterwards; VACUUM physically removes those old files."
-      },
-      {
         "texto_opcion": "Run `VACUUM crm.silver.contacts` now, since VACUUM removes columns no longer in the table schema",
         "es_correcta": false,
         "explicacion": "VACUUM deletes files that are no longer referenced by the table and are older than the retention threshold; the current files still referenced by the table contain the dropped column and are not touched."
+      },
+      {
+        "texto_opcion": "Nothing more is required, because dropping a column with column mapping rewrites all data files to remove the column's values",
+        "es_correcta": false,
+        "explicacion": "Column mapping exists precisely to make drops metadata-only 'without rewriting data files'; the dropped values stay in the existing Parquet files until they are rewritten."
+      },
+      {
+        "texto_opcion": "Run `REORG TABLE crm.silver.contacts APPLY (PURGE)` to rewrite the files, then `VACUUM` after the retention period",
+        "es_correcta": true,
+        "explicacion": "With column mapping, dropping a column is a metadata-only change that does not rewrite data files, which is why it was fast. The REORG TABLE reference says APPLY (PURGE) rewrites files to purge soft-deleted data 'such as the column data dropped by ALTER TABLE DROP COLUMN', and that the soft-deleted data may still exist in the old files afterwards; VACUUM physically removes those old files."
       }
     ],
     "tags": [
@@ -685,14 +685,14 @@
     "pregunta": "Before processing right-to-be-forgotten requests, the team must find every table and column derived from `crm.bronze.customers` across all workspaces attached to the metastore.\n\nWhat should they use?",
     "opciones": [
       {
-        "texto_opcion": "Unity Catalog lineage, captured automatically down to the column level",
-        "es_correcta": true,
-        "explicacion": "Unity Catalog captures lineage automatically at column level across workspaces, supporting impact analysis and tracking of sensitive data flow."
-      },
-      {
         "texto_opcion": "A search of all notebooks and files for the string `crm.bronze.customers`",
         "es_correcta": false,
         "explicacion": "Text search misses jobs, pipelines and queries that are not in notebooks and does not show derived columns."
+      },
+      {
+        "texto_opcion": "The `SHOW GRANTS` output for the table and its schema",
+        "es_correcta": false,
+        "explicacion": "Grants show who has access, not where the data flows."
       },
       {
         "texto_opcion": "`DESCRIBE HISTORY` on the `crm.bronze.customers` table",
@@ -700,9 +700,9 @@
         "explicacion": "Table history shows writes to that table, not which tables consume it."
       },
       {
-        "texto_opcion": "The `SHOW GRANTS` output for the table and its schema",
-        "es_correcta": false,
-        "explicacion": "Grants show who has access, not where the data flows."
+        "texto_opcion": "Unity Catalog lineage, captured automatically down to the column level",
+        "es_correcta": true,
+        "explicacion": "Unity Catalog captures lineage automatically at column level across workspaces, supporting impact analysis and tracking of sensitive data flow."
       }
     ],
     "tags": [
@@ -718,16 +718,6 @@
     "pregunta": "A company must locate personal data such as names and email addresses in hundreds of tables to plan GDPR discovery and deletion. Nobody has an up-to-date inventory.\n\nWhich Unity Catalog feature helps most?",
     "opciones": [
       {
-        "texto_opcion": "Data Classification, which detects and tags sensitive columns automatically",
-        "es_correcta": true,
-        "explicacion": "Data Classification scans tables and tags sensitive data, and Databricks documents its use for GDPR discovery and deletion."
-      },
-      {
-        "texto_opcion": "Predictive optimization, which reports tables that contain personal data",
-        "es_correcta": false,
-        "explicacion": "Predictive optimization runs maintenance such as OPTIMIZE and VACUUM; it does not detect personal data."
-      },
-      {
         "texto_opcion": "Liquid clustering on an `email` column in every table to group personal data",
         "es_correcta": false,
         "explicacion": "Clustering improves query performance and does not find personal data."
@@ -736,6 +726,16 @@
         "texto_opcion": "Change data feed enabled on every table in the catalog",
         "es_correcta": false,
         "explicacion": "CDF records row changes; it does not identify which columns hold personal data."
+      },
+      {
+        "texto_opcion": "Predictive optimization, which reports tables that contain personal data",
+        "es_correcta": false,
+        "explicacion": "Predictive optimization runs maintenance such as OPTIMIZE and VACUUM; it does not detect personal data."
+      },
+      {
+        "texto_opcion": "Data Classification, which detects and tags sensitive columns automatically",
+        "es_correcta": true,
+        "explicacion": "Data Classification scans tables and tags sensitive data, and Databricks documents its use for GDPR discovery and deletion."
       }
     ],
     "tags": [

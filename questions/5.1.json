@@ -13,14 +13,14 @@
         "explicacion": "SET MANAGED converts external Delta tables to managed tables while retaining name, settings, permissions and history; predictive optimization then runs OPTIMIZE, VACUUM and ANALYZE automatically."
       },
       {
-        "texto_opcion": "Set the auto compaction and optimized writes table properties and drop all three jobs",
-        "es_correcta": false,
-        "explicacion": "Auto compaction and optimized writes only affect file sizes at write time; they do not run VACUUM or collect statistics."
-      },
-      {
         "texto_opcion": "Recreate each table with CREATE TABLE AS SELECT into a managed schema, then drop all the originals",
         "es_correcta": false,
         "explicacion": "CTAS creates new tables without the original history and grants; Databricks recommends SET MANAGED, which retains them."
+      },
+      {
+        "texto_opcion": "Set the auto compaction and optimized writes table properties and drop all three jobs",
+        "es_correcta": false,
+        "explicacion": "Auto compaction and optimized writes only affect file sizes at write time; they do not run VACUUM or collect statistics."
       }
     ],
     "tags": [
@@ -37,6 +37,11 @@
     "pregunta": "Predictive optimization should run on every managed table in the sales catalog except the tables in sales.staging, which a legacy process maintains manually.\n\nWhich configuration meets the requirement?",
     "opciones": [
       {
+        "texto_opcion": "Enable it on the sales catalog and run ALTER SCHEMA sales.staging DISABLE PREDICTIVE OPTIMIZATION",
+        "es_correcta": true,
+        "explicacion": "Schemas and tables inherit the catalog setting, and an explicit DISABLE on a schema overrides the inherited value for its tables."
+      },
+      {
         "texto_opcion": "Enable it on each table in sales except the staging tables with ALTER TABLE ... ENABLE PREDICTIVE OPTIMIZATION",
         "es_correcta": false,
         "explicacion": "Per-table settings work but must be repeated for every new table; the inheritance model handles this at catalog and schema level."
@@ -45,11 +50,6 @@
         "texto_opcion": "Enable it on sales.staging only and rely on the account default for the other schemas",
         "es_correcta": false,
         "explicacion": "This enables it on the one schema that must be excluded, the opposite of the requirement."
-      },
-      {
-        "texto_opcion": "Enable it on the sales catalog and run ALTER SCHEMA sales.staging DISABLE PREDICTIVE OPTIMIZATION",
-        "es_correcta": true,
-        "explicacion": "Schemas and tables inherit the catalog setting, and an explicit DISABLE on a schema overrides the inherited value for its tables."
       },
       {
         "texto_opcion": "Enable it on the sales catalog; schemas cannot override the catalog setting, so move staging to another catalog",
@@ -70,6 +70,16 @@
     "pregunta": "A team's managed tables are tuned with OPTIMIZE ... ZORDER BY (device_id). They enabled predictive optimization and deleted their nightly ZORDER job. Months later, data skipping on device_id has degraded even though predictive optimization runs OPTIMIZE regularly.\n\nWhat explains this, and what is the low-maintenance fix?",
     "opciones": [
       {
+        "texto_opcion": "Predictive optimization needs the Z-order columns in a table property; set them on each table",
+        "es_correcta": false,
+        "explicacion": "No such property exists; predictive optimization does not perform ZORDER at all."
+      },
+      {
+        "texto_opcion": "Predictive optimization does not run ZORDER; switch the tables to liquid clustering on device_id",
+        "es_correcta": true,
+        "explicacion": "Predictive optimization's OPTIMIZE does not run ZORDER, but it does run incremental liquid clustering, so clustering on device_id keeps layout maintained automatically."
+      },
+      {
         "texto_opcion": "Predictive optimization runs ZORDER only on tables larger than 1 TB; restore the job for smaller tables",
         "es_correcta": false,
         "explicacion": "There is no size rule; predictive optimization never runs ZORDER on any table."
@@ -78,16 +88,6 @@
         "texto_opcion": "VACUUM removed the Z-order statistics; run ANALYZE TABLE after each VACUUM",
         "es_correcta": false,
         "explicacion": "VACUUM removes unreferenced data files, not layout statistics; the degradation comes from new data no longer being Z-ordered."
-      },
-      {
-        "texto_opcion": "Predictive optimization does not run ZORDER; switch the tables to liquid clustering on device_id",
-        "es_correcta": true,
-        "explicacion": "Predictive optimization's OPTIMIZE does not run ZORDER, but it does run incremental liquid clustering, so clustering on device_id keeps layout maintained automatically."
-      },
-      {
-        "texto_opcion": "Predictive optimization needs the Z-order columns in a table property; set them on each table",
-        "es_correcta": false,
-        "explicacion": "No such property exists; predictive optimization does not perform ZORDER at all."
       }
     ],
     "tags": [
@@ -105,6 +105,11 @@
     "pregunta": "Which benefit is specific to Unity Catalog managed tables compared with external tables?",
     "opciones": [
       {
+        "texto_opcion": "Other engines can read the files directly by path without Unity Catalog permissions",
+        "es_correcta": false,
+        "explicacion": "Path-based access to managed tables is not supported because it bypasses Unity Catalog access controls."
+      },
+      {
         "texto_opcion": "DROP TABLE always keeps the data files in cloud storage so the table can be re-created",
         "es_correcta": false,
         "explicacion": "Keeping files after DROP is the behaviour of external tables; managed table files are deleted after the recovery period."
@@ -118,11 +123,6 @@
         "texto_opcion": "Each table stores its data at any cloud path chosen with a LOCATION clause",
         "es_correcta": false,
         "explicacion": "Choosing the storage path is a characteristic of external tables; Unity Catalog sets the location of managed tables."
-      },
-      {
-        "texto_opcion": "Other engines can read the files directly by path without Unity Catalog permissions",
-        "es_correcta": false,
-        "explicacion": "Path-based access to managed tables is not supported because it bypasses Unity Catalog access controls."
       }
     ],
     "tags": [
@@ -138,24 +138,24 @@
     "pregunta": "A team is turning on predictive optimization for a catalog of Unity Catalog managed tables. Today they run nightly OPTIMIZE, VACUUM and ANALYZE TABLE ... COMPUTE STATISTICS jobs on each table. Finance asks which jobs can be retired and how the replacement work is billed.\n\nWhich answer is accurate?",
     "opciones": [
       {
-        "texto_opcion": "All three can be retired; predictive optimization runs them on serverless jobs compute",
-        "es_correcta": true,
-        "explicacion": "Predictive optimization runs OPTIMIZE, VACUUM and ANALYZE on managed tables using serverless compute for jobs, billed under a serverless jobs SKU."
-      },
-      {
         "texto_opcion": "All three can be retired; the maintenance runs on the SQL warehouse that last wrote to each table",
         "es_correcta": false,
         "explicacion": "Predictive optimization does not borrow the team's warehouses; it uses serverless jobs compute."
       },
       {
-        "texto_opcion": "Only VACUUM can be retired, because predictive optimization does not run OPTIMIZE",
-        "es_correcta": false,
-        "explicacion": "OPTIMIZE (compaction and incremental clustering) is one of the operations predictive optimization runs."
+        "texto_opcion": "All three can be retired; predictive optimization runs them on serverless jobs compute",
+        "es_correcta": true,
+        "explicacion": "Predictive optimization runs OPTIMIZE, VACUUM and ANALYZE on managed tables using serverless compute for jobs, billed under a serverless jobs SKU."
       },
       {
         "texto_opcion": "Only OPTIMIZE and VACUUM can be retired; ANALYZE must stay a scheduled job on their cluster",
         "es_correcta": false,
         "explicacion": "ANALYZE is also run by predictive optimization to collect statistics."
+      },
+      {
+        "texto_opcion": "Only VACUUM can be retired, because predictive optimization does not run OPTIMIZE",
+        "es_correcta": false,
+        "explicacion": "OPTIMIZE (compaction and incremental clustering) is one of the operations predictive optimization runs."
       }
     ],
     "tags": [
@@ -171,24 +171,24 @@
     "pregunta": "An ETL job loads several Unity Catalog managed tables every hour and then runs ANALYZE TABLE ... COMPUTE STATISTICS on each one, adding about 15 minutes per run. Predictive optimization is enabled on the catalog. The team wants to remove this overhead without hurting query plans.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "Drop the ANALYZE step, because predictive optimization collects statistics on write and runs ANALYZE when useful",
-        "es_correcta": true,
-        "explicacion": "Predictive optimization collects statistics when data is written to managed tables and runs ANALYZE automatically, so a manual post-load ANALYZE only duplicates that work."
-      },
-      {
         "texto_opcion": "Keep the ANALYZE step, because predictive optimization runs only OPTIMIZE and VACUUM",
         "es_correcta": false,
         "explicacion": "ANALYZE is one of the operations predictive optimization runs on managed tables."
       },
       {
-        "texto_opcion": "Move the ANALYZE step to a nightly job on a larger cluster",
-        "es_correcta": false,
-        "explicacion": "A nightly job still duplicates statistics collection that predictive optimization already performs."
+        "texto_opcion": "Drop the ANALYZE step, because predictive optimization collects statistics on write and runs ANALYZE when useful",
+        "es_correcta": true,
+        "explicacion": "Predictive optimization collects statistics when data is written to managed tables and runs ANALYZE automatically, so a manual post-load ANALYZE only duplicates that work."
       },
       {
         "texto_opcion": "Replace ANALYZE with an OPTIMIZE after each load, because OPTIMIZE refreshes optimizer statistics",
         "es_correcta": false,
         "explicacion": "OPTIMIZE compacts and clusters files; it is not how optimizer statistics are collected, and predictive optimization already runs it."
+      },
+      {
+        "texto_opcion": "Move the ANALYZE step to a nightly job on a larger cluster",
+        "es_correcta": false,
+        "explicacion": "A nightly job still duplicates statistics collection that predictive optimization already performs."
       }
     ],
     "tags": [
@@ -209,9 +209,9 @@
         "explicacion": "Predictive optimization's VACUUM uses delta.deletedFileRetentionDuration (default 7 days); setting it to 30 days before enabling keeps the files needed for 30-day time travel."
       },
       {
-        "texto_opcion": "Disable predictive optimization on the catalog so VACUUM never runs",
+        "texto_opcion": "Set delta.logRetentionDuration to 30 days, because log retention decides which files VACUUM deletes",
         "es_correcta": false,
-        "explicacion": "This gives up compaction and statistics as well, and unreferenced files would accumulate indefinitely."
+        "explicacion": "Log retention controls transaction log history; VACUUM removes data files based on delta.deletedFileRetentionDuration."
       },
       {
         "texto_opcion": "Nothing; predictive optimization keeps 30 days of files on every managed table",
@@ -219,9 +219,9 @@
         "explicacion": "The default retention window is 7 days, so older versions would lose their files."
       },
       {
-        "texto_opcion": "Set delta.logRetentionDuration to 30 days, because log retention decides which files VACUUM deletes",
+        "texto_opcion": "Disable predictive optimization on the catalog so VACUUM never runs",
         "es_correcta": false,
-        "explicacion": "Log retention controls transaction log history; VACUUM removes data files based on delta.deletedFileRetentionDuration."
+        "explicacion": "This gives up compaction and statistics as well, and unreferenced files would accumulate indefinitely."
       }
     ],
     "tags": [
@@ -239,9 +239,9 @@
     "pregunta": "Analysts used to filter a liquid-clustered managed table by region, but most queries now filter by product_id. The team wants the layout to follow the new pattern without an expensive table rewrite or downtime.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "Recreate the table partitioned by product_id and reload all data",
+        "texto_opcion": "Drop the table and recreate it with CLUSTER BY (product_id), then reload all of the data",
         "es_correcta": false,
-        "explicacion": "Repartitioning requires a full rewrite and reintroduces partition maintenance; liquid clustering keys can be changed in place."
+        "explicacion": "Dropping and reloading is unnecessary downtime; ALTER TABLE ... CLUSTER BY changes the keys in place."
       },
       {
         "texto_opcion": "Run ALTER TABLE ... CLUSTER BY (product_id); new writes and OPTIMIZE use the new key",
@@ -249,14 +249,14 @@
         "explicacion": "Clustering keys can be redefined without rewriting existing data; subsequent OPTIMIZE and writes cluster by the new key."
       },
       {
+        "texto_opcion": "Recreate the table partitioned by product_id and reload all data",
+        "es_correcta": false,
+        "explicacion": "Repartitioning requires a full rewrite and reintroduces partition maintenance; liquid clustering keys can be changed in place."
+      },
+      {
         "texto_opcion": "Run OPTIMIZE ... ZORDER BY (product_id) on the clustered table",
         "es_correcta": false,
         "explicacion": "ZORDER is not compatible with liquid clustering."
-      },
-      {
-        "texto_opcion": "Drop the table and recreate it with CLUSTER BY (product_id), then reload all of the data",
-        "es_correcta": false,
-        "explicacion": "Dropping and reloading is unnecessary downtime; ALTER TABLE ... CLUSTER BY changes the keys in place."
       }
     ],
     "tags": [
@@ -277,14 +277,14 @@
         "explicacion": "Predictive optimization's OPTIMIZE triggers incremental clustering for clustered tables."
       },
       {
-        "texto_opcion": "Replace them with daily OPTIMIZE ... FULL jobs to fully recluster each table",
-        "es_correcta": false,
-        "explicacion": "FULL is meant for first enablement or key changes; routine clustering is incremental and automatic."
-      },
-      {
         "texto_opcion": "Disable the scheduled OPTIMIZE jobs and let predictive optimization run OPTIMIZE",
         "es_correcta": true,
         "explicacion": "With predictive optimization, Databricks recommends disabling scheduled OPTIMIZE jobs because it runs them automatically when beneficial."
+      },
+      {
+        "texto_opcion": "Replace them with daily OPTIMIZE ... FULL jobs to fully recluster each table",
+        "es_correcta": false,
+        "explicacion": "FULL is meant for first enablement or key changes; routine clustering is incremental and automatic."
       },
       {
         "texto_opcion": "Keep the jobs, but run them on serverless compute to avoid conflicts",
@@ -340,11 +340,6 @@
     "pregunta": "A team is creating about 200 new tables in Unity Catalog. No external system needs direct path access to the files. They want the lowest ongoing effort for file compaction, removal of old files and statistics collection.\n\nWhich approach should they choose?",
     "opciones": [
       {
-        "texto_opcion": "Unity Catalog managed tables, so predictive optimization can maintain them automatically",
-        "es_correcta": true,
-        "explicacion": "Managed tables are the recommended default; Unity Catalog manages their layout and lifecycle, and predictive optimization (enabled by default) runs OPTIMIZE, VACUUM and ANALYZE for them."
-      },
-      {
         "texto_opcion": "External tables with a LOCATION per table and scheduled OPTIMIZE and VACUUM jobs",
         "es_correcta": false,
         "explicacion": "External tables are not maintained by predictive optimization, so the team would own and tune all the maintenance jobs."
@@ -358,6 +353,11 @@
         "texto_opcion": "Managed tables, plus nightly OPTIMIZE, VACUUM and ANALYZE jobs on every table",
         "es_correcta": false,
         "explicacion": "With predictive optimization these jobs are redundant; Databricks recommends disabling scheduled OPTIMIZE jobs."
+      },
+      {
+        "texto_opcion": "Unity Catalog managed tables, so predictive optimization can maintain them automatically",
+        "es_correcta": true,
+        "explicacion": "Managed tables are the recommended default; Unity Catalog manages their layout and lifecycle, and predictive optimization (enabled by default) runs OPTIMIZE, VACUUM and ANALYZE for them."
       }
     ],
     "tags": [
@@ -374,9 +374,9 @@
     "pregunta": "An engineer runs ALTER TABLE ops.metrics CLUSTER BY AUTO on a large, frequently queried managed table. Weeks later DESCRIBE TABLE still shows no clustering columns. The schema ops was set with ALTER SCHEMA ops DISABLE PREDICTIVE OPTIMIZATION.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Run ANALYZE TABLE ops.metrics COMPUTE STATISTICS so key selection can start",
-        "es_correcta": false,
-        "explicacion": "Statistics are not the blocker; automatic key selection is performed by predictive optimization, which is disabled."
+        "texto_opcion": "Enable predictive optimization for the table or schema so automatic clustering can run",
+        "es_correcta": true,
+        "explicacion": "Automatic liquid clustering uses predictive optimization for key selection and clustering, so it must be enabled."
       },
       {
         "texto_opcion": "Convert the table to an external table, which supports automatic clustering",
@@ -384,9 +384,9 @@
         "explicacion": "Automatic liquid clustering is for Unity Catalog managed tables, not external tables."
       },
       {
-        "texto_opcion": "Enable predictive optimization for the table or schema so automatic clustering can run",
-        "es_correcta": true,
-        "explicacion": "Automatic liquid clustering uses predictive optimization for key selection and clustering, so it must be enabled."
+        "texto_opcion": "Run ANALYZE TABLE ops.metrics COMPUTE STATISTICS so key selection can start",
+        "es_correcta": false,
+        "explicacion": "Statistics are not the blocker; automatic key selection is performed by predictive optimization, which is disabled."
       },
       {
         "texto_opcion": "Wait longer; automatic clustering selects keys only after the table grows beyond 10 TB",
@@ -409,9 +409,9 @@
     "pregunta": "An engineer accidentally dropped the Unity Catalog managed table sales.gold.daily_revenue this morning. Several dashboards depend on it, and reloading it from the source systems would take two days.\n\nWhat is the fastest way to get the table back?",
     "opciones": [
       {
-        "texto_opcion": "Run UNDROP TABLE sales.gold.daily_revenue while it is still within the recovery period",
-        "es_correcta": true,
-        "explicacion": "Unity Catalog supports UNDROP TABLE for dropped managed tables; by default they are recoverable for 7 days before their files are purged."
+        "texto_opcion": "Rebuild it from source, because managed table files are deleted as soon as the table is dropped",
+        "es_correcta": false,
+        "explicacion": "Managed table files are deleted only after the recovery period ends, so the table can still be undropped."
       },
       {
         "texto_opcion": "Run RESTORE TABLE sales.gold.daily_revenue TO VERSION AS OF its last version",
@@ -424,9 +424,9 @@
         "explicacion": "Path-based access to managed table storage is not supported; UNDROP is the supported recovery path."
       },
       {
-        "texto_opcion": "Rebuild it from source, because managed table files are deleted as soon as the table is dropped",
-        "es_correcta": false,
-        "explicacion": "Managed table files are deleted only after the recovery period ends, so the table can still be undropped."
+        "texto_opcion": "Run UNDROP TABLE sales.gold.daily_revenue while it is still within the recovery period",
+        "es_correcta": true,
+        "explicacion": "Unity Catalog supports UNDROP TABLE for dropped managed tables; by default they are recoverable for 7 days before their files are purged."
       }
     ],
     "tags": [
@@ -447,11 +447,6 @@
         "explicacion": "Predictive optimization is enabled by default and managed tables inherit the account setting, so Databricks runs maintenance automatically when it is beneficial."
       },
       {
-        "texto_opcion": "Each table needs ALTER TABLE ... ENABLE PREDICTIVE OPTIMIZATION before any maintenance runs",
-        "es_correcta": false,
-        "explicacion": "Tables inherit the setting from the account, catalog and schema; per-table enablement is only an override."
-      },
-      {
         "texto_opcion": "Set auto compaction table properties on each table instead of scheduling jobs",
         "es_correcta": false,
         "explicacion": "Auto compaction only affects file sizes at write time; it does not run VACUUM or collect statistics."
@@ -460,6 +455,11 @@
         "texto_opcion": "The jobs are required, because predictive optimization runs only on tables older than 30 days",
         "es_correcta": false,
         "explicacion": "There is no such age rule; predictive optimization evaluates managed tables and queues beneficial operations."
+      },
+      {
+        "texto_opcion": "Each table needs ALTER TABLE ... ENABLE PREDICTIVE OPTIMIZATION before any maintenance runs",
+        "es_correcta": false,
+        "explicacion": "Tables inherit the setting from the account, catalog and schema; per-table enablement is only an override."
       }
     ],
     "tags": [
@@ -508,14 +508,14 @@
     "pregunta": "A platform team drops and recreates scratch tables daily. With external tables, files from dropped tables pile up in the bucket and someone deletes them by hand. They consider using Unity Catalog managed tables instead.\n\nWhat changes after a DROP TABLE?",
     "opciones": [
       {
+        "texto_opcion": "Managed table files move to the metastore root until an admin purges them",
+        "es_correcta": false,
+        "explicacion": "Files are not moved; they are deleted from the managed location after the recovery period."
+      },
+      {
         "texto_opcion": "Managed table files are deleted after the recovery period (7 days by default); external files remain",
         "es_correcta": true,
         "explicacion": "Unity Catalog deletes managed table data files after the recovery period; external table files stay until you remove them."
-      },
-      {
-        "texto_opcion": "Managed table files are deleted immediately, so a dropped table cannot be recovered",
-        "es_correcta": false,
-        "explicacion": "Managed tables have a recovery period before the files are deleted."
       },
       {
         "texto_opcion": "Both table types keep their files until VACUUM is run, so manual cleanup is still needed",
@@ -523,9 +523,9 @@
         "explicacion": "VACUUM cannot run on a dropped table; for managed tables Databricks deletes the files automatically."
       },
       {
-        "texto_opcion": "Managed table files move to the metastore root until an admin purges them",
+        "texto_opcion": "Managed table files are deleted immediately, so a dropped table cannot be recovered",
         "es_correcta": false,
-        "explicacion": "Files are not moved; they are deleted from the managed location after the recovery period."
+        "explicacion": "Managed tables have a recovery period before the files are deleted."
       }
     ],
     "tags": [
@@ -547,9 +547,9 @@
         "explicacion": "Path-based access to managed tables bypasses Unity Catalog access controls and is not supported."
       },
       {
-        "texto_opcion": "By three-level table name, catalog.schema.table",
-        "es_correcta": true,
-        "explicacion": "All reads and writes to managed tables must use table names, so Unity Catalog governance and managed table features work."
+        "texto_opcion": "By path, after granting READ FILES on the managed storage location",
+        "es_correcta": false,
+        "explicacion": "Managed tables are accessed by name; granting file access to their storage would bypass table-level governance."
       },
       {
         "texto_opcion": "By path for reads and by table name for writes",
@@ -557,9 +557,9 @@
         "explicacion": "Reads by path are also unsupported for managed tables."
       },
       {
-        "texto_opcion": "By path, after granting READ FILES on the managed storage location",
-        "es_correcta": false,
-        "explicacion": "Managed tables are accessed by name; granting file access to their storage would bypass table-level governance."
+        "texto_opcion": "By three-level table name, catalog.schema.table",
+        "es_correcta": true,
+        "explicacion": "All reads and writes to managed tables must use table names, so Unity Catalog governance and managed table features work."
       }
     ],
     "tags": [
@@ -580,9 +580,9 @@
         "explicacion": "Grants show privileges, not predictive optimization status."
       },
       {
-        "texto_opcion": "DESCRIBE HISTORY main.sales.orders",
-        "es_correcta": false,
-        "explicacion": "History lists past commits; it does not report the current predictive optimization setting or its source."
+        "texto_opcion": "DESCRIBE TABLE EXTENDED main.sales.orders and read the Predictive Optimization field",
+        "es_correcta": true,
+        "explicacion": "DESCRIBE (CATALOG | SCHEMA | TABLE) EXTENDED shows the Predictive Optimization field, which indicates whether the value is inherited from a parent."
       },
       {
         "texto_opcion": "SHOW TBLPROPERTIES main.sales.orders and look for an optimize schedule",
@@ -590,9 +590,9 @@
         "explicacion": "Predictive optimization is a Unity Catalog property, not a schedule stored in table properties."
       },
       {
-        "texto_opcion": "DESCRIBE TABLE EXTENDED main.sales.orders and read the Predictive Optimization field",
-        "es_correcta": true,
-        "explicacion": "DESCRIBE (CATALOG | SCHEMA | TABLE) EXTENDED shows the Predictive Optimization field, which indicates whether the value is inherited from a parent."
+        "texto_opcion": "DESCRIBE HISTORY main.sales.orders",
+        "es_correcta": false,
+        "explicacion": "History lists past commits; it does not report the current predictive optimization setting or its source."
       }
     ],
     "tags": [
@@ -607,9 +607,9 @@
     "pregunta": "A team argues that a fixed nightly OPTIMIZE and VACUUM on every managed table is simpler than predictive optimization. Many of their tables change only once a month.\n\nWhich advantage of predictive optimization addresses this?",
     "opciones": [
       {
-        "texto_opcion": "It identifies which tables benefit from maintenance and runs operations only when useful",
-        "es_correcta": true,
-        "explicacion": "Predictive optimization evaluates tables and queues only beneficial operations, eliminating unnecessary maintenance runs."
+        "texto_opcion": "It removes the need for VACUUM by never creating unreferenced files",
+        "es_correcta": false,
+        "explicacion": "Unreferenced files are still created by updates; predictive optimization runs VACUUM to remove them."
       },
       {
         "texto_opcion": "It runs OPTIMIZE and VACUUM on every table every hour, so all tables are always fully optimal",
@@ -617,14 +617,14 @@
         "explicacion": "Predictive optimization does not run fixed, blanket schedules."
       },
       {
+        "texto_opcion": "It identifies which tables benefit from maintenance and runs operations only when useful",
+        "es_correcta": true,
+        "explicacion": "Predictive optimization evaluates tables and queues only beneficial operations, eliminating unnecessary maintenance runs."
+      },
+      {
         "texto_opcion": "It runs maintenance on the team's own clusters at no additional cost",
         "es_correcta": false,
         "explicacion": "Operations run on serverless jobs compute and are billed."
-      },
-      {
-        "texto_opcion": "It removes the need for VACUUM by never creating unreferenced files",
-        "es_correcta": false,
-        "explicacion": "Unreferenced files are still created by updates; predictive optimization runs VACUUM to remove them."
       }
     ],
     "tags": [
@@ -639,24 +639,24 @@
     "pregunta": "A team uses liquid clustering on frequently updated tables. Some are managed tables with predictive optimization; others are external tables that must stay external. They ask how to keep clustering effective with minimal effort.\n\nWhat does Databricks recommend?",
     "opciones": [
       {
-        "texto_opcion": "Enable predictive optimization on the external tables as well, so all of the tables are maintained the same way",
-        "es_correcta": false,
-        "explicacion": "Predictive optimization does not run on external tables."
-      },
-      {
-        "texto_opcion": "Rely on clustering on write for both groups, because INSERT always clusters all data",
-        "es_correcta": false,
-        "explicacion": "Clustering on write applies only to some operations and above size thresholds, so OPTIMIZE is still required."
-      },
-      {
         "texto_opcion": "Let predictive optimization handle the managed tables and schedule frequent OPTIMIZE on the external ones",
         "es_correcta": true,
         "explicacion": "Predictive optimization runs OPTIMIZE for managed tables; without it, Databricks recommends scheduling OPTIMIZE often, such as every one or two hours, for tables with many updates or inserts."
       },
       {
+        "texto_opcion": "Enable predictive optimization on the external tables as well, so all of the tables are maintained the same way",
+        "es_correcta": false,
+        "explicacion": "Predictive optimization does not run on external tables."
+      },
+      {
         "texto_opcion": "Run OPTIMIZE ... FULL daily on both groups to recluster all data",
         "es_correcta": false,
         "explicacion": "Liquid clustering is incremental; FULL is for first enablement or key changes, not routine runs."
+      },
+      {
+        "texto_opcion": "Rely on clustering on write for both groups, because INSERT always clusters all data",
+        "es_correcta": false,
+        "explicacion": "Clustering on write applies only to some operations and above size thresholds, so OPTIMIZE is still required."
       }
     ],
     "tags": [
@@ -679,14 +679,14 @@
         "explicacion": "Manual keys are optional hints; automatic clustering can start without them."
       },
       {
-        "texto_opcion": "Predictive optimization judged clustering not worthwhile for a small, rarely queried table",
-        "es_correcta": true,
-        "explicacion": "Automatic liquid clustering changes keys only when predicted savings outweigh the cost, and may skip tables that are too small or not queried frequently."
-      },
-      {
         "texto_opcion": "CLUSTER BY AUTO only works on tables that were previously partitioned",
         "es_correcta": false,
         "explicacion": "Automatic liquid clustering can be enabled on any Unity Catalog managed table."
+      },
+      {
+        "texto_opcion": "Predictive optimization judged clustering not worthwhile for a small, rarely queried table",
+        "es_correcta": true,
+        "explicacion": "Automatic liquid clustering changes keys only when predicted savings outweigh the cost, and may skip tables that are too small or not queried frequently."
       },
       {
         "texto_opcion": "Predictive optimization must be re-enabled on the table after CLUSTER BY AUTO",
@@ -707,14 +707,14 @@
     "pregunta": "Predictive optimization is enabled for the account. A schema contains a managed Delta table, a managed Iceberg table, an external Delta table, and a table received from a partner through an OpenSharing share.\n\nWhich tables will predictive optimization maintain?",
     "opciones": [
       {
-        "texto_opcion": "Only the managed Delta table",
-        "es_correcta": false,
-        "explicacion": "Predictive optimization supports managed Iceberg tables as well as managed Delta tables."
-      },
-      {
         "texto_opcion": "The managed Delta and managed Iceberg tables",
         "es_correcta": true,
         "explicacion": "Predictive optimization runs on Unity Catalog managed tables in Delta Lake and Iceberg format; it does not run on external tables or tables loaded as OpenSharing recipients."
+      },
+      {
+        "texto_opcion": "Only the managed Delta table",
+        "es_correcta": false,
+        "explicacion": "Predictive optimization supports managed Iceberg tables as well as managed Delta tables."
       },
       {
         "texto_opcion": "All four tables, because they are registered in Unity Catalog",

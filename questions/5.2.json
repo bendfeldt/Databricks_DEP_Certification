@@ -3,9 +3,9 @@
     "pregunta": "A Delta table receives frequent small MERGE operations that update a few rows scattered across many large files. Write latency is high because whole files are rewritten for each change.\n\nWhich feature helps most?",
     "opciones": [
       {
-        "texto_opcion": "OPTIMIZE ... ZORDER BY on the merge key",
+        "texto_opcion": "Increasing spark.sql.shuffle.partitions for the MERGE job",
         "es_correcta": false,
-        "explicacion": "Z-ordering co-locates data for reads; MERGE still rewrites every file that contains a modified row."
+        "explicacion": "More shuffle partitions change parallelism, not the fact that entire files are rewritten."
       },
       {
         "texto_opcion": "Enabling deletion vectors on the table",
@@ -13,9 +13,9 @@
         "explicacion": "Deletion vectors mark modified rows in metadata instead of rewriting whole Parquet files, which speeds up DELETE, UPDATE and MERGE."
       },
       {
-        "texto_opcion": "Increasing spark.sql.shuffle.partitions for the MERGE job",
+        "texto_opcion": "OPTIMIZE ... ZORDER BY on the merge key",
         "es_correcta": false,
-        "explicacion": "More shuffle partitions change parallelism, not the fact that entire files are rewritten."
+        "explicacion": "Z-ordering co-locates data for reads; MERGE still rewrites every file that contains a modified row."
       },
       {
         "texto_opcion": "Partitioning the table by the merge key",
@@ -35,14 +35,14 @@
     "pregunta": "A new 3 TB Unity Catalog managed table will be queried by several teams whose filter columns are not known yet and will change over time. Predictive optimization is enabled. The team wants good data skipping without choosing or revisiting layout keys.\n\nWhich DDL fits best?",
     "opciones": [
       {
-        "texto_opcion": "CREATE TABLE ... PARTITIONED BY (event_date)",
-        "es_correcta": false,
-        "explicacion": "Partitioning fixes the layout on one column and is not recommended for tables of this size."
-      },
-      {
         "texto_opcion": "CREATE TABLE ... CLUSTER BY (event_date), revisited every quarter",
         "es_correcta": false,
         "explicacion": "Manual keys require the team to track and update filters, which they want to avoid."
+      },
+      {
+        "texto_opcion": "CREATE TABLE ... with no layout, plus a nightly OPTIMIZE ... ZORDER BY",
+        "es_correcta": false,
+        "explicacion": "Z-order columns must still be chosen manually, and liquid clustering is recommended over Z-order."
       },
       {
         "texto_opcion": "CREATE TABLE ... CLUSTER BY AUTO",
@@ -50,9 +50,9 @@
         "explicacion": "Automatic liquid clustering lets predictive optimization select and adapt clustering keys based on the table's query workload."
       },
       {
-        "texto_opcion": "CREATE TABLE ... with no layout, plus a nightly OPTIMIZE ... ZORDER BY",
+        "texto_opcion": "CREATE TABLE ... PARTITIONED BY (event_date)",
         "es_correcta": false,
-        "explicacion": "Z-order columns must still be chosen manually, and liquid clustering is recommended over Z-order."
+        "explicacion": "Partitioning fixes the layout on one column and is not recommended for tables of this size."
       }
     ],
     "tags": [
@@ -67,6 +67,11 @@
     "pregunta": "A Unity Catalog managed table with predictive optimization receives frequent single-row DELETEs for privacy requests. Analysts filter it on columns that keep changing from quarter to quarter. Today every DELETE rewrites whole files and most queries scan the full table.\n\nWhich combination fits both patterns?",
     "opciones": [
       {
+        "texto_opcion": "Set CLUSTER BY AUTO only, because clustering also avoids rewriting files on DELETE",
+        "es_correcta": false,
+        "explicacion": "Clustering improves data skipping, but without deletion vectors each DELETE still rewrites the affected files."
+      },
+      {
         "texto_opcion": "Enable deletion vectors and set CLUSTER BY AUTO",
         "es_correcta": true,
         "explicacion": "Deletion vectors avoid rewriting whole files on DELETE, and automatic liquid clustering selects and adapts clustering keys as the filters change."
@@ -75,11 +80,6 @@
         "texto_opcion": "Enable deletion vectors only, because they also let queries skip files",
         "es_correcta": false,
         "explicacion": "Deletion vectors speed up row modifications; they do not provide data skipping for changing filters."
-      },
-      {
-        "texto_opcion": "Set CLUSTER BY AUTO only, because clustering also avoids rewriting files on DELETE",
-        "es_correcta": false,
-        "explicacion": "Clustering improves data skipping, but without deletion vectors each DELETE still rewrites the affected files."
       },
       {
         "texto_opcion": "Partition by request date and run a monthly OPTIMIZE ... ZORDER BY on current filters",
@@ -136,16 +136,6 @@
     "pregunta": "A Delta table is read every hour by a partner's open-source Spark job that uses an old OSS Delta Lake version without deletion vector support and cannot be upgraded this year. An engineer proposes enabling deletion vectors to speed up DELETEs from Databricks jobs.\n\nWhat is the most important consideration?",
     "opciones": [
       {
-        "texto_opcion": "Deletion vectors only affect writers, so a read-only partner job is unaffected",
-        "es_correcta": false,
-        "explicacion": "Readers must also support deletion vectors to apply them at query time."
-      },
-      {
-        "texto_opcion": "The partner would see deleted rows until the next OPTIMIZE, which is acceptable for hourly reports",
-        "es_correcta": false,
-        "explicacion": "A client without support cannot read the table at all after the protocol upgrade; it does not just see stale rows."
-      },
-      {
         "texto_opcion": "Enabling them upgrades the table protocol, so the partner's client can no longer read the table",
         "es_correcta": true,
         "explicacion": "When deletion vectors are enabled, Databricks upgrades the table protocol and clients without deletion vector support cannot read the table."
@@ -154,6 +144,16 @@
         "texto_opcion": "Deletion vectors can be enabled only for Databricks writers while external readers ignore them",
         "es_correcta": false,
         "explicacion": "Deletion vectors are a table-level feature; there is no per-client mode."
+      },
+      {
+        "texto_opcion": "Deletion vectors only affect writers, so a read-only partner job is unaffected",
+        "es_correcta": false,
+        "explicacion": "Readers must also support deletion vectors to apply them at query time."
+      },
+      {
+        "texto_opcion": "The partner would see deleted rows until the next OPTIMIZE, which is acceptable for hourly reports",
+        "es_correcta": false,
+        "explicacion": "A client without support cannot read the table at all after the protocol upgrade; it does not just see stale rows."
       }
     ],
     "tags": [
@@ -169,14 +169,14 @@
     "pregunta": "A 6 TB unpartitioned managed table crm.accounts has no clustering. Every hour a MERGE updates a few hundred rows spread across thousands of large files, rewriting hundreds of gigabytes. Analysts almost always query it with WHERE account_id = ....\n\nWhich combination addresses both the write cost and the read pattern?",
     "opciones": [
       {
-        "texto_opcion": "Partition by account_id and keep deletion vectors disabled",
-        "es_correcta": false,
-        "explicacion": "Partitioning by a high-cardinality key creates many tiny partitions, and without deletion vectors changed files are still fully rewritten."
-      },
-      {
         "texto_opcion": "Enable deletion vectors and run a nightly OPTIMIZE ... ZORDER BY (account_id)",
         "es_correcta": false,
         "explicacion": "This helps both concerns but relies on manual Z-order jobs; liquid clustering is the recommended layout."
+      },
+      {
+        "texto_opcion": "Partition by account_id and keep deletion vectors disabled",
+        "es_correcta": false,
+        "explicacion": "Partitioning by a high-cardinality key creates many tiny partitions, and without deletion vectors changed files are still fully rewritten."
       },
       {
         "texto_opcion": "Cluster the table by account_id and rely on clustering alone to reduce MERGE rewrites",
@@ -208,11 +208,6 @@
         "explicacion": "DROP FEATURE rewrites files to remove deletion vectors and downgrades the protocol so clients without that feature can read the table again."
       },
       {
-        "texto_opcion": "ALTER TABLE ops.shipments SET TBLPROPERTIES ('delta.enableDeletionVectors' = false)",
-        "es_correcta": false,
-        "explicacion": "Turning off the property stops new deletion vectors but does not downgrade the protocol or remove existing ones."
-      },
-      {
         "texto_opcion": "REORG TABLE ops.shipments APPLY (PURGE)",
         "es_correcta": false,
         "explicacion": "PURGE rewrites files with soft-deleted rows but leaves the table protocol upgraded."
@@ -221,6 +216,11 @@
         "texto_opcion": "VACUUM ops.shipments RETAIN 0 HOURS",
         "es_correcta": false,
         "explicacion": "VACUUM deletes unreferenced files; it does not change the table protocol."
+      },
+      {
+        "texto_opcion": "ALTER TABLE ops.shipments SET TBLPROPERTIES ('delta.enableDeletionVectors' = false)",
+        "es_correcta": false,
+        "explicacion": "Turning off the property stops new deletion vectors but does not downgrade the protocol or remove existing ones."
       }
     ],
     "tags": [
@@ -237,11 +237,6 @@
     "pregunta": "Two jobs run MERGE statements at the same time against a Delta table partitioned by country: one updates EU customers, the other US customers. They often fail with concurrent modification conflicts even though they never touch the same rows. Deletion vectors are enabled.\n\nWhat change lets them run concurrently?",
     "opciones": [
       {
-        "texto_opcion": "Switch the table to Serializable isolation",
-        "es_correcta": false,
-        "explicacion": "Serializable is stricter than the default WriteSerializable and does not reduce these conflicts."
-      },
-      {
         "texto_opcion": "Convert the table from partitioning to liquid clustering",
         "es_correcta": true,
         "explicacion": "Row-level concurrency, which resolves conflicts between writes to different rows, requires deletion vectors and an unpartitioned table, such as a liquid-clustered one."
@@ -250,6 +245,11 @@
         "texto_opcion": "Add more partitions so each job writes to fewer files",
         "es_correcta": false,
         "explicacion": "Partitioned tables do not support row-level concurrency regardless of partition count."
+      },
+      {
+        "texto_opcion": "Switch the table to Serializable isolation",
+        "es_correcta": false,
+        "explicacion": "Serializable is stricter than the default WriteSerializable and does not reduce these conflicts."
       },
       {
         "texto_opcion": "Disable deletion vectors so each MERGE rewrites whole files",
@@ -281,14 +281,14 @@
         "explicacion": "Disabling stops new deletion vectors but does not rewrite existing files and makes writes slower."
       },
       {
-        "texto_opcion": "Schedule regular OPTIMIZE to rewrite files and apply the deletion vectors",
-        "es_correcta": true,
-        "explicacion": "Running OPTIMIZE (or auto compaction) physically rewrites files and resolves changes recorded in deletion vectors."
-      },
-      {
         "texto_opcion": "Cache the table with CACHE SELECT so deletion vectors are ignored",
         "es_correcta": false,
         "explicacion": "Caching does not change table semantics; deletion vectors are still applied at read time."
+      },
+      {
+        "texto_opcion": "Schedule regular OPTIMIZE to rewrite files and apply the deletion vectors",
+        "es_correcta": true,
+        "explicacion": "Running OPTIMIZE (or auto compaction) physically rewrites files and resolves changes recorded in deletion vectors."
       }
     ],
     "tags": [
@@ -304,16 +304,6 @@
     "pregunta": "Two new Unity Catalog managed tables are designed with predictive optimization enabled:\n- iot.readings (20 TB): every query filters on device_id and reading_ts, and this will not change.\n- mkt.events (4 TB): many analysts use filters that change every quarter.\n\nWhich layout fits each table?",
     "opciones": [
       {
-        "texto_opcion": "Manual CLUSTER BY (device_id, reading_ts) for iot.readings; CLUSTER BY AUTO for mkt.events",
-        "es_correcta": true,
-        "explicacion": "Stable, known filters suit manual clustering keys, while changing patterns suit automatic liquid clustering."
-      },
-      {
-        "texto_opcion": "CLUSTER BY AUTO for iot.readings; manual CLUSTER BY on today's filters for mkt.events",
-        "es_correcta": false,
-        "explicacion": "This reverses the fit: the changing workload is the one that benefits from automatic key selection."
-      },
-      {
         "texto_opcion": "PARTITIONED BY (device_id) for iot.readings; CLUSTER BY AUTO for mkt.events",
         "es_correcta": false,
         "explicacion": "Partitioning by a high-cardinality device_id produces too many small partitions."
@@ -322,6 +312,16 @@
         "texto_opcion": "PARTITIONED BY (reading_ts) with ZORDER on device_id for iot.readings; no layout for mkt.events",
         "es_correcta": false,
         "explicacion": "Liquid clustering replaces partitioning and Z-order, and mkt.events would get no data skipping."
+      },
+      {
+        "texto_opcion": "Manual CLUSTER BY (device_id, reading_ts) for iot.readings; CLUSTER BY AUTO for mkt.events",
+        "es_correcta": true,
+        "explicacion": "Stable, known filters suit manual clustering keys, while changing patterns suit automatic liquid clustering."
+      },
+      {
+        "texto_opcion": "CLUSTER BY AUTO for iot.readings; manual CLUSTER BY on today's filters for mkt.events",
+        "es_correcta": false,
+        "explicacion": "This reverses the fit: the changing workload is the one that benefits from automatic key selection."
       }
     ],
     "tags": [
@@ -338,9 +338,9 @@
     "pregunta": "An existing Unity Catalog managed table is manually clustered by region. Query filters have shifted to other columns, and the team no longer wants to choose clustering keys. Predictive optimization is enabled.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "Run ALTER TABLE ... CLUSTER BY AUTO on the existing table",
-        "es_correcta": true,
-        "explicacion": "Automatic liquid clustering can be enabled on an existing table, including one with manually specified keys, without recreating it."
+        "texto_opcion": "Run OPTIMIZE ... FULL so the table reclusters on the new filter columns",
+        "es_correcta": false,
+        "explicacion": "OPTIMIZE FULL reclusters with the current keys; it does not choose new keys."
       },
       {
         "texto_opcion": "Recreate the table with CREATE TABLE ... CLUSTER BY AUTO AS SELECT and swap names",
@@ -348,14 +348,14 @@
         "explicacion": "Recreating the table is unnecessary; an ALTER TABLE statement enables automatic clustering in place."
       },
       {
+        "texto_opcion": "Run ALTER TABLE ... CLUSTER BY AUTO on the existing table",
+        "es_correcta": true,
+        "explicacion": "Automatic liquid clustering can be enabled on an existing table, including one with manually specified keys, without recreating it."
+      },
+      {
         "texto_opcion": "Run ALTER TABLE ... CLUSTER BY NONE so predictive optimization can pick keys",
         "es_correcta": false,
         "explicacion": "CLUSTER BY NONE turns clustering off; it does not enable automatic key selection."
-      },
-      {
-        "texto_opcion": "Run OPTIMIZE ... FULL so the table reclusters on the new filter columns",
-        "es_correcta": false,
-        "explicacion": "OPTIMIZE FULL reclusters with the current keys; it does not choose new keys."
       }
     ],
     "tags": [
@@ -371,9 +371,9 @@
     "pregunta": "A streaming table in a Lakeflow Spark Declarative Pipeline ingests IoT readings, and nearly all downstream queries filter on device_id, a column with millions of values. The team wants data skipping on device_id without separate maintenance jobs.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "Add CLUSTER BY (device_id) to the streaming table definition",
-        "es_correcta": true,
-        "explicacion": "Liquid clustering applies to streaming tables and materialized views and is recommended for high-cardinality filter columns."
+        "texto_opcion": "Run OPTIMIZE ... ZORDER BY (device_id) after every pipeline update",
+        "es_correcta": false,
+        "explicacion": "This adds manual maintenance; liquid clustering is the recommended layout for pipeline datasets."
       },
       {
         "texto_opcion": "Add PARTITIONED BY (device_id) to the streaming table definition",
@@ -381,14 +381,14 @@
         "explicacion": "Partitioning on a column with millions of values creates huge numbers of tiny partitions."
       },
       {
-        "texto_opcion": "Run OPTIMIZE ... ZORDER BY (device_id) after every pipeline update",
-        "es_correcta": false,
-        "explicacion": "This adds manual maintenance; liquid clustering is the recommended layout for pipeline datasets."
-      },
-      {
         "texto_opcion": "Enable deletion vectors on the streaming table",
         "es_correcta": false,
         "explicacion": "Deletion vectors speed up row modifications; they do not provide data skipping on device_id."
+      },
+      {
+        "texto_opcion": "Add CLUSTER BY (device_id) to the streaming table definition",
+        "es_correcta": true,
+        "explicacion": "Liquid clustering applies to streaming tables and materialized views and is recommended for high-cardinality filter columns."
       }
     ],
     "tags": [
@@ -404,24 +404,24 @@
     "pregunta": "A 4 TB sales table is queried mostly by region. One region holds about 80% of the rows, so partitioning by region produced one huge partition and many tiny ones, and query times are uneven.\n\nWhich technique fits this access pattern best?",
     "opciones": [
       {
-        "texto_opcion": "Keep the partitioning and add a ZORDER BY (region) job",
-        "es_correcta": false,
-        "explicacion": "Z-ordering by the partition column adds nothing, and the skewed partitions remain."
-      },
-      {
-        "texto_opcion": "Partition by region and date to split the large partition",
-        "es_correcta": false,
-        "explicacion": "Adding a second partition column multiplies the tiny partitions for the small regions."
-      },
-      {
         "texto_opcion": "Liquid clustering on region",
         "es_correcta": true,
         "explicacion": "Liquid clustering is recommended for tables with heavy data skew, because it does not rely on fixed partition boundaries."
       },
       {
+        "texto_opcion": "Keep the partitioning and add a ZORDER BY (region) job",
+        "es_correcta": false,
+        "explicacion": "Z-ordering by the partition column adds nothing, and the skewed partitions remain."
+      },
+      {
         "texto_opcion": "Enable deletion vectors on the table",
         "es_correcta": false,
         "explicacion": "Deletion vectors speed up row modifications; they do not fix data skew for reads."
+      },
+      {
+        "texto_opcion": "Partition by region and date to split the large partition",
+        "es_correcta": false,
+        "explicacion": "Adding a second partition column multiplies the tiny partitions for the small regions."
       }
     ],
     "tags": [
@@ -437,16 +437,6 @@
     "pregunta": "A team is deciding where to enable deletion vectors. Four tables have different write patterns.\n\nWhich table benefits most?",
     "opciones": [
       {
-        "texto_opcion": "A large table hit by frequent UPDATE, DELETE and MERGE statements touching a few rows each",
-        "es_correcta": true,
-        "explicacion": "Deletion vectors mark modified rows in metadata instead of rewriting whole Parquet files, which accelerates DELETE, UPDATE and MERGE."
-      },
-      {
-        "texto_opcion": "An append-only log table that receives millions of new rows a day but never updates",
-        "es_correcta": false,
-        "explicacion": "With no row modifications there is nothing for deletion vectors to speed up."
-      },
-      {
         "texto_opcion": "A summary table fully overwritten each night with INSERT OVERWRITE from a large source",
         "es_correcta": false,
         "explicacion": "A full overwrite replaces all files; row-level change tracking gives little benefit."
@@ -455,6 +445,16 @@
         "texto_opcion": "A small reference table that is read often and changed once a year",
         "es_correcta": false,
         "explicacion": "Rare changes mean rewrite cost is negligible; reads, not writes, dominate."
+      },
+      {
+        "texto_opcion": "An append-only log table that receives millions of new rows a day but never updates",
+        "es_correcta": false,
+        "explicacion": "With no row modifications there is nothing for deletion vectors to speed up."
+      },
+      {
+        "texto_opcion": "A large table hit by frequent UPDATE, DELETE and MERGE statements touching a few rows each",
+        "es_correcta": true,
+        "explicacion": "Deletion vectors mark modified rows in metadata instead of rewriting whole Parquet files, which accelerates DELETE, UPDATE and MERGE."
       }
     ],
     "tags": [
@@ -469,24 +469,24 @@
     "pregunta": "An unpartitioned, liquid-clustered table had deletion vectors turned off for a legacy reader that has since been retired. Several MERGE jobs now update different rows of the table at the same time and often fail with concurrent modification conflicts.\n\nWhat should the team do?",
     "opciones": [
       {
-        "texto_opcion": "Enable deletion vectors so the table gets row-level concurrency",
-        "es_correcta": true,
-        "explicacion": "Row-level concurrency requires deletion vectors and an unpartitioned table; it resolves conflicts between writes to different rows."
-      },
-      {
         "texto_opcion": "Partition the table so each MERGE job writes to its own partition",
         "es_correcta": false,
         "explicacion": "Partitioning is not compatible with liquid clustering, and partitioned tables do not support row-level concurrency."
       },
       {
-        "texto_opcion": "Switch the table to Serializable isolation",
-        "es_correcta": false,
-        "explicacion": "Serializable is stricter than the default WriteSerializable and does not reduce these conflicts."
-      },
-      {
         "texto_opcion": "Run OPTIMIZE ... ZORDER BY on the merge key before each MERGE",
         "es_correcta": false,
         "explicacion": "Z-ordering cannot be used on a liquid-clustered table and does not change conflict detection."
+      },
+      {
+        "texto_opcion": "Enable deletion vectors so the table gets row-level concurrency",
+        "es_correcta": true,
+        "explicacion": "Row-level concurrency requires deletion vectors and an unpartitioned table; it resolves conflicts between writes to different rows."
+      },
+      {
+        "texto_opcion": "Switch the table to Serializable isolation",
+        "es_correcta": false,
+        "explicacion": "Serializable is stricter than the default WriteSerializable and does not reduce these conflicts."
       }
     ],
     "tags": [
@@ -503,6 +503,11 @@
     "pregunta": "A 2 TB table is liquid clustered by (store_id, country). Each store belongs to exactly one country, and queries filter on store_id or on country.\n\nWhat does Databricks guidance suggest for the clustering keys?",
     "opciones": [
       {
+        "texto_opcion": "Reorder the keys so country comes first",
+        "es_correcta": false,
+        "explicacion": "Clustering keys can be defined in any order; order does not address the redundant key."
+      },
+      {
         "texto_opcion": "Keep only one of the two columns, since highly correlated columns need not both be keys",
         "es_correcta": true,
         "explicacion": "If two columns are highly correlated, only one of them needs to be a clustering key; for tables under 10 TB extra keys can also hurt single-column filters."
@@ -516,11 +521,6 @@
         "texto_opcion": "Partition by country and cluster by store_id within each partition",
         "es_correcta": false,
         "explicacion": "Partitioning is not compatible with liquid clustering."
-      },
-      {
-        "texto_opcion": "Reorder the keys so country comes first",
-        "es_correcta": false,
-        "explicacion": "Clustering keys can be defined in any order; order does not address the redundant key."
       }
     ],
     "tags": [
@@ -536,14 +536,9 @@
     "pregunta": "A partitioned table (partitioned by region) is also Z-ordered by order_id. The team is migrating it to liquid clustering.\n\nWhich clustering keys does Databricks recommend?",
     "opciones": [
       {
-        "texto_opcion": "Only order_id, because partition columns should never be clustering keys",
+        "texto_opcion": "A generated date column derived from order_id",
         "es_correcta": false,
-        "explicacion": "Databricks recommends keeping partition columns as clustering keys when migrating."
-      },
-      {
-        "texto_opcion": "Only region, because Z-order columns are not needed with liquid clustering",
-        "es_correcta": false,
-        "explicacion": "Z-order columns should also become clustering keys."
+        "explicacion": "Clustering keys should be the original filter columns; generated columns to reduce cardinality are not needed."
       },
       {
         "texto_opcion": "region and order_id, the partition and Z-order columns",
@@ -551,9 +546,14 @@
         "explicacion": "When a table uses both partitioning and Z-order, Databricks recommends using both the partition columns and ZORDER BY columns as clustering keys."
       },
       {
-        "texto_opcion": "A generated date column derived from order_id",
+        "texto_opcion": "Only region, because Z-order columns are not needed with liquid clustering",
         "es_correcta": false,
-        "explicacion": "Clustering keys should be the original filter columns; generated columns to reduce cardinality are not needed."
+        "explicacion": "Z-order columns should also become clustering keys."
+      },
+      {
+        "texto_opcion": "Only order_id, because partition columns should never be clustering keys",
+        "es_correcta": false,
+        "explicacion": "Databricks recommends keeping partition columns as clustering keys when migrating."
       }
     ],
     "tags": [
@@ -574,9 +574,9 @@
         "explicacion": "Automatic liquid clustering requires a Unity Catalog managed table with predictive optimization."
       },
       {
-        "texto_opcion": "Use manual CLUSTER BY on the most common filter columns and schedule OPTIMIZE",
-        "es_correcta": true,
-        "explicacion": "Manual liquid clustering works on external tables; without predictive optimization, scheduled OPTIMIZE keeps clustering current."
+        "texto_opcion": "Enable deletion vectors to provide data skipping on all columns",
+        "es_correcta": false,
+        "explicacion": "Deletion vectors speed up row modifications; they do not improve data skipping."
       },
       {
         "texto_opcion": "Enable predictive optimization on the table so it can choose keys",
@@ -584,9 +584,9 @@
         "explicacion": "Predictive optimization does not run on external tables."
       },
       {
-        "texto_opcion": "Enable deletion vectors to provide data skipping on all columns",
-        "es_correcta": false,
-        "explicacion": "Deletion vectors speed up row modifications; they do not improve data skipping."
+        "texto_opcion": "Use manual CLUSTER BY on the most common filter columns and schedule OPTIMIZE",
+        "es_correcta": true,
+        "explicacion": "Manual liquid clustering works on external tables; without predictive optimization, scheduled OPTIMIZE keeps clustering current."
       }
     ],
     "tags": [
@@ -605,9 +605,9 @@
     "pregunta": "A Lakeflow Spark Declarative Pipeline defines a large materialized view that many dashboards filter in different ways. The engineer wants Databricks to choose its layout keys.\n\nWhat should the engineer do?",
     "opciones": [
       {
-        "texto_opcion": "Partition the materialized view by the most common filter column",
-        "es_correcta": false,
-        "explicacion": "Partitioning fixes one column; Databricks recommends liquid clustering, including for materialized views."
+        "texto_opcion": "Specify CLUSTER BY AUTO in the materialized view definition",
+        "es_correcta": true,
+        "explicacion": "Automatic liquid clustering is supported for materialized views and streaming tables by specifying CLUSTER BY AUTO in the pipeline definition."
       },
       {
         "texto_opcion": "Run OPTIMIZE ... ZORDER BY on the materialized view after each refresh",
@@ -615,14 +615,14 @@
         "explicacion": "Z-order is manual and is not the recommended layout for pipeline datasets."
       },
       {
-        "texto_opcion": "Specify CLUSTER BY AUTO in the materialized view definition",
-        "es_correcta": true,
-        "explicacion": "Automatic liquid clustering is supported for materialized views and streaming tables by specifying CLUSTER BY AUTO in the pipeline definition."
-      },
-      {
         "texto_opcion": "Enable deletion vectors on the materialized view",
         "es_correcta": false,
         "explicacion": "Deletion vectors do not select layout keys or improve data skipping."
+      },
+      {
+        "texto_opcion": "Partition the materialized view by the most common filter column",
+        "es_correcta": false,
+        "explicacion": "Partitioning fixes one column; Databricks recommends liquid clustering, including for materialized views."
       }
     ],
     "tags": [
@@ -638,6 +638,11 @@
     "pregunta": "An existing Delta table receives frequent single-row DELETE and UPDATE statements, and the engineer wants to enable deletion vectors on it.\n\nWhich statement should the engineer run?",
     "opciones": [
       {
+        "texto_opcion": "ALTER TABLE t CLUSTER BY AUTO",
+        "es_correcta": false,
+        "explicacion": "This enables automatic liquid clustering, not deletion vectors."
+      },
+      {
         "texto_opcion": "OPTIMIZE t WITH DELETION VECTORS",
         "es_correcta": false,
         "explicacion": "OPTIMIZE has no such clause; deletion vectors are enabled with a table property."
@@ -651,11 +656,6 @@
         "texto_opcion": "SET spark.databricks.delta.deletionVectors = true in the notebook session",
         "es_correcta": false,
         "explicacion": "Deletion vectors are a table feature set through the table property, not a session setting."
-      },
-      {
-        "texto_opcion": "ALTER TABLE t CLUSTER BY AUTO",
-        "es_correcta": false,
-        "explicacion": "This enables automatic liquid clustering, not deletion vectors."
       }
     ],
     "tags": [
@@ -670,14 +670,9 @@
     "pregunta": "An append-only 2 TB log table never receives UPDATEs or DELETEs, and nearly all queries filter on event_time. An engineer suggests enabling deletion vectors to speed up these reads.\n\nWhat is the better recommendation?",
     "opciones": [
       {
-        "texto_opcion": "Enable deletion vectors, because they let readers skip files by event_time",
-        "es_correcta": false,
-        "explicacion": "Deletion vectors record row modifications; they do not provide data skipping."
-      },
-      {
-        "texto_opcion": "Partition by event_time so each timestamp gets a directory",
-        "es_correcta": false,
-        "explicacion": "Partitioning on a high-cardinality timestamp creates many tiny partitions."
+        "texto_opcion": "Use liquid clustering on event_time; deletion vectors help only when rows are modified",
+        "es_correcta": true,
+        "explicacion": "Liquid clustering provides data skipping on the filter column, while deletion vectors accelerate DELETE, UPDATE and MERGE."
       },
       {
         "texto_opcion": "Enable deletion vectors and run REORG TABLE ... APPLY (PURGE) daily",
@@ -685,9 +680,14 @@
         "explicacion": "With no updates or deletes there is nothing to purge, and reads gain nothing."
       },
       {
-        "texto_opcion": "Use liquid clustering on event_time; deletion vectors help only when rows are modified",
-        "es_correcta": true,
-        "explicacion": "Liquid clustering provides data skipping on the filter column, while deletion vectors accelerate DELETE, UPDATE and MERGE."
+        "texto_opcion": "Partition by event_time so each timestamp gets a directory",
+        "es_correcta": false,
+        "explicacion": "Partitioning on a high-cardinality timestamp creates many tiny partitions."
+      },
+      {
+        "texto_opcion": "Enable deletion vectors, because they let readers skip files by event_time",
+        "es_correcta": false,
+        "explicacion": "Deletion vectors record row modifications; they do not provide data skipping."
       }
     ],
     "tags": [
@@ -704,14 +704,14 @@
     "pregunta": "An unpartitioned Delta table with deletion vectors receives continuous streaming MERGEs. A nightly OPTIMIZE events ZORDER BY (device_id) job keeps failing with conflicts against the MERGEs. The team wants both to run while still optimizing layout on device_id.\n\nWhat should they do?",
     "opciones": [
       {
-        "texto_opcion": "Partition the table by device_id so OPTIMIZE and MERGE touch different files",
-        "es_correcta": false,
-        "explicacion": "Partitioning by a high-cardinality column creates tiny partitions and disables row-level concurrency."
-      },
-      {
         "texto_opcion": "Replace ZORDER with liquid clustering on device_id and run plain OPTIMIZE",
         "es_correcta": true,
         "explicacion": "With row-level concurrency, MERGE conflicts with OPTIMIZE only when ZORDER BY is used; clustering OPTIMIZE does not conflict."
+      },
+      {
+        "texto_opcion": "Disable deletion vectors so OPTIMIZE rewrites files faster",
+        "es_correcta": false,
+        "explicacion": "Disabling deletion vectors also disables row-level concurrency, making conflicts more likely."
       },
       {
         "texto_opcion": "Set the table to Serializable isolation",
@@ -719,9 +719,9 @@
         "explicacion": "Under both isolation levels MERGE and OPTIMIZE can conflict when ZORDER BY is used."
       },
       {
-        "texto_opcion": "Disable deletion vectors so OPTIMIZE rewrites files faster",
+        "texto_opcion": "Partition the table by device_id so OPTIMIZE and MERGE touch different files",
         "es_correcta": false,
-        "explicacion": "Disabling deletion vectors also disables row-level concurrency, making conflicts more likely."
+        "explicacion": "Partitioning by a high-cardinality column creates tiny partitions and disables row-level concurrency."
       }
     ],
     "tags": [
